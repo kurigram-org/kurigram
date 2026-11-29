@@ -19,14 +19,10 @@
 import asyncio
 import logging
 import signal
-from signal import signal as signal_fn, SIGINT, SIGTERM, SIGABRT
+from contextlib import suppress
+from signal import getsignal, signal as set_signal
 
 log = logging.getLogger(__name__)
-
-# Signal number to name
-signals = {
-    k: v for v, k in signal.__dict__.items() if v.startswith("SIG") and not v.startswith("SIG_")
-}
 
 
 async def idle():
@@ -68,29 +64,27 @@ async def idle():
 
             asyncio.run(main())
     """
-    # The handler runs on whatever thread the signal is delivered to, so the loop it has
-    #  to reach is captured here, where we are provably inside it.
     loop = asyncio.get_running_loop()
-    task = None
+    stopped = asyncio.Event()
 
     def signal_handler(signum, __):
-        log.info(f"Stop signal received ({signals[signum]}). Exiting...")
-        loop.call_soon_threadsafe(task.cancel)
+        log.info("Stop signal received (%s). Exiting...", signal.Signals(signum).name)
+        loop.call_soon_threadsafe(stopped.set)
 
-    # Handed back in the `finally` below: the handler closes over this loop, and the caller
-    #  closes it. A signal arriving after `run()` returned died with `RuntimeError: Event
-    #  loop is closed`, raised out of the handler itself.
-    replaced = {number: signal_fn(number, signal_handler) for number in (SIGINT, SIGTERM, SIGABRT)}
-
+    replaced = {}
     try:
-        while True:
-            task = asyncio.create_task(asyncio.sleep(600))
+        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGABRT):
+            previous = getsignal(signum)
+            if previous is None:
+                # Python cannot restore a handler installed by native code.
+                continue
+            set_signal(signum, signal_handler)
+            replaced[signum] = previous
 
-            try:
-                await task
-            except asyncio.CancelledError:
-                break
-
+        with suppress(asyncio.CancelledError):
+            await stopped.wait()
     finally:
-        for number, handler in replaced.items():
-            signal_fn(number, handler)
+        # Restore the previous handlers before the caller can close the loop.
+        # Otherwise a later signal would schedule a callback on a closed loop.
+        for signum, handler in replaced.items():
+            set_signal(signum, handler)
