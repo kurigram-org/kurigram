@@ -35,6 +35,8 @@ class InlineQueryResult(Object):
 
     - :obj:`~pyrogram.types.InlineQueryResultCachedAudio`
     - :obj:`~pyrogram.types.InlineQueryResultCachedDocument`
+    - :obj:`~pyrogram.types.InlineQueryResultCachedGif`
+    - :obj:`~pyrogram.types.InlineQueryResultCachedMpeg4Gif`
     - :obj:`~pyrogram.types.InlineQueryResultCachedAnimation`
     - :obj:`~pyrogram.types.InlineQueryResultCachedPhoto`
     - :obj:`~pyrogram.types.InlineQueryResultCachedSticker`
@@ -44,8 +46,11 @@ class InlineQueryResult(Object):
     - :obj:`~pyrogram.types.InlineQueryResultAudio`
     - :obj:`~pyrogram.types.InlineQueryResultContact`
     - :obj:`~pyrogram.types.InlineQueryResultDocument`
+    - :obj:`~pyrogram.types.InlineQueryResultGame`
+    - :obj:`~pyrogram.types.InlineQueryResultGif`
     - :obj:`~pyrogram.types.InlineQueryResultAnimation`
     - :obj:`~pyrogram.types.InlineQueryResultLocation`
+    - :obj:`~pyrogram.types.InlineQueryResultMpeg4Gif`
     - :obj:`~pyrogram.types.InlineQueryResultPhoto`
     - :obj:`~pyrogram.types.InlineQueryResultVenue`
     - :obj:`~pyrogram.types.InlineQueryResultVideo`
