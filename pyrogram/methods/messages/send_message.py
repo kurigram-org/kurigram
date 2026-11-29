@@ -317,6 +317,17 @@ class SendMessage:
 
         peer = await self.resolve_peer(chat_id)
 
+        web_page = (
+            raw.types.InputMediaWebPage(
+                url=link_preview_options.url,
+                force_large_media=link_preview_options.prefer_large_media,
+                force_small_media=link_preview_options.prefer_small_media,
+                optional=True,
+            )
+            if link_preview_options and link_preview_options.url
+            else None
+        )
+
         if ephemeral_message_parameters:
             rpc = raw.functions.ephemeral.SendMessage(
                 peer=peer,
@@ -329,21 +340,19 @@ class SendMessage:
                 ),
                 random_id=self.rnd_id(),
                 anchor=ephemeral_message_parameters.replace_callback_query_message,
+                noforwards=protect_content,
+                invert_media=getattr(link_preview_options, "show_above_text", None),
+                media=web_page,
                 reply_markup=await reply_markup.write(self) if reply_markup else None,
                 message=message,
                 entities=entities,
             )
-        elif link_preview_options and link_preview_options.url:
+        elif web_page is not None:
             rpc = raw.functions.messages.SendMedia(
                 peer=peer,
-                media=raw.types.InputMediaWebPage(
-                    url=link_preview_options.url,
-                    force_large_media=link_preview_options.prefer_large_media,
-                    force_small_media=link_preview_options.prefer_small_media,
-                    optional=True,
-                ),
+                media=web_page,
                 silent=disable_notification,
-                invert_media=link_preview_options.show_above_text,
+                invert_media=getattr(link_preview_options, "show_above_text", None),
                 reply_to=await utils.get_reply_to(
                     self, reply_parameters, message_thread_id, direct_messages_topic_id
                 ),

@@ -367,6 +367,7 @@ class SendVideoNote:
                             ),
                             random_id=self.rnd_id(),
                             anchor=ephemeral_message_parameters.replace_callback_query_message,
+                            noforwards=protect_content,
                             reply_markup=await reply_markup.write(self) if reply_markup else None,
                             message="",
                         )
