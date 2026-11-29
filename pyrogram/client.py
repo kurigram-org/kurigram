@@ -1342,6 +1342,7 @@ class Client(Methods):
         progress: Callable | None = None,
         progress_args: tuple = (),
     ) -> AsyncGenerator[bytes, None]:
+        """Download a file from Telegram, yielding its contents in chunks."""
         async with self.get_file_semaphore:
             file_type = file_id.file_type
 
@@ -1689,6 +1690,7 @@ class Client(Methods):
         is_cdn: bool = False,
         ipv6: bool = False,
     ) -> raw.types.DcOption:
+        """Get the connection settings for a Telegram data center."""
         self.__config = await self.invoke(raw.functions.help.GetConfig())
 
         if dc_id is None:
