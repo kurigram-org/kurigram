@@ -24,6 +24,12 @@ from .object import Object
 
 
 class List(list):
+    """A Python list with text formatting.
+
+    It supports the usual list operations. Calling ``str()`` on it formats its
+    contents as indented JSON, including any Kurigram objects it contains.
+    """
+
     __slots__ = []
 
     def __str__(self):

@@ -36,14 +36,12 @@ Utilities
 .. autosummary::
     :nosignatures:
 
-    idle
-    compose
+    {functions}
 
 .. toctree::
     :hidden:
 
-    idle
-    compose
+    {functions}
 
 .. currentmodule:: pyrogram.Client
 

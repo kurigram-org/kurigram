@@ -26,6 +26,14 @@ import pyrogram
 
 
 class Update:
+    """Mixin that controls how an incoming update is passed to handler groups.
+
+    Call ``stop_propagation()`` to stop dispatching the update to any remaining
+    handlers, or ``continue_propagation()`` to let the next matching handler in the
+    current group process it.
+    See :doc:`/topics/more-on-updates` for examples.
+    """
+
     def stop_propagation(self) -> NoReturn:
         raise pyrogram.StopPropagation
 

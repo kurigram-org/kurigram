@@ -38,6 +38,12 @@ def _public_attributes(instance: Object) -> dict[str, typing.Any]:
 
 
 class Object:
+    """Base class for types such as messages, chats, and users.
+
+    It provides text representations of public attributes and stores the
+    :obj:`~pyrogram.Client` instance used by bound methods.
+    """
+
     def __init__(self, client: pyrogram.Client | None = None):
         self._client = client
 
