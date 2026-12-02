@@ -21,14 +21,14 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import errors, raw
 
 
 class UnpinChatMessage:
     async def unpin_chat_message(
         self: pyrogram.Client,
         chat_id: int | str,
-        message_id: int = 0,
+        message_id: int | None = None,
         business_connection_id: str | None = None,
     ) -> bool:
         """Unpin a message in a group, channel or your own chat.
@@ -56,10 +56,24 @@ class UnpinChatMessage:
 
                 await app.unpin_chat_message(chat_id, message_id)
         """
+        peer = await self.resolve_peer(chat_id)
+
+        if message_id is None and not business_connection_id:
+            if isinstance(peer, raw.types.InputPeerChannel):
+                r = await self.invoke(raw.functions.channels.GetFullChannel(channel=peer))
+                message_id = r.full_chat.pinned_msg_id
+            elif isinstance(peer, raw.types.InputPeerChat):
+                r = await self.invoke(raw.functions.messages.GetFullChat(chat_id=peer.chat_id))
+                message_id = r.full_chat.pinned_msg_id
+            else:
+                r = await self.invoke(raw.functions.users.GetFullUser(id=peer))
+                message_id = r.full_user.pinned_msg_id
+
+            if not message_id:
+                raise errors.MessageIdInvalid
+
         await self.invoke(
-            raw.functions.messages.UpdatePinnedMessage(
-                peer=await self.resolve_peer(chat_id), id=message_id, unpin=True
-            ),
+            raw.functions.messages.UpdatePinnedMessage(peer=peer, id=message_id, unpin=True),
             business_connection_id=business_connection_id,
         )
 
