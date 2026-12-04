@@ -24,9 +24,10 @@ import ast
 import inspect
 import os
 import re
-import shutil
 import sys
 from collections import defaultdict
+from contextlib import contextmanager
+from io import StringIO
 from dataclasses import dataclass
 from pathlib import Path
 from string import Formatter
@@ -118,7 +119,28 @@ def parse_node_info(node: ast.AST) -> NodeInfo | None:
     return None
 
 
-def generate(source_path: str, *, base: str, page_template: str, toctree: str) -> None:
+class GeneratedPages:
+    def __init__(self):
+        self.pages: dict[Path, str] = {}
+
+    @contextmanager
+    def open(self, path: str):
+        with StringIO() as buffer:
+            yield buffer
+            self.pages[Path(path)] = buffer.getvalue()
+
+    def save(self):
+        for path, content in self.pages.items():
+            data = content.encode("utf-8")
+            if path.exists() and path.read_bytes() == data:
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+
+
+def generate(
+    source_path: str, *, pages: GeneratedPages, base: str, page_template: str, toctree: str
+) -> None:
     all_entities = {}
 
     def build(path, level=0):
@@ -152,9 +174,7 @@ def generate(source_path: str, *, base: str, page_template: str, toctree: str) -
 
                 full_name = f"{(namespace + '.') if namespace else ''}{node_info.name}"
 
-                os.makedirs(os.path.dirname(DESTINATION + "/" + full_path), exist_ok=True)
-
-                with open(DESTINATION + "/" + full_path, "w", encoding="utf-8") as f:
+                with pages.open(DESTINATION + "/" + full_path) as f:
                     title_markup = "=" * len(full_name)
                     full_class_path = "pyrogram.raw.{}".format(
                         ".".join(full_path.split("/")[:-1]) + "." + node_info.name
@@ -209,7 +229,7 @@ def generate(source_path: str, *, base: str, page_template: str, toctree: str) -
             inner_path = base + "/index" + ".rst"
             module = f"pyrogram.raw.{base}"
 
-        with open(DESTINATION + "/" + inner_path, "w", encoding="utf-8") as f:
+        with pages.open(DESTINATION + "/" + inner_path) as f:
             title = k
 
             if k == base:
@@ -228,7 +248,7 @@ def generate(source_path: str, *, base: str, page_template: str, toctree: str) -
             f.write("\n")
 
 
-def pyrogram_api():
+def pyrogram_api(pages: GeneratedPages):
     import pyrogram  # noqa: PLC0415 - Raw API modules are required only when generating docs.
 
     methods = defaultdict(list)
@@ -250,13 +270,10 @@ def pyrogram_api():
 
     root = PYROGRAM_API_DEST + "/methods"
 
-    shutil.rmtree(root, ignore_errors=True)
-    os.mkdir(root)
-
     with open(HOME + "/template/methods.rst", encoding="utf-8") as f:
         template = f.read()
 
-    with open(root + "/index.rst", "w", encoding="utf-8") as f:
+    with pages.open(root + "/index.rst") as f:
         entries = {
             category: "\n    ".join(f"{name} <{name}>" for name in names)
             for category, names in methods.items()
@@ -267,10 +284,12 @@ def pyrogram_api():
 
         for names in methods.values():
             for name in names:
-                write_api_page(root, name, f"{name}()", f".. automethod:: pyrogram.Client.{name}()")
+                write_api_page(
+                    pages, root, name, f"{name}()", f".. automethod:: pyrogram.Client.{name}()"
+                )
 
         for name in functions:
-            write_api_page(root, name, f"{name}()", f".. autofunction:: pyrogram.{name}()")
+            write_api_page(pages, root, name, f"{name}()", f".. autofunction:: pyrogram.{name}()")
 
         f.write(template.format(**fmt_keys))
         for category in sorted(entries.keys() - fields):
@@ -299,16 +318,13 @@ def pyrogram_api():
 
     root = PYROGRAM_API_DEST + "/types"
 
-    shutil.rmtree(root, ignore_errors=True)
-    os.mkdir(root)
-
     with open(HOME + "/template/types.rst", encoding="utf-8") as f:
         template = f.read()
 
-    with open(root + "/index.rst", "w", encoding="utf-8") as f:
+    with pages.open(root + "/index.rst") as f:
         fmt_keys = {category: "\n    ".join(names) for category, names in types.items()}
         for name in public_types:
-            write_api_page(root, name, name, f".. autoclass:: pyrogram.types.{name}()\n")
+            write_api_page(pages, root, name, name, f".. autoclass:: pyrogram.types.{name}()\n")
 
         f.write(template.format(**fmt_keys))
 
@@ -324,13 +340,10 @@ def pyrogram_api():
 
     root = PYROGRAM_API_DEST + "/bound-methods"
 
-    shutil.rmtree(root, ignore_errors=True)
-    os.mkdir(root)
-
     with open(HOME + "/template/bound-methods.rst", encoding="utf-8") as f:
         template = f.read()
 
-    with open(root + "/index.rst", "w", encoding="utf-8") as f:
+    with pages.open(root + "/index.rst") as f:
         sections = []
         # Keep the established section order and column widths for existing types.
         columns = {
@@ -364,7 +377,11 @@ def pyrogram_api():
             for member in members:
                 target = f"{name}.{member}"
                 write_api_page(
-                    root, target, f"{target}()", f".. automethod:: pyrogram.types.{target}()"
+                    pages,
+                    root,
+                    target,
+                    f"{target}()",
+                    f".. automethod:: pyrogram.types.{target}()",
                 )
 
         f.write(template.format(sections="\n".join(sections)))
@@ -373,44 +390,30 @@ def pyrogram_api():
 
     root = PYROGRAM_API_DEST + "/enums"
 
-    shutil.rmtree(root, ignore_errors=True)
-    os.mkdir(root)
-
     with open(HOME + "/template/enums.rst", encoding="utf-8") as f:
         template = f.read()
 
-    with open(root + "/cleanup.html", "w", encoding="utf-8") as f:
-        f.write("""<script>
-  document
-    .querySelectorAll("em.property")
-    .forEach((elem, i) => i !== 0 ? elem.remove() : true)
-
-  document
-    .querySelectorAll("a.headerlink")
-    .forEach((elem, i) => [0, 1].includes(i) ? true : elem.remove())
-</script>""")
-
-    with open(root + "/index.rst", "w", encoding="utf-8") as f:
+    with pages.open(root + "/index.rst") as f:
         entries = "\n    ".join(enums)
         for name in enums:
             write_api_page(
+                pages,
                 root,
                 name,
                 name,
-                f".. autoclass:: pyrogram.enums.{name}()\n"
-                "    :members:\n\n.. raw:: html\n    :file: ./cleanup.html\n",
+                f".. autoclass:: pyrogram.enums.{name}()\n    :members:\n",
             )
 
         f.write(template.format(enums_hlist=entries, enums_toctree=entries))
 
 
-def write_api_page(root: str, name: str, title: str, directive: str) -> None:
-    with open(f"{root}/{name}.rst", "w", encoding="utf-8") as page:
+def write_api_page(pages, root: str, name: str, title: str, directive: str) -> None:
+    with pages.open(f"{root}/{name}.rst") as page:
         page.write(f"{title}\n{'=' * len(title)}\n\n{directive}")
 
 
 def start():
-    shutil.rmtree(DESTINATION, ignore_errors=True)
+    pages = GeneratedPages()
 
     with open(HOME + "/template/page.txt", encoding="utf-8") as f:
         page_template = f.read()
@@ -421,22 +424,26 @@ def start():
     generate(
         TYPES_PATH,
         base=TYPES_BASE,
+        pages=pages,
         page_template=page_template,
         toctree=toctree,
     )
     generate(
         FUNCTIONS_PATH,
         base=FUNCTIONS_BASE,
+        pages=pages,
         page_template=page_template,
         toctree=toctree,
     )
     generate(
         BASE_PATH,
         base=BASE_BASE,
+        pages=pages,
         page_template=page_template,
         toctree=toctree,
     )
-    pyrogram_api()
+    pyrogram_api(pages)
+    pages.save()
 
 
 if "__main__" == __name__:
