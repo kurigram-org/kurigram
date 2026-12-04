@@ -107,7 +107,7 @@ class Start:
                     UpdateState(0, state.pts, state.qts, state.date, state.seq)
                 )
                 await self.storage.save()
-        except (Exception, KeyboardInterrupt):
+        except (Exception, KeyboardInterrupt, asyncio.CancelledError):
             await self.disconnect()
             raise
         else:
