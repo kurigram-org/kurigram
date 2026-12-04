@@ -670,6 +670,13 @@
       },
       "usable_by": ""
     },
+    "BotProfileWidget": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
     "BotVerification": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -3015,6 +3022,34 @@
       },
       "usable_by": ""
     },
+    "FeedItemInterestCategories": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "FeedItemMessage": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "FeedItemMessageGroup": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "FeedPosition": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
     "FileHash": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -4092,6 +4127,13 @@
         "md5_checksum": "In case `md5-HASH <https://en.wikipedia.org/wiki/MD5>`__ of the (already encrypted) file was transmitted, file content will be checked prior to use",
         "parts": "Number of saved parts"
       },
+      "usable_by": ""
+    },
+    "InputFeedEvent": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
       "usable_by": ""
     },
     "InputFile": {
@@ -12481,6 +12523,27 @@
       },
       "usable_by": ""
     },
+    "UpdateBotProfileWidget": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "UpdateBotProfileWidgetData": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "UpdateBotProfileWidgetQuery": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
     "UpdateBotPurchasedPaidMedia": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -13661,6 +13724,13 @@
       "params": {},
       "usable_by": ""
     },
+    "UpdateReadFeed": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
     "UpdateReadHistoryInbox": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -14507,6 +14577,13 @@
       },
       "usable_by": ""
     },
+    "VoipModel": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
     "WallPaper": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -14662,6 +14739,13 @@
       "usable_by": ""
     },
     "WalletTransactionPeerOnramp": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "WalletTransactionPeerStaking": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
       "desc": "",
@@ -15974,6 +16058,48 @@
       "usable_by": ""
     },
     "ephemeral.WelcomeMessagesNotModified": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "feed.FeedMessages": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "feed.FeedMessagesNotModified": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "feed.ForYouFeed": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "feed.InterestCategories": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "feed.InterestCategoriesNotModified": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "feed.InterestCategory": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
       "desc": "",
@@ -18646,6 +18772,41 @@
       "usable_by": ""
     },
     "wallet.SecretPhraseParts": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "wallet.StakingActionDeposit": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "wallet.StakingActionWithdraw": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "wallet.StakingActionWithdrawPending": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "wallet.StakingInfo": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": ""
+    },
+    "wallet.StakingPrepared": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
       "desc": "",
@@ -23264,6 +23425,20 @@
       },
       "usable_by": "users"
     },
+    "bots.EditProfileWidgetChatData": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "bots.EditProfileWidgetData": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
     "bots.ExportBotToken": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -23505,6 +23680,20 @@
         "bot": "The bot that owns the Main Mini App."
       },
       "usable_by": "users"
+    },
+    "bots.GetProfileWidgetPublicData": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "bots.GetProfileWidgetQueryAnswer": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
     },
     "bots.GetRequestedWebViewButton": {
       "can_use_business_connection": false,
@@ -24681,6 +24870,13 @@
         "channel": "The `supergroup/channel <https://corefork.telegram.org/api/channel>`__.",
         "participant": "Participant to ban"
       },
+      "usable_by": "users-bots"
+    },
+    "channels.EditChannelNews": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
       "usable_by": "users-bots"
     },
     "channels.EditLocation": {
@@ -27802,6 +27998,62 @@
       "usable_by": "users-bots"
     },
     "ephemeral.SendMessage": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "feed.DislikePost": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "feed.GetFeed": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "feed.GetForYou": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "feed.GetInterestCategories": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "feed.GetSponsoredMessages": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "feed.LikePost": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "feed.ReadFeed": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "feed.SetInterestCategories": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
       "desc": "",
@@ -33485,6 +33737,13 @@
       },
       "usable_by": "users"
     },
+    "messages.GetVoipModels": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
     "messages.GetWebPage": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -34472,6 +34731,13 @@
       },
       "usable_by": "users"
     },
+    "messages.ReportFeedEvents": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
     "messages.ReportMessagesDelivery": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -34517,6 +34783,13 @@
         "listened_duration": "Accumulated playing time in whole seconds"
       },
       "usable_by": "users"
+    },
+    "messages.ReportNotSpam": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
     },
     "messages.ReportReaction": {
       "can_use_business_connection": false,
@@ -39810,6 +40083,13 @@
         "stars_only": "Only return gifts that can be bought using `Stars <https://corefork.telegram.org/api/stars>`__."
       },
       "usable_by": "users"
+    },
+    "payments.GetResaleStarGiftsMerged": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
     },
     "payments.GetSavedInfo": {
       "can_use_business_connection": false,
@@ -45463,6 +45743,13 @@
       "params": {},
       "usable_by": "users-bots"
     },
+    "wallet.GetStakingInfo": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
     "wallet.GetState": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
@@ -45513,6 +45800,13 @@
       "usable_by": "users-bots"
     },
     "wallet.SetCardStickers": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "wallet.Stake": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
       "desc": "",
@@ -45576,6 +45870,13 @@
       "usable_by": "users-bots"
     },
     "wallet.TonConnectSubmitResponse": {
+      "can_use_business_connection": false,
+      "can_use_without_auth": false,
+      "desc": "",
+      "params": {},
+      "usable_by": "users-bots"
+    },
+    "wallet.Unstake": {
       "can_use_business_connection": false,
       "can_use_without_auth": false,
       "desc": "",
@@ -45676,6 +45977,9 @@
     },
     "BotPreviewMedia": {
       "desc": "Represents a `Main Mini App preview media, see here » <https://corefork.telegram.org/api/bots/webapps#main-mini-app-previews>`__ for more info."
+    },
+    "BotProfileWidget": {
+      "desc": ""
     },
     "BotVerification": {
       "desc": "Describes a `bot verification icon » <https://corefork.telegram.org/api/bots/verification>`__."
@@ -45908,6 +46212,12 @@
     "FactCheck": {
       "desc": "Represents a `fact-check » <https://corefork.telegram.org/api/factcheck>`__ created by an independent fact-checker."
     },
+    "FeedItem": {
+      "desc": ""
+    },
+    "FeedPosition": {
+      "desc": ""
+    },
     "FileHash": {
       "desc": "Hash of an uploaded file, to be checked for validity after download"
     },
@@ -46048,6 +46358,9 @@
     },
     "InputEncryptedFile": {
       "desc": "Object sets encrypted file for attachment"
+    },
+    "InputFeedEvent": {
+      "desc": ""
     },
     "InputFile": {
       "desc": "Defines a file uploaded by the client."
@@ -46793,6 +47106,9 @@
     "VideoSize": {
       "desc": "Represents an animated video thumbnail"
     },
+    "VoipModel": {
+      "desc": ""
+    },
     "WallPaper": {
       "desc": "Object contains info on a `wallpaper <https://corefork.telegram.org/api/wallpapers>`__."
     },
@@ -47040,6 +47356,18 @@
       "desc": "Top peers"
     },
     "ephemeral.WelcomeMessages": {
+      "desc": ""
+    },
+    "feed.FeedMessages": {
+      "desc": ""
+    },
+    "feed.ForYouFeed": {
+      "desc": ""
+    },
+    "feed.InterestCategories": {
+      "desc": ""
+    },
+    "feed.InterestCategory": {
       "desc": ""
     },
     "fragment.CollectibleInfo": {
@@ -47577,6 +47905,15 @@
       "desc": ""
     },
     "wallet.SecretPhraseParts": {
+      "desc": ""
+    },
+    "wallet.StakingAction": {
+      "desc": ""
+    },
+    "wallet.StakingInfo": {
+      "desc": ""
+    },
+    "wallet.StakingPrepared": {
       "desc": ""
     },
     "wallet.TonConnectChallenge": {
