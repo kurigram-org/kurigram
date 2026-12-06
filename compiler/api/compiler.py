@@ -544,6 +544,7 @@ def start(format: bool = False):
 
             if re.match(r"flags\d?", arg_name) and arg_type == "#":
                 write_flags = []
+                flag_fields: dict[str, list[tuple[str, str]]] = {}
 
                 for i in c.args:
                     flag = FLAGS_RE_2.match(i[1])
@@ -551,6 +552,8 @@ def start(format: bool = False):
                     if flag:
                         if arg_name != f"flags{flag.group(1)}":
                             continue
+
+                        flag_fields.setdefault(flag.group(2), []).append((i[0], flag.group(3)))
 
                         if flag.group(3) == "true":
                             write_flags.append(
@@ -560,6 +563,24 @@ def start(format: bool = False):
                             write_flags.append(
                                 f"{arg_name} |= (1 << {flag.group(2)}) if self.{i[0]} is not None else 0"
                             )
+
+                for bit, members in flag_fields.items():
+                    if len(members) < 2:
+                        continue
+
+                    # Flag-only fields have no payload. Setting the bit requires every payload field.
+                    payload_fields = [name for name, field_type in members if field_type != "true"]
+                    if not payload_fields:
+                        continue
+
+                    missing = " or ".join(f"self.{name} is None" for name in payload_fields)
+                    required = ", ".join(payload_fields)
+                    write_flags.extend(
+                        [
+                            f"if {arg_name} & (1 << {bit}) and ({missing}):",
+                            f'    raise ValueError("{c.name} requires all of: {required}")',
+                        ]
+                    )
 
                 write_flags = "\n        ".join(
                     [
