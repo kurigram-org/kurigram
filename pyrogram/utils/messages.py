@@ -29,7 +29,7 @@ from .text import parse_text_entities
 
 async def parse_messages(
     client: pyrogram.Client,
-    messages: raw.base.messages.Messages | raw.base.Updates,
+    messages: raw.base.messages.Messages | raw.types.feed.FeedMessages | raw.base.Updates,
     replies: int = 1,
 ) -> list[types.Message]:
     users = {i.id: i for i in getattr(messages, "users", None) or []}
@@ -41,6 +41,7 @@ async def parse_messages(
     if isinstance(
         messages,
         (
+            raw.types.feed.FeedMessages,
             raw.types.messages.ChannelMessages,
             raw.types.messages.Messages,
             raw.types.messages.MessagesNotModified,

@@ -80,8 +80,12 @@ from .shipping_query import ShippingQuery
 from .switch_inline_query_chosen_chat import SwitchInlineQueryChosenChat
 from .users_shared import UsersShared
 from .web_app_info import WebAppInfo
+from .widget_public_data import (
+    WidgetPublicData,
+)
 
 __all__ = [
+    "WidgetPublicData",
     "BotAccessSettings",
     "BotCommand",
     "BotCommandScope",

@@ -253,6 +253,19 @@ Account
 
     {account}
 
+Newsfeed
+--------
+
+.. autosummary::
+    :nosignatures:
+
+    {newsfeed}
+
+.. toctree::
+    :hidden:
+
+    {newsfeed}
+
 Wallet
 ------
 

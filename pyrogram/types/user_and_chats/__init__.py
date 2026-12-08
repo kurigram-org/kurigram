@@ -147,8 +147,14 @@ from .chat_event_action import (
     ChatEventActionForumTopicDeleted,
     ChatEventActionForumTopicPinned,
 )
+from .ton_wallet_staking import (
+    TonWalletStakingInfo,
+    TonWalletStakingTransaction,
+)
 
 __all__ = [
+    "TonWalletStakingInfo",
+    "TonWalletStakingTransaction",
     "AcceptedGiftTypes",
     "AnimatedChatPhoto",
     "Birthday",

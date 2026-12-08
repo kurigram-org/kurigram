@@ -29,6 +29,7 @@ from .decorators import Decorators
 from .folders import Folders
 from .invite_links import InviteLinks
 from .messages import Messages
+from .newsfeed import Newsfeed
 from .password import Password
 from .payments import Payments
 from .phone import Phone
@@ -52,6 +53,7 @@ class Methods(
     Folders,
     InviteLinks,
     Messages,
+    Newsfeed,
     Password,
     Payments,
     Phone,
