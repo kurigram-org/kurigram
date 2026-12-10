@@ -33,7 +33,15 @@ import pyrogram
 from pyrogram import raw
 from pyrogram.errors import BadMsgNotification
 from pyrogram.crypto import aes, mtproto
-from pyrogram.raw.core import FutureSalt, FutureSalts, Long, Message, MsgContainer, TLObject
+from pyrogram.raw.core import (
+    FutureSalt,
+    FutureSalts,
+    Int,
+    Long,
+    Message,
+    MsgContainer,
+    TLObject,
+)
 from pyrogram.session.session import Result, Session, SessionState
 
 if TYPE_CHECKING:
@@ -422,6 +430,33 @@ async def test_a_restart_already_starting_is_stopped_again() -> None:
 
     assert session.state is SessionState.STOPPED
     assert not session.is_started.is_set()
+
+
+@pytest.mark.parametrize(
+    "error_code",
+    [
+        pytest.param(404, id="auth-key-not-found"),
+        pytest.param(429, id="transport-flood"),
+    ],
+)
+async def test_a_transport_error_on_a_started_session_restarts_it(error_code: int) -> None:
+    session = _started_session()
+
+    # A transport error is a 4-byte packet holding the negated code.
+    #  https://core.telegram.org/mtproto/mtproto-transports#transport-errors
+    session.connection.packets = [Int(-error_code)]
+
+    restarted = asyncio.Event()
+
+    async def restart() -> None:
+        restarted.set()
+
+    session.restart = restart
+
+    # Before: `-404` raised `AuthKeyNotFound` ahead of the restart, so the session
+    #  stayed `STARTED` with nothing reading its connection.
+    await session.recv_worker()
+    await asyncio.wait_for(restarted.wait(), _NOT_DONE_TIMEOUT)
 
 
 @pytest.mark.parametrize(

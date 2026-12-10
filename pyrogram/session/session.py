@@ -621,14 +621,16 @@ class Session:
                     error_code = -Int.read(BytesIO(packet))
                     error_msg = "unknown error"
 
-                    if error_code == 404:
-                        raise AuthKeyNotFound(
-                            "Auth key not found in the system. Try again or delete your session file "
-                            "and log in again with your phone number or bot token."
-                        )
-
+                    # A `-404` can be transient, so a started session restarts on it as on any
+                    #  other transport error, where raising left it with no receive worker.
+                    #  TDLib reconnects too: https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
                     try:
-                        if error_code == 429:
+                        if error_code == 404:
+                            raise AuthKeyNotFound(
+                                "Auth key not found in the system. Try again or delete your session file "
+                                "and log in again with your phone number or bot token."
+                            )
+                        elif error_code == 429:
                             raise TransportFlood("Transport flood. Please slow down your requests.")
                         elif error_code == 444:
                             raise InvalidDC("Invalid data center. Please check your configuration.")
