@@ -332,7 +332,10 @@ class SQLiteStorage(Storage):
                 self.conn.execute("VACUUM")
 
     async def save(self):
-        await self.date(int(time.time()))
+        # Not `self.date()`: its `with self.conn:` rolls back every pending write when the
+        #  commit fails, while a bare `commit()` keeps them for the next save to retry.
+        #  https://www.sqlite.org/lang_transaction.html
+        self.conn.execute("UPDATE sessions SET date = ?", (int(time.time()),))
         self.conn.commit()
 
     async def close(self):
