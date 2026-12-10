@@ -599,10 +599,13 @@ async def test_a_restart_after_auth_key_not_found_waits_longer_each_time(
     session.start = start
 
     sleeps: list[float] = []
+    states: list[SessionState] = []
     sleep = asyncio.sleep
 
+    # The wait comes after the stop: before it, the session is `STARTED` with no receive worker.
     async def record_sleep(seconds: float) -> None:
         sleeps.append(seconds)
+        states.append(session.state)
 
         await sleep(0)
 
@@ -611,6 +614,31 @@ async def test_a_restart_after_auth_key_not_found_waits_longer_each_time(
     await session.restart()
 
     assert sleeps == ([] if delay is None else [Session.RETRY_DELAY * delay])
+    assert states == ([] if delay is None else [SessionState.STOPPED])
+
+
+async def test_an_answered_invoke_leaves_nothing_waiting_for_the_auth_key_to_go() -> None:
+    session = _started_session()
+
+    async def send(
+        data: TLObject,
+        *,
+        wait_response: bool = True,
+        timeout: float = Session.WAIT_TIMEOUT,
+    ) -> raw.types.Pong:
+        return raw.types.Pong(
+            msg_id=0,
+            ping_id=0,
+        )
+
+    session.send = send
+
+    for _ in range(3):
+        await session.invoke(raw.functions.Ping(ping_id=0))
+
+    await asyncio.sleep(0)
+
+    assert asyncio.all_tasks() == {asyncio.current_task()}
 
 
 async def test_a_transport_error_other_than_404_never_counts_toward_the_limit() -> None:
