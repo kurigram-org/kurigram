@@ -52,6 +52,11 @@ class Terminate:
             await self.invoke(raw.functions.account.FinishTakeoutSession())
             log.info("Takeout session %s finished", self.takeout_id)
 
+        if self._storage_saver_task is not None:
+            self._storage_saver_task.cancel()
+            await asyncio.wait([self._storage_saver_task])
+            self._storage_saver_task = None
+
         await self.storage.save()
         await self.dispatcher.stop(clear_handlers=clear_handlers)
 

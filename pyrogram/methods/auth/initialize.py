@@ -51,6 +51,8 @@ class Initialize:
 
         await self.dispatcher.start()
 
+        self._storage_saver_task = asyncio.create_task(self._storage_saver())
+
         if not self.no_updates:
             self.updates_watchdog_task = asyncio.create_task(self.updates_watchdog())
 
