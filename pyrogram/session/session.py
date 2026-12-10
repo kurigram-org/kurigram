@@ -163,6 +163,7 @@ class Session:
         # Reset by every packet that decrypts, the proof the server still knows the key.
         self._auth_key_not_found_count: int = 0
         self._auth_key_error: AuthKeyNotFound | None = None
+        self._auth_key_gone = asyncio.Event()
 
         self.pending_acks: set[int] = set()
 
@@ -389,15 +390,33 @@ class Session:
         )
 
         self._auth_key_error = error
+        self._auth_key_gone.set()
 
         for result in self.results.values():
-            result.exception = error
+            result.exception = AuthKeyNotFound(*error.args)
             result.event.set()
 
         self.results.clear()
 
         # Not awaited: `stop()` waits for the receive worker, which is the caller.
         asyncio.create_task(self.stop())
+
+    async def _wait_started_or_auth_key_gone(self) -> bool:
+        waits = {
+            asyncio.ensure_future(self.is_started.wait()),
+            asyncio.ensure_future(self._auth_key_gone.wait()),
+        }
+
+        done, pending = await asyncio.wait(
+            waits,
+            timeout=self.WAIT_TIMEOUT,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+
+        for wait in pending:
+            wait.cancel()
+
+        return bool(done)
 
     @staticmethod
     async def _wait_worker(task: asyncio.Task) -> None:
@@ -766,16 +785,17 @@ class Session:
         query_name = ".".join(inner_query.QUALNAME.split(".")[1:])
 
         for attempt in range(1, retries + 1):
-            if self._auth_key_error is not None:
-                raise self._auth_key_error
-
             # A failed send can wake up while restart() is still reconnecting.
-            try:
-                await asyncio.wait_for(self.is_started.wait(), self.WAIT_TIMEOUT)
-            except asyncio.TimeoutError as e:
+            woken = await self._wait_started_or_auth_key_gone()
+
+            # A new exception per call: re-raising one object stacks every call's frames on it.
+            if self._auth_key_error is not None:
+                raise AuthKeyNotFound(*self._auth_key_error.args)
+
+            if not woken:
                 raise TimeoutError(
                     f'Waited {self.WAIT_TIMEOUT}s to invoke "{query_name}", and {self} is not started'
-                ) from e
+                )
 
             try:
                 return await self.send(query, timeout=timeout)

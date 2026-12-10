@@ -44,6 +44,7 @@ class _Session(Session):
         self.is_started.set()
         self.client = FakeClient()
         self._auth_key_error: AuthKeyNotFound | None = None
+        self._auth_key_gone = asyncio.Event()
         self.seconds = seconds
         self.send_calls = 0
 

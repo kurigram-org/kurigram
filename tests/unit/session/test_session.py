@@ -22,6 +22,7 @@ from __future__ import annotations as _annotations
 
 import asyncio
 import time
+import traceback
 from hashlib import sha1, sha256
 from io import BytesIO
 from os import urandom
@@ -488,8 +489,12 @@ class RestartCounter:
         self._count += 1
 
 
-async def _receive_auth_key_not_found(session: Session) -> None:
-    session.connection.packets = [Int(-404)]
+async def _receive_transport_error(
+    session: Session,
+    *,
+    error_code: int,
+) -> None:
+    session.connection.packets = [Int(-error_code)]
 
     await session.recv_worker()
 
@@ -502,33 +507,83 @@ async def _wait_until_stopped(session: Session) -> None:
         await asyncio.sleep(0)
 
 
-async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found() -> None:
+async def _given_up_session() -> Session:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND + 1):
+        await _receive_transport_error(session, error_code=404)
+
+    await asyncio.wait_for(_wait_until_stopped(session), _NOT_DONE_TIMEOUT)
+
+    return session
+
+
+async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     session = _started_session()
     session.restart = RestartCounter()
 
     for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND):
-        await _receive_auth_key_not_found(session)
+        await _receive_transport_error(session, error_code=404)
 
-    sending = asyncio.ensure_future(session.send(raw.functions.Ping(ping_id=0)))
+    # The reconnect in flight: `start()` waits for its `Ping`, a call waits for the start.
+    session.is_started.clear()
+    session._state = SessionState.STARTING
+
+    pinging = asyncio.ensure_future(session.send(raw.functions.Ping(ping_id=0)))
+    invoking = asyncio.ensure_future(session.invoke(raw.functions.help.GetConfig()))
 
     while not session.results:
         await asyncio.sleep(0)
 
     # Before: every `-404` restarted the session, forever.
-    await _receive_auth_key_not_found(session)
+    await _receive_transport_error(session, error_code=404)
 
-    with pytest.raises(AuthKeyNotFound):
-        await asyncio.wait_for(sending, _NOT_DONE_TIMEOUT)
+    for call in (pinging, invoking):
+        with pytest.raises(AuthKeyNotFound):
+            await asyncio.wait_for(call, _NOT_DONE_TIMEOUT)
 
     await asyncio.wait_for(_wait_until_stopped(session), _NOT_DONE_TIMEOUT)
 
     assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND
-
-    with pytest.raises(AuthKeyNotFound):
-        await asyncio.wait_for(
-            session.invoke(raw.functions.help.GetConfig()),
-            _NOT_DONE_TIMEOUT,
+    assert any(
+        message.endswith(
+            ": transport error 404 on 4 connections in a row, "
+            "the server no longer knows its auth key"
         )
+        for message in caplog.messages
+    )
+
+
+async def test_every_call_after_the_give_up_raises_with_its_own_traceback() -> None:
+    session = await _given_up_session()
+
+    frame_counts: list[int] = []
+
+    for _ in range(2):
+        with pytest.raises(AuthKeyNotFound) as raised:
+            await asyncio.wait_for(
+                session.invoke(raw.functions.help.GetConfig()),
+                _NOT_DONE_TIMEOUT,
+            )
+
+        frame_counts.append(len(traceback.extract_tb(raised.value.__traceback__)))
+
+    # Re-raising one stored exception stacks every call's frames onto it.
+    assert frame_counts[0] == frame_counts[1]
+
+
+async def test_a_transport_error_other_than_404_never_counts_toward_the_limit() -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND + 1):
+        await _receive_transport_error(session, error_code=429)
+
+    assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND + 1
+    assert session.state is SessionState.STARTED
 
 
 async def test_a_packet_that_decrypts_resets_the_auth_key_not_found_count() -> None:
@@ -536,7 +591,7 @@ async def test_a_packet_that_decrypts_resets_the_auth_key_not_found_count() -> N
     session.restart = RestartCounter()
 
     for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND):
-        await _receive_auth_key_not_found(session)
+        await _receive_transport_error(session, error_code=404)
 
     pong = raw.types.Pong(
         msg_id=0,
@@ -549,7 +604,7 @@ async def test_a_packet_that_decrypts_resets_the_auth_key_not_found_count() -> N
 
     await session.handle_packet(packet)
 
-    await _receive_auth_key_not_found(session)
+    await _receive_transport_error(session, error_code=404)
 
     assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND + 1
     assert session.state is SessionState.STARTED
