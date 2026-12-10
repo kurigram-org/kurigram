@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from pyrogram.errors import FloodWait
-from pyrogram.session.session import AuthKeyNotFound, Session
+from pyrogram.session.session import Session
 
 if TYPE_CHECKING:
     from pyrogram.raw.core import TLObject
@@ -43,7 +43,6 @@ class _Session(Session):
         self.is_started = asyncio.Event()
         self.is_started.set()
         self.client = FakeClient()
-        self._auth_key_error: AuthKeyNotFound | None = None
         self._auth_key_gone = asyncio.Event()
         self.seconds = seconds
         self.send_calls = 0

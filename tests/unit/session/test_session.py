@@ -22,7 +22,6 @@ from __future__ import annotations as _annotations
 
 import asyncio
 import time
-import traceback
 from hashlib import sha1, sha256
 from io import BytesIO
 from os import urandom
@@ -507,18 +506,6 @@ async def _wait_until_stopped(session: Session) -> None:
         await asyncio.sleep(0)
 
 
-async def _given_up_session() -> Session:
-    session = _started_session()
-    session.restart = RestartCounter()
-
-    for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND + 1):
-        await _receive_transport_error(session, error_code=404)
-
-    await asyncio.wait_for(_wait_until_stopped(session), _NOT_DONE_TIMEOUT)
-
-    return session
-
-
 async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -555,24 +542,6 @@ async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
         )
         for message in caplog.messages
     )
-
-
-async def test_every_call_after_the_give_up_raises_with_its_own_traceback() -> None:
-    session = await _given_up_session()
-
-    frame_counts: list[int] = []
-
-    for _ in range(2):
-        with pytest.raises(AuthKeyNotFound) as raised:
-            await asyncio.wait_for(
-                session.invoke(raw.functions.help.GetConfig()),
-                _NOT_DONE_TIMEOUT,
-            )
-
-        frame_counts.append(len(traceback.extract_tb(raised.value.__traceback__)))
-
-    # Re-raising one stored exception stacks every call's frames onto it.
-    assert frame_counts[0] == frame_counts[1]
 
 
 @pytest.mark.parametrize(

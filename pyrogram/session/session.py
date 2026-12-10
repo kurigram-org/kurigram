@@ -27,7 +27,7 @@ import os
 from enum import Enum, auto
 from hashlib import sha1
 from io import BytesIO
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import pyrogram
 from pyrogram import raw, utils
@@ -55,6 +55,11 @@ if TYPE_CHECKING:
     from pyrogram.connection import Connection
 
 log = logging.getLogger(__name__)
+
+AUTH_KEY_NOT_FOUND_MESSAGE: Final = (
+    "Auth key not found in the system. Try again or delete your session file "
+    "and log in again with your phone number or bot token."
+)
 
 
 class SessionState(Enum):
@@ -163,7 +168,6 @@ class Session:
 
         # Reset by every packet that decrypts, the proof the server still knows the key.
         self._auth_key_not_found_count: int = 0
-        self._auth_key_error: AuthKeyNotFound | None = None
         self._auth_key_gone = asyncio.Event()
 
         self.pending_acks: set[int] = set()
@@ -383,21 +387,18 @@ class Session:
             except Exception as e:
                 log.exception(e)
 
-    def _give_up(self, error: AuthKeyNotFound) -> None:
+    def _give_up(self) -> None:
         log.error(
             "Stopping %s: transport error 404 on %s connections in a row, the server no longer knows its auth key",
             self,
             self._auth_key_not_found_count,
         )
 
-        self._auth_key_error = error
         self._auth_key_gone.set()
 
         for result in self.results.values():
-            result.exception = AuthKeyNotFound(*error.args)
+            result.exception = AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
             result.event.set()
-
-        self.results.clear()
 
         # Not awaited: `stop()` waits for the receive worker, which is the caller.
         asyncio.create_task(self.stop())
@@ -678,10 +679,7 @@ class Session:
                     #  other transport error, up to `MAX_AUTH_KEY_NOT_FOUND` times in a row.
                     try:
                         if error_code == 404:
-                            raise AuthKeyNotFound(
-                                "Auth key not found in the system. Try again or delete your session file "
-                                "and log in again with your phone number or bot token."
-                            )
+                            raise AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
                         elif error_code == 429:
                             raise TransportFlood("Transport flood. Please slow down your requests.")
                         elif error_code == 444:
@@ -695,8 +693,7 @@ class Session:
                         self._auth_key_not_found_count += 1
 
                     if self._auth_key_not_found_count > self.MAX_AUTH_KEY_NOT_FOUND:
-                        self._give_up(AuthKeyNotFound(error_msg))
-                        break
+                        self._give_up()
 
                 if self.is_started.is_set():
                     if packet:
@@ -792,9 +789,8 @@ class Session:
             # A failed send can wake up while restart() is still reconnecting.
             woken = await self._wait_started_or_auth_key_gone()
 
-            # A new exception per call: re-raising one object stacks every call's frames on it.
-            if self._auth_key_error is not None:
-                raise AuthKeyNotFound(*self._auth_key_error.args)
+            if self._auth_key_gone.is_set():
+                raise AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
 
             if not woken:
                 raise TimeoutError(
