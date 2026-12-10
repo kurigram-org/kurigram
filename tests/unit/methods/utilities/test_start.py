@@ -164,3 +164,25 @@ async def test_a_failed_storage_save_is_logged_and_retried(
         assert [record.exc_info[1] for record in caplog.records if record.exc_info] == [locked]
     finally:
         await offline_client.stop()
+
+
+async def test_the_storage_saver_waits_its_interval_between_saves(
+    offline_client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await offline_client.start()
+
+    saves: list[None] = []
+
+    async def count_saves() -> None:
+        saves.append(None)
+
+    monkeypatch.setattr(offline_client.storage, "save", count_saves)
+
+    try:
+        for _ in range(10):
+            await asyncio.sleep(0)
+
+        assert saves == []
+    finally:
+        await offline_client.stop()

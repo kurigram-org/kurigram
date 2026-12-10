@@ -325,7 +325,7 @@ class Client(Methods):
     UPDATES_WATCHDOG_INTERVAL = 15 * 60
 
     # The storage writes peers and update states without a commit, so they reach the
-    #  session file only when `_storage_saver` calls `save()`.
+    #  session file at the next `save()`, which `_storage_saver` runs this often.
     STORAGE_SAVE_INTERVAL = 20
 
     MAX_CONCURRENT_TRANSMISSIONS = 1
