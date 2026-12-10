@@ -43,6 +43,7 @@ class _Session(Session):
         self.is_started = asyncio.Event()
         self.is_started.set()
         self.client = FakeClient()
+        self._auth_key_gone = asyncio.Event()
         self.seconds = seconds
         self.send_calls = 0
 

@@ -27,7 +27,7 @@ import os
 from enum import Enum, auto
 from hashlib import sha1
 from io import BytesIO
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import pyrogram
 from pyrogram import raw, utils
@@ -56,6 +56,16 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+_AUTH_KEY_NOT_FOUND_MESSAGE: Final = (
+    "Auth key not found in the system. Try again or delete your session file "
+    "and log in again with your phone number or bot token."
+)
+_TRANSPORT_ERRORS: Final[dict[int, str]] = {
+    404: _AUTH_KEY_NOT_FOUND_MESSAGE,
+    429: "Transport flood. Please slow down your requests.",
+    444: "Invalid data center. Please check your configuration.",
+}
+
 
 class SessionState(Enum):
     STARTING = auto()
@@ -69,14 +79,6 @@ class TransportError(Exception):
 
 
 class AuthKeyNotFound(TransportError):
-    pass
-
-
-class TransportFlood(TransportError):
-    pass
-
-
-class InvalidDC(TransportError):
     pass
 
 
@@ -103,6 +105,15 @@ class Session:
     STORED_MSG_IDS_MAX_SIZE = 1000 * 2
     CRYPTO_EXECUTOR_WORKERS = 1
     MAX_CONSECUTIVE_IGNORED = 30
+
+    # Reconnects in a row on one transport error before the delay stops doubling, about a
+    #  minute in all. TDLib backs off on `-429` and never gives up on it; on `-404` it checks
+    #  the key and logs out only if that check fails. Nothing here checks it, so a run of
+    #  `-404` past the limit stands in for the check and stops the session:
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/ConnectionCreator.cpp#L106-L108
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/ConnectionCreator.cpp#L571-L575
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
+    TRANSPORT_ERROR_RETRIES = 6
 
     # TDLib asks for a new pool when the pool is empty or the current salt has under a
     #  minute left, and never more often than once a minute. Both thresholds and the
@@ -153,6 +164,10 @@ class Session:
         self._future_salts_requested_at: float = 0.0
 
         self.ignore_count = 0
+
+        self._transport_error: int = 0
+        self._transport_error_count: int = 0
+        self._auth_key_gone = asyncio.Event()
 
         self.pending_acks: set[int] = set()
 
@@ -340,7 +355,11 @@ class Session:
         # Nothing re-sends a pending waiter's request, so no answer can arrive:
         #  failing each waiter here turns a silent `WAIT_TIMEOUT` into an immediate, accurate error.
         for result in self.results.values():
-            result.exception = TimeoutError("Session stopped before an answer arrived")
+            result.exception = (
+                AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
+                if self._auth_key_gone.is_set()
+                else TimeoutError("Session stopped before an answer arrived")
+            )
             result.event.set()
 
         self.results.clear()
@@ -371,6 +390,35 @@ class Session:
             except Exception as e:
                 log.exception(e)
 
+    def _give_up(self) -> None:
+        log.error(
+            "Stopping %s: transport error 404 on %s connections in a row, the server no longer knows its auth key",
+            self,
+            self._transport_error_count,
+        )
+
+        self._auth_key_gone.set()
+
+        # Not awaited: `stop()` waits for the receive worker, which is the caller.
+        asyncio.create_task(self.stop())
+
+    async def _wait_started_or_auth_key_gone(self) -> bool:
+        waits = {
+            asyncio.ensure_future(self.is_started.wait()),
+            asyncio.ensure_future(self._auth_key_gone.wait()),
+        }
+
+        done, pending = await asyncio.wait(
+            waits,
+            timeout=self.WAIT_TIMEOUT,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+
+        for wait in pending:
+            wait.cancel()
+
+        return bool(done)
+
     @staticmethod
     async def _wait_worker(task: asyncio.Task) -> None:
         # `await task` re-raised what a dead worker died with, which aborted `_stop()`
@@ -387,6 +435,10 @@ class Session:
                 self.recent_msg_ids = self.stored_msg_ids[:30]
 
             await self._stop()
+
+            if self._transport_error_count:
+                retry = min(self._transport_error_count, self.TRANSPORT_ERROR_RETRIES)
+                await asyncio.sleep(self.RETRY_DELAY * 2 ** (retry - 1))
 
             if self._must_stay_stopped:
                 return
@@ -414,6 +466,9 @@ class Session:
             log.info("Restarting session due to - %s - %s", e.__class__.__name__, e)
             asyncio.create_task(self.restart())
             return
+
+        # A packet that decrypts proves the server still knows the key.
+        self._transport_error_count = 0
 
         messages = data.body.messages if isinstance(data.body, MsgContainer) else [data]
 
@@ -619,23 +674,21 @@ class Session:
             if packet is None or len(packet) == 4:
                 if packet:
                     error_code = -Int.read(BytesIO(packet))
-                    error_msg = "unknown error"
-
-                    if error_code == 404:
-                        raise AuthKeyNotFound(
-                            "Auth key not found in the system. Try again or delete your session file "
-                            "and log in again with your phone number or bot token."
-                        )
-
-                    try:
-                        if error_code == 429:
-                            raise TransportFlood("Transport flood. Please slow down your requests.")
-                        elif error_code == 444:
-                            raise InvalidDC("Invalid data center. Please check your configuration.")
-                    except TransportError as e:
-                        error_msg = str(e)
+                    error_msg = _TRANSPORT_ERRORS.get(error_code, "unknown error")
 
                     log.warning("Server sent transport error: %s (%s)", error_code, error_msg)
+
+                    if error_code != self._transport_error:
+                        self._transport_error = error_code
+                        self._transport_error_count = 0
+
+                    self._transport_error_count += 1
+
+                    if (
+                        error_code == 404
+                        and self._transport_error_count > self.TRANSPORT_ERROR_RETRIES
+                    ):
+                        self._give_up()
 
                 if self.is_started.is_set():
                     if packet:
@@ -729,12 +782,15 @@ class Session:
 
         for attempt in range(1, retries + 1):
             # A failed send can wake up while restart() is still reconnecting.
-            try:
-                await asyncio.wait_for(self.is_started.wait(), self.WAIT_TIMEOUT)
-            except asyncio.TimeoutError as e:
+            woken = await self._wait_started_or_auth_key_gone()
+
+            if self._auth_key_gone.is_set():
+                raise AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
+
+            if not woken:
                 raise TimeoutError(
                     f'Waited {self.WAIT_TIMEOUT}s to invoke "{query_name}", and {self} is not started'
-                ) from e
+                )
 
             try:
                 return await self.send(query, timeout=timeout)
