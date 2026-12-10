@@ -356,7 +356,11 @@ class Session:
         # Nothing re-sends a pending waiter's request, so no answer can arrive:
         #  failing each waiter here turns a silent `WAIT_TIMEOUT` into an immediate, accurate error.
         for result in self.results.values():
-            result.exception = TimeoutError("Session stopped before an answer arrived")
+            result.exception = (
+                AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
+                if self._auth_key_gone.is_set()
+                else TimeoutError("Session stopped before an answer arrived")
+            )
             result.event.set()
 
         self.results.clear()
@@ -395,14 +399,6 @@ class Session:
         )
 
         self._auth_key_gone.set()
-
-        for result in self.results.values():
-            result.exception = AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
-            result.event.set()
-
-        # Without it, `_stop()` replaces the error with its `TimeoutError` when it runs
-        #  before a waiting call wakes, as it does on Python 3.10 to 3.12.
-        self.results.clear()
 
         # Not awaited: `stop()` waits for the receive worker, which is the caller.
         asyncio.create_task(self.stop())
