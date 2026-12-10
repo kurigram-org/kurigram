@@ -512,7 +512,7 @@ async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
     session = _started_session()
     session.restart = RestartCounter()
 
-    for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND):
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES):
         await _receive_transport_error(session, error_code=404)
 
     # The reconnect in flight: `start()` waits for its `Ping`, a call waits for the start.
@@ -534,10 +534,10 @@ async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
 
     await asyncio.wait_for(_wait_until_stopped(session), _NOT_DONE_TIMEOUT)
 
-    assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND
+    assert session.restart.count == Session.TRANSPORT_ERROR_RETRIES
     assert any(
         message.endswith(
-            f": transport error 404 on {Session.MAX_AUTH_KEY_NOT_FOUND + 1} connections in a row, "
+            f": transport error 404 on {Session.TRANSPORT_ERROR_RETRIES + 1} connections in a row, "
             "the server no longer knows its auth key"
         )
         for message in caplog.messages
@@ -545,22 +545,23 @@ async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
 
 
 @pytest.mark.parametrize(
-    ("auth_key_not_found_count", "delay"),
+    ("transport_error_count", "delay"),
     [
         pytest.param(0, None, id="none-after-other-errors"),
         pytest.param(1, 1, id="first"),
         pytest.param(3, 4, id="third"),
         pytest.param(6, 32, id="last"),
+        pytest.param(10, 32, id="capped"),
     ],
 )
-async def test_a_restart_after_auth_key_not_found_waits_longer_each_time(
+async def test_a_restart_after_a_transport_error_waits_longer_each_time(
     monkeypatch: pytest.MonkeyPatch,
     *,
-    auth_key_not_found_count: int,
+    transport_error_count: int,
     delay: int | None,
 ) -> None:
     session = _started_session()
-    session._auth_key_not_found_count = auth_key_not_found_count
+    session._transport_error_count = transport_error_count
 
     async def start() -> None:
         pass
@@ -610,22 +611,36 @@ async def test_an_answered_invoke_leaves_nothing_waiting_for_the_auth_key_to_go(
     assert asyncio.all_tasks() == {asyncio.current_task()}
 
 
-async def test_a_transport_error_other_than_404_never_counts_toward_the_limit() -> None:
+async def test_a_transport_flood_backs_off_and_never_gives_up() -> None:
     session = _started_session()
     session.restart = RestartCounter()
 
-    for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND + 1):
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES + 1):
         await _receive_transport_error(session, error_code=429)
 
-    assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND + 1
+    assert session.restart.count == Session.TRANSPORT_ERROR_RETRIES + 1
+    assert session._transport_error_count == Session.TRANSPORT_ERROR_RETRIES + 1
     assert session.state is SessionState.STARTED
 
 
-async def test_a_packet_that_decrypts_resets_the_auth_key_not_found_count() -> None:
+async def test_a_404_after_other_transport_errors_counts_from_one() -> None:
     session = _started_session()
     session.restart = RestartCounter()
 
-    for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND):
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES):
+        await _receive_transport_error(session, error_code=429)
+
+    await _receive_transport_error(session, error_code=404)
+
+    assert session._transport_error_count == 1
+    assert session.state is SessionState.STARTED
+
+
+async def test_a_packet_that_decrypts_resets_the_transport_error_count() -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES):
         await _receive_transport_error(session, error_code=404)
 
     pong = raw.types.Pong(
@@ -641,7 +656,7 @@ async def test_a_packet_that_decrypts_resets_the_auth_key_not_found_count() -> N
 
     await _receive_transport_error(session, error_code=404)
 
-    assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND + 1
+    assert session.restart.count == Session.TRANSPORT_ERROR_RETRIES + 1
     assert session.state is SessionState.STARTED
 
 

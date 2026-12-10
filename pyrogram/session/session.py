@@ -60,6 +60,11 @@ _AUTH_KEY_NOT_FOUND_MESSAGE: Final = (
     "Auth key not found in the system. Try again or delete your session file "
     "and log in again with your phone number or bot token."
 )
+_TRANSPORT_ERRORS: Final[dict[int, str]] = {
+    404: _AUTH_KEY_NOT_FOUND_MESSAGE,
+    429: "Transport flood. Please slow down your requests.",
+    444: "Invalid data center. Please check your configuration.",
+}
 
 
 class SessionState(Enum):
@@ -74,14 +79,6 @@ class TransportError(Exception):
 
 
 class AuthKeyNotFound(TransportError):
-    pass
-
-
-class TransportFlood(TransportError):
-    pass
-
-
-class InvalidDC(TransportError):
     pass
 
 
@@ -109,12 +106,13 @@ class Session:
     CRYPTO_EXECUTOR_WORKERS = 1
     MAX_CONSECUTIVE_IGNORED = 30
 
-    # Reconnects in a row on transport error `-404` before the key counts as gone, each
-    #  after twice the delay of the one before, about a minute in all. TDLib reconnects
-    #  too and checks the key on the way, logging out only if that check fails; nothing
-    #  here checks it, so a minute of failed reconnects stands in for the check:
+    # Reconnects in a row on one transport error before the delay stops doubling, about a
+    #  minute in all. TDLib backs off on `-429` and never gives up on it; on `-404` it checks
+    #  the key and logs out only if that check fails. Nothing here checks it, so a run of
+    #  `-404` past the limit stands in for the check and stops the session:
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/mtproto/RawConnection.cpp#L222-L232
     #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
-    MAX_AUTH_KEY_NOT_FOUND = 6
+    TRANSPORT_ERROR_RETRIES = 6
 
     # TDLib asks for a new pool when the pool is empty or the current salt has under a
     #  minute left, and never more often than once a minute. Both thresholds and the
@@ -167,7 +165,8 @@ class Session:
         self.ignore_count = 0
 
         # Reset by every packet that decrypts, the proof the server still knows the key.
-        self._auth_key_not_found_count: int = 0
+        self._transport_error: int = 0
+        self._transport_error_count: int = 0
         self._auth_key_gone = asyncio.Event()
 
         self.pending_acks: set[int] = set()
@@ -395,7 +394,7 @@ class Session:
         log.error(
             "Stopping %s: transport error 404 on %s connections in a row, the server no longer knows its auth key",
             self,
-            self._auth_key_not_found_count,
+            self._transport_error_count,
         )
 
         self._auth_key_gone.set()
@@ -437,8 +436,9 @@ class Session:
 
             await self._stop()
 
-            if self._auth_key_not_found_count:
-                await asyncio.sleep(self.RETRY_DELAY * 2 ** (self._auth_key_not_found_count - 1))
+            if self._transport_error_count:
+                retry = min(self._transport_error_count, self.TRANSPORT_ERROR_RETRIES)
+                await asyncio.sleep(self.RETRY_DELAY * 2 ** (retry - 1))
 
             if self._must_stay_stopped:
                 return
@@ -467,7 +467,7 @@ class Session:
             asyncio.create_task(self.restart())
             return
 
-        self._auth_key_not_found_count = 0
+        self._transport_error_count = 0
 
         messages = data.body.messages if isinstance(data.body, MsgContainer) else [data]
 
@@ -673,26 +673,20 @@ class Session:
             if packet is None or len(packet) == 4:
                 if packet:
                     error_code = -Int.read(BytesIO(packet))
-                    error_msg = "unknown error"
-
-                    # A `-404` can be transient, so a started session restarts on it as on any
-                    #  other transport error, up to `MAX_AUTH_KEY_NOT_FOUND` times in a row.
-                    try:
-                        if error_code == 404:
-                            raise AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
-                        elif error_code == 429:
-                            raise TransportFlood("Transport flood. Please slow down your requests.")
-                        elif error_code == 444:
-                            raise InvalidDC("Invalid data center. Please check your configuration.")
-                    except TransportError as e:
-                        error_msg = str(e)
+                    error_msg = _TRANSPORT_ERRORS.get(error_code, "unknown error")
 
                     log.warning("Server sent transport error: %s (%s)", error_code, error_msg)
 
-                    if error_code == 404:
-                        self._auth_key_not_found_count += 1
+                    if error_code != self._transport_error:
+                        self._transport_error = error_code
+                        self._transport_error_count = 0
 
-                    if self._auth_key_not_found_count > self.MAX_AUTH_KEY_NOT_FOUND:
+                    self._transport_error_count += 1
+
+                    if (
+                        error_code == 404
+                        and self._transport_error_count > self.TRANSPORT_ERROR_RETRIES
+                    ):
                         self._give_up()
 
                 if self.is_started.is_set():
