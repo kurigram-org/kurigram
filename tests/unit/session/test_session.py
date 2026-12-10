@@ -433,13 +433,27 @@ async def test_a_restart_already_starting_is_stopped_again() -> None:
 
 
 @pytest.mark.parametrize(
-    "error_code",
+    ("error_code", "error_message"),
     [
-        pytest.param(404, id="auth-key-not-found"),
-        pytest.param(429, id="transport-flood"),
+        pytest.param(
+            404,
+            "Auth key not found in the system. Try again or delete your session file "
+            "and log in again with your phone number or bot token.",
+            id="auth-key-not-found",
+        ),
+        pytest.param(
+            429,
+            "Transport flood. Please slow down your requests.",
+            id="transport-flood",
+        ),
     ],
 )
-async def test_a_transport_error_on_a_started_session_restarts_it(error_code: int) -> None:
+async def test_a_transport_error_on_a_started_session_restarts_it(
+    caplog: pytest.LogCaptureFixture,
+    *,
+    error_code: int,
+    error_message: str,
+) -> None:
     session = _started_session()
 
     # A transport error is a 4-byte packet holding the negated code.
@@ -457,6 +471,9 @@ async def test_a_transport_error_on_a_started_session_restarts_it(error_code: in
     #  stayed `STARTED` with nothing reading its connection.
     await session.recv_worker()
     await asyncio.wait_for(restarted.wait(), _NOT_DONE_TIMEOUT)
+
+    # The only trace a `-404` leaves now that nothing raises it.
+    assert f"Server sent transport error: {error_code} ({error_message})" in caplog.messages
 
 
 @pytest.mark.parametrize(

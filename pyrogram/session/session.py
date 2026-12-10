@@ -623,7 +623,8 @@ class Session:
 
                     # A `-404` can be transient, so a started session restarts on it as on any
                     #  other transport error, where raising left it with no receive worker.
-                    #  TDLib reconnects too: https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
+                    #  TDLib reconnects too, then checks the key and logs out if it is gone,
+                    #  which nothing here does: https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
                     try:
                         if error_code == 404:
                             raise AuthKeyNotFound(
