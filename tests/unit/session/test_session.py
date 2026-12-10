@@ -544,6 +544,73 @@ async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
     )
 
 
+def _started_media_session(client: pyrogram.Client) -> Session:
+    session = Session(client, _DC_ID, "127.0.0.1", _PORT, _AUTH_KEY, test_mode=True, is_media=True)
+
+    session.connection = StubConnection()
+    session._state = SessionState.STARTED
+    session.is_started.set()
+
+    return session
+
+
+async def _give_up(session: Session) -> None:
+    session.restart = RestartCounter()
+
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES + 1):
+        await _receive_transport_error(session, error_code=404)
+
+    await asyncio.wait_for(_wait_until_stopped(session), _NOT_DONE_TIMEOUT)
+
+
+async def test_a_media_session_that_gave_up_leaves_the_client() -> None:
+    client = pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+    media_session = client.media_sessions[_DC_ID] = _started_media_session(client)
+
+    # Before: the stopped session stayed here, and `get_session()` handed it to the next call.
+    await _give_up(media_session)
+
+    assert _DC_ID not in client.media_sessions
+
+
+async def test_a_media_session_that_gave_up_takes_the_session_it_borrowed_the_key_from() -> None:
+    client = pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+
+    # Off the home DC the media session borrows the key of the DC's own session.
+    dc_session = client.sessions[_DC_ID] = _started_session()
+    dc_session.client = client
+    media_session = client.media_sessions[_DC_ID] = _started_media_session(client)
+
+    await _give_up(media_session)
+    await asyncio.wait_for(_wait_until_stopped(dc_session), _NOT_DONE_TIMEOUT)
+
+    # Kept, a new media session would borrow the same rejected key.
+    assert _DC_ID not in client.sessions
+
+
+async def test_a_media_session_that_gave_up_leaves_a_session_with_another_key() -> None:
+    client = pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+
+    dc_session = client.sessions[_DC_ID] = _started_session()
+    dc_session.auth_key = bytes([1]) * 256
+    media_session = client.media_sessions[_DC_ID] = _started_media_session(client)
+
+    await _give_up(media_session)
+
+    assert client.sessions[_DC_ID] is dc_session
+    assert dc_session.state is SessionState.STARTED
+
+
+async def test_a_media_session_that_gave_up_leaves_the_one_that_replaced_it() -> None:
+    client = pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+    media_session = _started_media_session(client)
+    replacement = client.media_sessions[_DC_ID] = _started_media_session(client)
+
+    await _give_up(media_session)
+
+    assert client.media_sessions[_DC_ID] is replacement
+
+
 @pytest.mark.parametrize(
     ("transport_error_count", "delay"),
     [

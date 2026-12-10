@@ -399,8 +399,32 @@ class Session:
 
         self._auth_key_gone.set()
 
+        if self.is_media:
+            self._leave_client()
+
         # Not awaited: `stop()` waits for the receive worker, which is the caller.
         asyncio.create_task(self.stop())
+
+    def _leave_client(self) -> None:
+        """Take a media session that gave up out of the client, so the next call gets a new one.
+
+        https://github.com/kurigram-org/kurigram/issues/565. Left in `Client.media_sessions`, the
+        stopped session is what `Client.get_session()` keeps handing out.
+        """
+        media_sessions = self.client.media_sessions
+
+        if media_sessions.get(self.dc_id) is self:
+            del media_sessions[self.dc_id]
+
+        # Off the home DC the key comes from the DC's session in `Client.sessions`, so a new media
+        #  session would borrow the same rejected key: that session goes too, and `get_session()`
+        #  then creates and exports a fresh key. On the home DC the key is the account's own and
+        #  is not in `Client.sessions`, so nothing else is touched.
+        dc_session = self.client.sessions.get(self.dc_id)
+
+        if dc_session is not None and dc_session.auth_key == self.auth_key:
+            del self.client.sessions[self.dc_id]
+            asyncio.create_task(dc_session.stop())
 
     async def _wait_started_or_auth_key_gone(self) -> bool:
         waits = {
