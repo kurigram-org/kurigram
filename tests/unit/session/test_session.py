@@ -550,7 +550,7 @@ async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
     assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND
     assert any(
         message.endswith(
-            ": transport error 404 on 4 connections in a row, "
+            f": transport error 404 on {Session.MAX_AUTH_KEY_NOT_FOUND + 1} connections in a row, "
             "the server no longer knows its auth key"
         )
         for message in caplog.messages
@@ -573,6 +573,44 @@ async def test_every_call_after_the_give_up_raises_with_its_own_traceback() -> N
 
     # Re-raising one stored exception stacks every call's frames onto it.
     assert frame_counts[0] == frame_counts[1]
+
+
+@pytest.mark.parametrize(
+    ("auth_key_not_found_count", "delay"),
+    [
+        pytest.param(0, None, id="none-after-other-errors"),
+        pytest.param(1, 1, id="first"),
+        pytest.param(3, 4, id="third"),
+        pytest.param(6, 32, id="last"),
+    ],
+)
+async def test_a_restart_after_auth_key_not_found_waits_longer_each_time(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    auth_key_not_found_count: int,
+    delay: int | None,
+) -> None:
+    session = _started_session()
+    session._auth_key_not_found_count = auth_key_not_found_count
+
+    async def start() -> None:
+        pass
+
+    session.start = start
+
+    sleeps: list[float] = []
+    sleep = asyncio.sleep
+
+    async def record_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+        await sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", record_sleep)
+
+    await session.restart()
+
+    assert sleeps == ([] if delay is None else [Session.RETRY_DELAY * delay])
 
 
 async def test_a_transport_error_other_than_404_never_counts_toward_the_limit() -> None:

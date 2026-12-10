@@ -104,11 +104,12 @@ class Session:
     CRYPTO_EXECUTOR_WORKERS = 1
     MAX_CONSECUTIVE_IGNORED = 30
 
-    # Reconnects in a row on transport error `-404` before the key counts as gone. TDLib
-    #  reconnects too and checks the key on the way, logging out only if that check
-    #  fails; nothing here checks it, so a few failed reconnects stand in for the check:
+    # Reconnects in a row on transport error `-404` before the key counts as gone, each
+    #  after twice the delay of the one before, about a minute in all. TDLib reconnects
+    #  too and checks the key on the way, logging out only if that check fails; nothing
+    #  here checks it, so a minute of failed reconnects stands in for the check:
     #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
-    MAX_AUTH_KEY_NOT_FOUND = 3
+    MAX_AUTH_KEY_NOT_FOUND = 6
 
     # TDLib asks for a new pool when the pool is empty or the current salt has under a
     #  minute left, and never more often than once a minute. Both thresholds and the
@@ -434,6 +435,9 @@ class Session:
                 self.recent_msg_ids = self.stored_msg_ids[:30]
 
             await self._stop()
+
+            if self._auth_key_not_found_count:
+                await asyncio.sleep(self.RETRY_DELAY * 2 ** (self._auth_key_not_found_count - 1))
 
             if self._must_stay_stopped:
                 return
