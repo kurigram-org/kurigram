@@ -23,11 +23,17 @@
 `pyrogram/sync.py` needs a loop object to hand a coroutine to from a thread that is
 running none of its own, and asyncio offers no way to ask another thread which loop it
 drives.
+
+A running client also commits its storage every `Client.STORAGE_SAVE_INTERVAL` seconds.
+The storage writes peers and update states without a commit, so until the next `save()`
+another reader of the session file sees none of them and a crash loses them all.
 """
 
 from __future__ import annotations as _annotations
 
 import asyncio
+import logging
+import sqlite3
 import typing
 
 import pytest
@@ -100,3 +106,61 @@ def test_the_constructor_takes_no_loop() -> None:
 
     finally:
         handed_loop.close()
+
+
+async def test_a_running_client_commits_its_storage_writes(
+    offline_client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(offline_client, "STORAGE_SAVE_INTERVAL", 0)
+
+    await offline_client.start()
+
+    saved = asyncio.Event()
+    save = offline_client.storage.save
+
+    async def save_and_signal() -> None:
+        await save()
+        saved.set()
+
+    monkeypatch.setattr(offline_client.storage, "save", save_and_signal)
+
+    try:
+        await offline_client.storage.update_peers([(42, 1, "user", None)])
+        await asyncio.wait_for(saved.wait(), timeout=1)
+
+        assert not offline_client.storage.conn.in_transaction
+    finally:
+        await offline_client.stop()
+
+
+async def test_a_failed_storage_save_is_logged_and_retried(
+    offline_client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(offline_client, "STORAGE_SAVE_INTERVAL", 0)
+
+    await offline_client.start()
+
+    locked = sqlite3.OperationalError("database is locked")
+    attempts: list[int] = []
+    retried = asyncio.Event()
+
+    async def fail_once() -> None:
+        attempts.append(len(attempts))
+
+        if len(attempts) == 1:
+            raise locked
+
+        retried.set()
+
+    monkeypatch.setattr(offline_client.storage, "save", fail_once)
+
+    try:
+        with caplog.at_level(logging.ERROR, logger="pyrogram.client"):
+            await asyncio.wait_for(retried.wait(), timeout=1)
+
+        assert [record.exc_info[1] for record in caplog.records if record.exc_info] == [locked]
+    finally:
+        await offline_client.stop()

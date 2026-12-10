@@ -324,6 +324,10 @@ class Client(Methods):
     # Interval of seconds in which the updates watchdog will kick in
     UPDATES_WATCHDOG_INTERVAL = 15 * 60
 
+    # The storage writes peers and update states without a commit, so they reach the
+    #  session file only when `_storage_saver` calls `save()`.
+    STORAGE_SAVE_INTERVAL = 20
+
     MAX_CONCURRENT_TRANSMISSIONS = 1
     MAX_MESSAGE_CACHE_SIZE = 1000
     MAX_TOPIC_CACHE_SIZE = 1000
@@ -484,6 +488,8 @@ class Client(Methods):
         self.updates_watchdog_event = asyncio.Event()
         self.last_update_time = datetime.now()
 
+        self._storage_saver_task: asyncio.Task[None] | None = None
+
         # `start()` records the loop it is running on, and `pyrogram/sync.py` is the one
         #  reader: a call arriving from a thread with no loop of its own reaches this one
         #  through `run_coroutine_threadsafe`, which takes the loop as an argument.
@@ -548,6 +554,19 @@ class Client(Methods):
 
                 if not self.skip_updates:
                     await self.recover_gaps()
+
+    async def _storage_saver(self) -> None:
+        while True:
+            await asyncio.sleep(self.STORAGE_SAVE_INTERVAL)
+
+            try:
+                await self.storage.save()
+            # A save that raises out of here ends the task, and no later write is saved.
+            except Exception:
+                log.exception(
+                    "Saving the storage failed, retrying in %s s",
+                    self.STORAGE_SAVE_INTERVAL,
+                )
 
     async def authorize(self) -> User:
         if self.bot_token:
