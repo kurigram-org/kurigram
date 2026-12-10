@@ -108,10 +108,20 @@ def test_the_constructor_takes_no_loop() -> None:
         handed_loop.close()
 
 
+@pytest.mark.parametrize(
+    "no_updates",
+    [
+        pytest.param(False, id="with-updates"),
+        pytest.param(True, id="no-updates"),
+    ],
+)
 async def test_a_running_client_commits_its_storage_writes(
     offline_client: Client,
     monkeypatch: pytest.MonkeyPatch,
+    *,
+    no_updates: bool,
 ) -> None:
+    offline_client.no_updates = no_updates
     monkeypatch.setattr(offline_client, "STORAGE_SAVE_INTERVAL", 0)
 
     await offline_client.start()

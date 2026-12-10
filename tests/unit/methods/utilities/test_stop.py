@@ -23,8 +23,8 @@
 The watchdog asks the server for the update state after a quiet spell, and `terminate()`
 used to await it. A request in flight, retried on a dead link, held `stop()` for minutes.
 A client started with `no_updates` receives no updates, so it has nothing to watch.
-`stop()` also ends the task that commits the storage, and waits out a save it was in the
-middle of, before its own final save.
+`stop()` also ends the task that commits the storage, and lets a save it cancelled unwind
+before its own final save.
 """
 
 from __future__ import annotations as _annotations
@@ -91,7 +91,7 @@ async def test_stop_ends_the_storage_saver(
     assert offline_client._storage_saver_task is None
 
 
-async def test_stop_waits_out_a_save_in_flight(
+async def test_stop_cancels_a_save_in_flight_before_its_final_save(
     offline_client: Client,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
