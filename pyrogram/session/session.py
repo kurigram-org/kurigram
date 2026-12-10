@@ -56,7 +56,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-AUTH_KEY_NOT_FOUND_MESSAGE: Final = (
+_AUTH_KEY_NOT_FOUND_MESSAGE: Final = (
     "Auth key not found in the system. Try again or delete your session file "
     "and log in again with your phone number or bot token."
 )
@@ -357,7 +357,7 @@ class Session:
         #  failing each waiter here turns a silent `WAIT_TIMEOUT` into an immediate, accurate error.
         for result in self.results.values():
             result.exception = (
-                AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
+                AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
                 if self._auth_key_gone.is_set()
                 else TimeoutError("Session stopped before an answer arrived")
             )
@@ -679,7 +679,7 @@ class Session:
                     #  other transport error, up to `MAX_AUTH_KEY_NOT_FOUND` times in a row.
                     try:
                         if error_code == 404:
-                            raise AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
+                            raise AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
                         elif error_code == 429:
                             raise TransportFlood("Transport flood. Please slow down your requests.")
                         elif error_code == 444:
@@ -790,7 +790,7 @@ class Session:
             woken = await self._wait_started_or_auth_key_gone()
 
             if self._auth_key_gone.is_set():
-                raise AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
+                raise AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
 
             if not woken:
                 raise TimeoutError(
