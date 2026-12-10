@@ -110,7 +110,8 @@ class Session:
     #  minute in all. TDLib backs off on `-429` and never gives up on it; on `-404` it checks
     #  the key and logs out only if that check fails. Nothing here checks it, so a run of
     #  `-404` past the limit stands in for the check and stops the session:
-    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/mtproto/RawConnection.cpp#L222-L232
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/ConnectionCreator.cpp#L106-L108
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/ConnectionCreator.cpp#L571-L575
     #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
     TRANSPORT_ERROR_RETRIES = 6
 
@@ -164,7 +165,6 @@ class Session:
 
         self.ignore_count = 0
 
-        # Reset by every packet that decrypts, the proof the server still knows the key.
         self._transport_error: int = 0
         self._transport_error_count: int = 0
         self._auth_key_gone = asyncio.Event()
@@ -467,6 +467,7 @@ class Session:
             asyncio.create_task(self.restart())
             return
 
+        # A packet that decrypts proves the server still knows the key.
         self._transport_error_count = 0
 
         messages = data.body.messages if isinstance(data.body, MsgContainer) else [data]
