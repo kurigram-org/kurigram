@@ -400,6 +400,10 @@ class Session:
             result.exception = AuthKeyNotFound(AUTH_KEY_NOT_FOUND_MESSAGE)
             result.event.set()
 
+        # Without it, `_stop()` replaces the error with its `TimeoutError` when it runs
+        #  before a waiting call wakes, as it does on Python 3.10 to 3.12.
+        self.results.clear()
+
         # Not awaited: `stop()` waits for the receive worker, which is the caller.
         asyncio.create_task(self.stop())
 
