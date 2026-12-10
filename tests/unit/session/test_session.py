@@ -42,7 +42,7 @@ from pyrogram.raw.core import (
     MsgContainer,
     TLObject,
 )
-from pyrogram.session.session import Result, Session, SessionState
+from pyrogram.session.session import AuthKeyNotFound, Result, Session, SessionState
 
 if TYPE_CHECKING:
     from concurrent.futures import Executor
@@ -474,6 +474,85 @@ async def test_a_transport_error_on_a_started_session_restarts_it(
 
     # The only trace a `-404` leaves now that nothing raises it.
     assert f"Server sent transport error: {error_code} ({error_message})" in caplog.messages
+
+
+class RestartCounter:
+    def __init__(self) -> None:
+        self._count: int = 0
+
+    @property
+    def count(self) -> int:
+        return self._count
+
+    async def __call__(self) -> None:
+        self._count += 1
+
+
+async def _receive_auth_key_not_found(session: Session) -> None:
+    session.connection.packets = [Int(-404)]
+
+    await session.recv_worker()
+
+    # `recv_worker` schedules the restart as a task.
+    await asyncio.sleep(0)
+
+
+async def _wait_until_stopped(session: Session) -> None:
+    while session.state is not SessionState.STOPPED:
+        await asyncio.sleep(0)
+
+
+async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found() -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND):
+        await _receive_auth_key_not_found(session)
+
+    sending = asyncio.ensure_future(session.send(raw.functions.Ping(ping_id=0)))
+
+    while not session.results:
+        await asyncio.sleep(0)
+
+    # Before: every `-404` restarted the session, forever.
+    await _receive_auth_key_not_found(session)
+
+    with pytest.raises(AuthKeyNotFound):
+        await asyncio.wait_for(sending, _NOT_DONE_TIMEOUT)
+
+    await asyncio.wait_for(_wait_until_stopped(session), _NOT_DONE_TIMEOUT)
+
+    assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND
+
+    with pytest.raises(AuthKeyNotFound):
+        await asyncio.wait_for(
+            session.invoke(raw.functions.help.GetConfig()),
+            _NOT_DONE_TIMEOUT,
+        )
+
+
+async def test_a_packet_that_decrypts_resets_the_auth_key_not_found_count() -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.MAX_AUTH_KEY_NOT_FOUND):
+        await _receive_auth_key_not_found(session)
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+    packet = await _server_packet(
+        session=session,
+        body=pong,
+    )
+
+    await session.handle_packet(packet)
+
+    await _receive_auth_key_not_found(session)
+
+    assert session.restart.count == Session.MAX_AUTH_KEY_NOT_FOUND + 1
+    assert session.state is SessionState.STARTED
 
 
 @pytest.mark.parametrize(

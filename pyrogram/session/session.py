@@ -104,6 +104,12 @@ class Session:
     CRYPTO_EXECUTOR_WORKERS = 1
     MAX_CONSECUTIVE_IGNORED = 30
 
+    # Reconnects in a row on transport error `-404` before the key counts as gone. TDLib
+    #  reconnects too and checks the key on the way, logging out only if that check
+    #  fails; nothing here checks it, so a few failed reconnects stand in for the check:
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
+    MAX_AUTH_KEY_NOT_FOUND = 3
+
     # TDLib asks for a new pool when the pool is empty or the current salt has under a
     #  minute left, and never more often than once a minute. Both thresholds and the
     #  count are TDLib's:
@@ -153,6 +159,10 @@ class Session:
         self._future_salts_requested_at: float = 0.0
 
         self.ignore_count = 0
+
+        # Reset by every packet that decrypts, the proof the server still knows the key.
+        self._auth_key_not_found_count: int = 0
+        self._auth_key_error: AuthKeyNotFound | None = None
 
         self.pending_acks: set[int] = set()
 
@@ -371,6 +381,24 @@ class Session:
             except Exception as e:
                 log.exception(e)
 
+    def _give_up(self, error: AuthKeyNotFound) -> None:
+        log.error(
+            "Stopping %s: transport error 404 on %s connections in a row, the server no longer knows its auth key",
+            self,
+            self._auth_key_not_found_count,
+        )
+
+        self._auth_key_error = error
+
+        for result in self.results.values():
+            result.exception = error
+            result.event.set()
+
+        self.results.clear()
+
+        # Not awaited: `stop()` waits for the receive worker, which is the caller.
+        asyncio.create_task(self.stop())
+
     @staticmethod
     async def _wait_worker(task: asyncio.Task) -> None:
         # `await task` re-raised what a dead worker died with, which aborted `_stop()`
@@ -414,6 +442,8 @@ class Session:
             log.info("Restarting session due to - %s - %s", e.__class__.__name__, e)
             asyncio.create_task(self.restart())
             return
+
+        self._auth_key_not_found_count = 0
 
         messages = data.body.messages if isinstance(data.body, MsgContainer) else [data]
 
@@ -622,9 +652,7 @@ class Session:
                     error_msg = "unknown error"
 
                     # A `-404` can be transient, so a started session restarts on it as on any
-                    #  other transport error, where raising left it with no receive worker.
-                    #  TDLib reconnects too, then checks the key and logs out if it is gone,
-                    #  which nothing here does: https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
+                    #  other transport error, up to `MAX_AUTH_KEY_NOT_FOUND` times in a row.
                     try:
                         if error_code == 404:
                             raise AuthKeyNotFound(
@@ -639,6 +667,13 @@ class Session:
                         error_msg = str(e)
 
                     log.warning("Server sent transport error: %s (%s)", error_code, error_msg)
+
+                    if error_code == 404:
+                        self._auth_key_not_found_count += 1
+
+                    if self._auth_key_not_found_count > self.MAX_AUTH_KEY_NOT_FOUND:
+                        self._give_up(AuthKeyNotFound(error_msg))
+                        break
 
                 if self.is_started.is_set():
                     if packet:
@@ -731,6 +766,9 @@ class Session:
         query_name = ".".join(inner_query.QUALNAME.split(".")[1:])
 
         for attempt in range(1, retries + 1):
+            if self._auth_key_error is not None:
+                raise self._auth_key_error
+
             # A failed send can wake up while restart() is still reconnecting.
             try:
                 await asyncio.wait_for(self.is_started.wait(), self.WAIT_TIMEOUT)
