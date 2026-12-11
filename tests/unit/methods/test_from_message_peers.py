@@ -290,6 +290,12 @@ async def first_query(call: Any) -> TLObject:
             lambda query: query.id[0],
             _INPUT_USER,
         ),
+        (
+            lambda client: client.get_user_ton_wallet_addresses(_USER),
+            raw.functions.wallet.GetUserAddresses,
+            lambda query: query.id[0],
+            _INPUT_USER,
+        ),
     ],
     ids=[
         "get_messages",
@@ -319,6 +325,7 @@ async def first_query(call: Any) -> TLObject:
         "get_bot_profile_widget_query_answer",
         "get_bot_profile_widget_public_data",
         "create_user_wallet",
+        "get_user_ton_wallet_addresses",
     ],
 )
 async def test_a_from_message_peer_reaches_the_right_function_in_the_right_form(
