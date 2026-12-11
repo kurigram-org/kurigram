@@ -277,19 +277,28 @@ class RichMessageSerializer:
         return _tag("tg-button", content, **attributes)
 
     def caption(self, node, path, tag="figcaption"):
-        if node is None:
-            return ""
-
         # A table caption is plain `RichText`: `pageBlockTable.title` carries no credit.
         if isinstance(node, types.RichBlockCaption):
             content = self.text(node.text, True, path + ".text")
-
-            if node.credit is not None:
-                content += _tag("cite", self.text(node.credit, True, path + ".credit"))
+            content += self.cite(node, path=path)
         else:
             content = self.text(node, True, path)
 
-        return _tag(tag, content)
+        # A received block always carries its caption and credit, empty when nothing was written.
+        return _tag(tag, content) if content else ""
+
+    def cite(
+        self,
+        node: types.RichBlockCaption
+        | types.RichBlockBlockQuotation
+        | types.RichBlockExpandableBlockQuotation
+        | types.RichBlockPullQuotation,
+        *,
+        path: str,
+    ) -> str:
+        content = self.text(node.credit, True, path + ".credit")
+
+        return _tag("cite", content) if content else ""
 
     def block(self, node, html, path):
         kind = type(node)
@@ -342,17 +351,16 @@ class RichMessageSerializer:
             )
 
         if kind is types.RichBlockBlockQuotation:
-            if not html and node.credit is None:
+            cite = self.cite(node, path=path)
+
+            if not html and not cite:
                 content = self.blocks(node.blocks, False, path + ".blocks")
 
                 return "\n".join("> " + line for line in content.split("\n")) if content else ""
 
             content = self.blocks(node.blocks, True, path + ".blocks")
 
-            if node.credit is not None:
-                content += _tag("cite", self.text(node.credit, True, path + ".credit"))
-
-            return _tag("blockquote", content)
+            return _tag("blockquote", content + cite)
 
         if kind is types.RichBlockButtons:
             content = "".join(
@@ -364,17 +372,13 @@ class RichMessageSerializer:
 
         if kind is types.RichBlockExpandableBlockQuotation:
             content = self.text(node.text, True, path + ".text")
-
-            if node.credit is not None:
-                content += _tag("cite", self.text(node.credit, True, path + ".credit"))
+            content += self.cite(node, path=path)
 
             return _tag("blockquote", content, expandable=True)
 
         if kind is types.RichBlockPullQuotation:
             content = self.text(node.text, True, path + ".text")
-
-            if node.credit is not None:
-                content += _tag("cite", self.text(node.credit, True, path + ".credit"))
+            content += self.cite(node, path=path)
 
             return _tag("aside", content)
 
@@ -406,12 +410,9 @@ class RichMessageSerializer:
                 long=node.location.longitude,
                 zoom=node.zoom,
             )
+            caption = self.caption(node.caption, path + ".caption")
 
-            return (
-                _tag("figure", content + self.caption(node.caption, path + ".caption"))
-                if node.caption
-                else content
-            )
+            return _tag("figure", content + caption) if caption else content
 
         media_types = {
             types.RichBlockPhoto: ("photo", "photo", "img"),
@@ -427,17 +428,14 @@ class RichMessageSerializer:
             file_id = getattr(node, field).file_id
             src = f"tg://{scheme}?id={file_id}"
             spoiler = getattr(node, "has_spoiler", None)
+            caption = self.caption(node.caption, path + ".caption")
 
-            if not html and not node.caption and not spoiler:
+            if not html and not caption and not spoiler:
                 return f"![]({src})"
 
             content = _tag(tag, None if tag == "img" else "", src=src, tg_spoiler=spoiler)
 
-            return (
-                _tag("figure", content + self.caption(node.caption, path + ".caption"))
-                if node.caption
-                else content
-            )
+            return _tag("figure", content + caption) if caption else content
 
         self._warn(node, path)
 
@@ -512,9 +510,10 @@ class RichMessageSerializer:
         return "".join(groups)
 
     def table(self, node, html, path):
+        caption = self.caption(node.caption, path + ".caption", "caption")
         rows = node.cells
         simple = bool(rows and rows[0]) and not (
-            node.caption or node.is_bordered or node.is_striped or node.is_compact
+            caption or node.is_bordered or node.is_striped or node.is_compact
         )
         simple = simple and all(len(row) == len(rows[0]) for row in rows)
         simple = simple and all(
@@ -558,7 +557,7 @@ class RichMessageSerializer:
 
             return "\n".join(lines)
 
-        content = self.caption(node.caption, path + ".caption", "caption")
+        content = caption
 
         for r, row in enumerate(rows):
             cells = []

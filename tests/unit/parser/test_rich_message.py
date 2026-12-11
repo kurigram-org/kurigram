@@ -457,3 +457,72 @@ def test_compact_table_flag_is_preserved():
 
     assert rich.html == "<table compact><tr><th>A</th></tr></table>"
     assert rich.markdown == rich.html
+
+
+def test_received_blocks_with_empty_captions_render_without_them() -> None:
+    empty_caption = raw.types.PageCaption(
+        text=raw.types.TextEmpty(),
+        credit=raw.types.TextEmpty(),
+    )
+    size = raw.types.PhotoSize(
+        type="x",
+        w=10,
+        h=20,
+        size=12,
+    )
+    photo = raw.types.Photo(
+        id=3,
+        access_hash=4,
+        file_reference=b"ref",
+        date=1,
+        dc_id=2,
+        sizes=[size],
+    )
+    photo_block = raw.types.PageBlockPhoto(
+        photo_id=3,
+        caption=empty_caption,
+    )
+    header = raw.types.PageTableCell(
+        text=raw.types.TextPlain(text="Status"),
+        header=True,
+    )
+    table = raw.types.PageBlockTable(
+        title=raw.types.TextEmpty(),
+        rows=[
+            raw.types.PageTableRow(cells=[header]),
+            raw.types.PageTableRow(
+                cells=[raw.types.PageTableCell(text=raw.types.TextPlain(text="Ready"))]
+            ),
+        ],
+    )
+    quote = raw.types.PageBlockBlockquote(
+        text=raw.types.TextPlain(text="Quote"),
+        caption=raw.types.TextEmpty(),
+    )
+    blocks = [
+        asyncio.run(types.RichBlock._parse(None, photo_block, photos={3: photo})),
+        asyncio.run(types.RichBlock._parse(None, table)),
+        asyncio.run(types.RichBlock._parse(None, quote)),
+    ]
+    file_id = blocks[0].photo.file_id
+
+    assert message(*blocks).markdown == (
+        f"![](tg://photo?id={file_id})\n\n| Status |\n| :--- |\n| Ready |\n\n> Quote"
+    )
+
+
+def test_caption_with_empty_credit_has_no_cite() -> None:
+    caption = types.RichBlockCaption(
+        text="Rome",
+        credit="",
+    )
+    rich = message(
+        types.RichBlockPhoto(
+            photo=SimpleNamespace(file_id="fid"),
+            caption=caption,
+        )
+    )
+
+    assert (
+        rich.html == '<figure><img src="tg://photo?id=fid"/><figcaption>Rome</figcaption></figure>'
+    )
