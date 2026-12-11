@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import raw, utils
 
 
 class EditBotProfileWidgetChatData:
@@ -46,6 +46,7 @@ class EditBotProfileWidgetChatData:
         """
         return await self.invoke(
             raw.functions.bots.EditProfileWidgetChatData(
-                user_id=await self.resolve_peer(user_id), chat_data=chat_data
+                user_id=utils.get_input_user_or_channel(await self.resolve_peer(user_id)),
+                chat_data=chat_data,
             )
         )

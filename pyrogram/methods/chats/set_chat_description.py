@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import raw, utils
 
 
 class SetChatDescription:
@@ -53,7 +53,7 @@ class SetChatDescription:
         """
         peer = await self.resolve_peer(chat_id)
 
-        if isinstance(peer, (raw.types.InputPeerChannel, raw.types.InputPeerChat)):
+        if isinstance(peer, (*utils.PEERS_WITH_A_CHANNEL_ID, raw.types.InputPeerChat)):
             await self.invoke(raw.functions.messages.EditChatAbout(peer=peer, about=description))
         else:
             raise ValueError(f'The chat_id "{chat_id}" belongs to a user')

@@ -24,7 +24,7 @@ import asyncio
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import raw, utils
 
 from .input_privacy_rule import InputPrivacyRule
 
@@ -54,4 +54,6 @@ class InputPrivacyRuleAllowUsers(InputPrivacyRule):
         )
         users = await asyncio.gather(*[client.resolve_peer(i) for i in users])
 
-        return raw.types.InputPrivacyValueAllowUsers(users=users)
+        return raw.types.InputPrivacyValueAllowUsers(
+            users=[utils.get_input_user_or_channel(i) for i in users]
+        )
