@@ -193,8 +193,11 @@ class Sticker(Object):
             if sticker_attribute.mask:
                 sticker_type = enums.StickerType.MASK
 
-                if sticker_attribute.mask_coords is not None:
-                    mask_position = types.MaskPosition._parse(sticker_attribute.mask_coords)
+                mask_position = (
+                    types.MaskPosition._parse(sticker_attribute.mask_coords)
+                    if sticker_attribute.mask_coords is not None
+                    else None
+                )
         elif document_attributes.get(raw.types.DocumentAttributeCustomEmoji):
             sticker_attribute = document_attributes[raw.types.DocumentAttributeCustomEmoji]
 
