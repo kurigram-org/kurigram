@@ -253,6 +253,24 @@ def test_html_unparse_no_entities() -> None:
     assert HTML.unparse(text=text, entities=entities) == expected
 
 
+def test_html_unparse_drops_an_empty_entity() -> None:
+    entities = [
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.BOLD,
+            offset=1,
+            length=0,
+        ),
+    ]
+
+    assert (
+        HTML.unparse(
+            text="ab",
+            entities=entities,
+        )
+        == "ab"
+    )
+
+
 def test_html_unparse_escapes_the_text_outside_every_entity() -> None:
     expected: str = "&lt;a&gt; <b>&lt;b&gt;</b> &lt;c&gt;"
     text: str = "<a> <b> <c>"
@@ -590,6 +608,55 @@ async def test_html_crossed_entities_round_trip() -> None:
             pyrogram.raw.types.MessageEntityItalic(
                 offset=3,
                 length=7,
+            )
+        ),
+    ]
+
+
+async def test_html_crossed_entity_closing_where_a_same_type_entity_opens_round_trip() -> None:
+    entities = [
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.BOLD,
+            offset=0,
+            length=5,
+        ),
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.ITALIC,
+            offset=3,
+            length=5,
+        ),
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.BOLD,
+            offset=5,
+            length=2,
+        ),
+    ]
+
+    parsed = await HTML(None).parse(
+        HTML.unparse(
+            text="abcdefghij",
+            entities=entities,
+        )
+    )
+
+    assert parsed["message"] == "abcdefghij"
+    assert [repr(entity) for entity in parsed["entities"]] == [
+        repr(
+            pyrogram.raw.types.MessageEntityBold(
+                offset=0,
+                length=5,
+            )
+        ),
+        repr(
+            pyrogram.raw.types.MessageEntityItalic(
+                offset=3,
+                length=5,
+            )
+        ),
+        repr(
+            pyrogram.raw.types.MessageEntityBold(
+                offset=5,
+                length=2,
             )
         ),
     ]

@@ -332,14 +332,18 @@ class HTML:
 
     @staticmethod
     def unparse(text: str, entities: list[types.MessageEntity]) -> str:
-        ordered = sorted(entities, key=lambda entity: (entity.offset, -entity.length))
-        insertions: list[Insertion] = []
+        ordered = sorted(
+            (entity for entity in entities if entity.length),
+            key=lambda entity: (entity.offset, -entity.length),
+        )
+        openings: list[Insertion] = []
+        closings: list[Insertion] = []
 
         def nest(entity_index: int) -> int:
             """Write one entity and every entity inside it, innermost tag last.
 
             Returns how many entities of `ordered` that consumed, so the caller advances
-            past the whole nest without sorting the insertions afterwards.
+            past the whole nest.
             """
             entity = ordered[entity_index]
             spec = spec_for_type(entity.type)
@@ -349,24 +353,22 @@ class HTML:
 
             end: int = entity.offset + entity.length
 
-            insertions.append(
-                Insertion(
-                    text=spec.html_open(entity),
-                    offset=entity.offset,
-                )
+            opening = Insertion(
+                text=spec.html_open(entity),
+                offset=entity.offset,
             )
+            openings.append(opening)
 
             inner_index: int = entity_index + 1
 
             while inner_index < len(ordered) and ordered[inner_index].offset < end:
                 inner_index += nest(inner_index)
 
-            insertions.append(
-                Insertion(
-                    text=spec.html_close(entity),
-                    offset=end,
-                )
+            closing = Insertion(
+                text=spec.html_close(entity),
+                offset=end,
             )
+            closings.append(closing)
 
             return inner_index - entity_index
 
@@ -377,15 +379,12 @@ class HTML:
 
         text = utils.add_surrogates(text)
 
-        # `nest` appends nested runs in document order, but an entity that CROSSES another
-        #  (starts inside it, ends outside) lands its closing tag out of order, and the sweep
-        #  below would then re-emit the text between the two ends. A stable sort keeps the
-        #  nested order at equal offsets and puts a crossing close where it belongs; the
-        #  crossed tags it writes are exactly what `_pair`'s per-tag stacks read back.
+        # A crossing entity's close lands after the inner tags; the stable sort moves it back,
+        #  ahead of any tag opening at its offset, or `_pair` reads a same-type open as nested.
         parts: list[str] = []
         written: int = 0
 
-        for insertion in sorted(insertions, key=lambda item: item.offset):
+        for insertion in sorted(closings + openings, key=lambda item: item.offset):
             parts.append(html.escape(text[written : insertion.offset]))
             parts.append(insertion.text)
             written = insertion.offset
