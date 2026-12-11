@@ -273,8 +273,11 @@ def _batch_with_a_min_user(updates: list[raw.base.Update]) -> raw.types.Updates:
 async def test_a_channel_difference_lost_to_the_network_still_dispatches_the_batch(
     receiving_client: Client,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    invoke = FailingInvoke(OSError(errno.ECONNRESET, "Connection reset by peer"))
+    caplog.set_level(logging.DEBUG, logger="pyrogram.client")
+    error = OSError(errno.ECONNRESET, "Connection reset by peer")
+    invoke = FailingInvoke(error)
     monkeypatch.setattr(receiving_client, "invoke", invoke)
 
     channel_message = _channel_message()
@@ -290,6 +293,13 @@ async def test_a_channel_difference_lost_to_the_network_still_dispatches_the_bat
         raw.functions.updates.GetChannelDifference,
     ]
     assert _queued_updates(receiving_client) == [channel_message, typing]
+    assert caplog.record_tuples == [
+        (
+            "pyrogram.client",
+            logging.DEBUG,
+            f"[updates_probe] Skipping channel difference sync: {error}",
+        ),
+    ]
 
 
 async def test_a_flood_wait_on_the_channel_difference_is_raised(
