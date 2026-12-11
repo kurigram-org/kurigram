@@ -1327,7 +1327,7 @@ class Client(Methods):
             os.path.abspath(re.sub("\\\\", "/", os.path.join(directory, file_name))) + ".temp"
         )
         file = BytesIO() if in_memory else open(temp_file_path, "wb")
-        received = 0
+        received: int = 0
 
         try:
             async with aclosing(

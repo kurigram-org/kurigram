@@ -61,7 +61,11 @@ class BadMsgNotification(Exception):
 class IncompleteDownload(Exception):
     """Raised when a download ends with fewer bytes than the file is known to have."""
 
-    def __init__(self, received: int, expected: int):
+    def __init__(
+        self,
+        received: int,
+        expected: int,
+    ) -> None:
         self.received = received
         self.expected = expected
 
