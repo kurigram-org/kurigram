@@ -111,3 +111,16 @@ InputContent
     :hidden:
 
     {input_content}
+
+Other Types
+-----------
+
+.. autosummary::
+    :nosignatures:
+
+    {other}
+
+.. toctree::
+    :hidden:
+
+    {other}

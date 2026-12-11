@@ -33,8 +33,16 @@ import pyrogram
 from pyrogram import raw
 from pyrogram.errors import BadMsgNotification
 from pyrogram.crypto import aes, mtproto
-from pyrogram.raw.core import FutureSalt, FutureSalts, Long, Message, MsgContainer, TLObject
-from pyrogram.session.session import Result, Session, SessionState
+from pyrogram.raw.core import (
+    FutureSalt,
+    FutureSalts,
+    Int,
+    Long,
+    Message,
+    MsgContainer,
+    TLObject,
+)
+from pyrogram.session.session import AuthKeyNotFound, Result, Session, SessionState
 
 if TYPE_CHECKING:
     from concurrent.futures import Executor
@@ -422,6 +430,301 @@ async def test_a_restart_already_starting_is_stopped_again() -> None:
 
     assert session.state is SessionState.STOPPED
     assert not session.is_started.is_set()
+
+
+@pytest.mark.parametrize(
+    ("error_code", "error_message"),
+    [
+        pytest.param(
+            404,
+            "Auth key not found in the system. Try again or delete your session file "
+            "and log in again with your phone number or bot token.",
+            id="auth-key-not-found",
+        ),
+        pytest.param(
+            429,
+            "Transport flood. Please slow down your requests.",
+            id="transport-flood",
+        ),
+    ],
+)
+async def test_a_transport_error_on_a_started_session_restarts_it(
+    caplog: pytest.LogCaptureFixture,
+    *,
+    error_code: int,
+    error_message: str,
+) -> None:
+    session = _started_session()
+
+    # A transport error is a 4-byte packet holding the negated code.
+    #  https://core.telegram.org/mtproto/mtproto-transports#transport-errors
+    session.connection.packets = [Int(-error_code)]
+
+    restarted = asyncio.Event()
+
+    async def restart() -> None:
+        restarted.set()
+
+    session.restart = restart
+
+    # Before: `-404` raised `AuthKeyNotFound` ahead of the restart, so the session
+    #  stayed `STARTED` with nothing reading its connection.
+    await session.recv_worker()
+    await asyncio.wait_for(restarted.wait(), _NOT_DONE_TIMEOUT)
+
+    # The only trace a `-404` leaves now that nothing raises it.
+    assert f"Server sent transport error: {error_code} ({error_message})" in caplog.messages
+
+
+class RestartCounter:
+    def __init__(self) -> None:
+        self._count: int = 0
+
+    @property
+    def count(self) -> int:
+        return self._count
+
+    async def __call__(self) -> None:
+        self._count += 1
+
+
+async def _receive_transport_error(
+    session: Session,
+    *,
+    error_code: int,
+) -> None:
+    session.connection.packets = [Int(-error_code)]
+
+    await session.recv_worker()
+
+    # `recv_worker` schedules the restart as a task.
+    await asyncio.sleep(0)
+
+
+async def _wait_until_stopped(session: Session) -> None:
+    while session.state is not SessionState.STOPPED:
+        await asyncio.sleep(0)
+
+
+async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES):
+        await _receive_transport_error(session, error_code=404)
+
+    # The reconnect in flight: `start()` waits for its `Ping`, a call waits for the start.
+    session.is_started.clear()
+    session._state = SessionState.STARTING
+
+    pinging = asyncio.ensure_future(session.send(raw.functions.Ping(ping_id=0)))
+    invoking = asyncio.ensure_future(session.invoke(raw.functions.help.GetConfig()))
+
+    while not session.results:
+        await asyncio.sleep(0)
+
+    # Before: every `-404` restarted the session, forever.
+    await _receive_transport_error(session, error_code=404)
+
+    for call in (pinging, invoking):
+        with pytest.raises(AuthKeyNotFound):
+            await asyncio.wait_for(call, _NOT_DONE_TIMEOUT)
+
+    await asyncio.wait_for(_wait_until_stopped(session), _NOT_DONE_TIMEOUT)
+
+    assert session.restart.count == Session.TRANSPORT_ERROR_RETRIES
+    assert any(
+        message.endswith(
+            f": transport error 404 on {Session.TRANSPORT_ERROR_RETRIES + 1} connections in a row, "
+            "the server no longer knows its auth key"
+        )
+        for message in caplog.messages
+    )
+
+
+def _started_media_session(client: pyrogram.Client) -> Session:
+    session = Session(client, _DC_ID, "127.0.0.1", _PORT, _AUTH_KEY, test_mode=True, is_media=True)
+
+    session.connection = StubConnection()
+    session._state = SessionState.STARTED
+    session.is_started.set()
+
+    return session
+
+
+async def _give_up(session: Session) -> None:
+    session.restart = RestartCounter()
+
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES + 1):
+        await _receive_transport_error(session, error_code=404)
+
+    await asyncio.wait_for(_wait_until_stopped(session), _NOT_DONE_TIMEOUT)
+
+
+async def test_a_media_session_that_gave_up_leaves_the_client() -> None:
+    client = pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+    media_session = client.media_sessions[_DC_ID] = _started_media_session(client)
+
+    # Before: the stopped session stayed here, and `get_session()` handed it to the next call.
+    await _give_up(media_session)
+
+    assert _DC_ID not in client.media_sessions
+
+
+async def test_a_media_session_that_gave_up_takes_the_session_it_borrowed_the_key_from() -> None:
+    client = pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+
+    # Off the home DC the media session borrows the key of the DC's own session.
+    dc_session = client.sessions[_DC_ID] = _started_session()
+    dc_session.client = client
+    media_session = client.media_sessions[_DC_ID] = _started_media_session(client)
+
+    await _give_up(media_session)
+    await asyncio.wait_for(_wait_until_stopped(dc_session), _NOT_DONE_TIMEOUT)
+
+    # Kept, a new media session would borrow the same rejected key.
+    assert _DC_ID not in client.sessions
+
+
+async def test_a_media_session_that_gave_up_leaves_a_session_with_another_key() -> None:
+    client = pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+
+    dc_session = client.sessions[_DC_ID] = _started_session()
+    dc_session.auth_key = bytes([1]) * 256
+    media_session = client.media_sessions[_DC_ID] = _started_media_session(client)
+
+    await _give_up(media_session)
+
+    assert client.sessions[_DC_ID] is dc_session
+    assert dc_session.state is SessionState.STARTED
+
+
+async def test_a_media_session_that_gave_up_leaves_the_one_that_replaced_it() -> None:
+    client = pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+    media_session = _started_media_session(client)
+    replacement = client.media_sessions[_DC_ID] = _started_media_session(client)
+
+    await _give_up(media_session)
+
+    assert client.media_sessions[_DC_ID] is replacement
+
+
+@pytest.mark.parametrize(
+    ("transport_error_count", "delay"),
+    [
+        pytest.param(0, None, id="none-after-other-errors"),
+        pytest.param(1, 1, id="first"),
+        pytest.param(3, 4, id="third"),
+        pytest.param(6, 32, id="last"),
+        pytest.param(10, 32, id="capped"),
+    ],
+)
+async def test_a_restart_after_a_transport_error_waits_longer_each_time(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    transport_error_count: int,
+    delay: int | None,
+) -> None:
+    session = _started_session()
+    session._transport_error_count = transport_error_count
+
+    async def start() -> None:
+        pass
+
+    session.start = start
+
+    sleeps: list[float] = []
+    states: list[SessionState] = []
+    sleep = asyncio.sleep
+
+    # The wait comes after the stop: before it, the session is `STARTED` with no receive worker.
+    async def record_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        states.append(session.state)
+
+        await sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", record_sleep)
+
+    await session.restart()
+
+    assert sleeps == ([] if delay is None else [Session.RETRY_DELAY * delay])
+    assert states == ([] if delay is None else [SessionState.STOPPED])
+
+
+async def test_an_answered_invoke_leaves_nothing_waiting_for_the_auth_key_to_go() -> None:
+    session = _started_session()
+
+    async def send(
+        data: TLObject,
+        *,
+        wait_response: bool = True,
+        timeout: float = Session.WAIT_TIMEOUT,
+    ) -> raw.types.Pong:
+        return raw.types.Pong(
+            msg_id=0,
+            ping_id=0,
+        )
+
+    session.send = send
+
+    for _ in range(3):
+        await session.invoke(raw.functions.Ping(ping_id=0))
+
+    await asyncio.sleep(0)
+
+    assert asyncio.all_tasks() == {asyncio.current_task()}
+
+
+async def test_a_transport_flood_backs_off_and_never_gives_up() -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES + 1):
+        await _receive_transport_error(session, error_code=429)
+
+    assert session.restart.count == Session.TRANSPORT_ERROR_RETRIES + 1
+    assert session._transport_error_count == Session.TRANSPORT_ERROR_RETRIES + 1
+    assert session.state is SessionState.STARTED
+
+
+async def test_a_404_after_other_transport_errors_counts_from_one() -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES):
+        await _receive_transport_error(session, error_code=429)
+
+    await _receive_transport_error(session, error_code=404)
+
+    assert session._transport_error_count == 1
+    assert session.state is SessionState.STARTED
+
+
+async def test_a_packet_that_decrypts_resets_the_transport_error_count() -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    for _ in range(Session.TRANSPORT_ERROR_RETRIES):
+        await _receive_transport_error(session, error_code=404)
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+    packet = await _server_packet(
+        session=session,
+        body=pong,
+    )
+
+    await session.handle_packet(packet)
+
+    await _receive_transport_error(session, error_code=404)
+
+    assert session.restart.count == Session.TRANSPORT_ERROR_RETRIES + 1
+    assert session.state is SessionState.STARTED
 
 
 @pytest.mark.parametrize(

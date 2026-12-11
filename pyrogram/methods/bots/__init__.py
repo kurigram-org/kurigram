@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from .answer_callback_query import AnswerCallbackQuery
 from .answer_chat_join_request_query import AnswerChatJoinRequestQuery
@@ -61,6 +63,10 @@ from .set_chat_menu_button import SetChatMenuButton
 from .set_game_score import SetGameScore
 from .set_managed_bot_access_settings import SetManagedBotAccessSettings
 from .set_my_settings import SetMySettings
+from .edit_bot_profile_widget_data import EditBotProfileWidgetData
+from .edit_bot_profile_widget_chat_data import EditBotProfileWidgetChatData
+from .get_bot_profile_widget_query_answer import GetBotProfileWidgetQueryAnswer
+from .get_bot_profile_widget_public_data import GetBotProfileWidgetPublicData
 
 
 class Bots(
@@ -109,5 +115,9 @@ class Bots(
     CreateBot,
     SetManagedBotAccessSettings,
     SetMySettings,
+    EditBotProfileWidgetData,
+    EditBotProfileWidgetChatData,
+    GetBotProfileWidgetQueryAnswer,
+    GetBotProfileWidgetPublicData,
 ):
     pass
