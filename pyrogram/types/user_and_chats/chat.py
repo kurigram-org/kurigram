@@ -565,6 +565,8 @@ class Chat(Object):
 
         community (:obj:`~pyrogram.types.Community`, *optional*):
             The :obj:`~pyrogram.types.Community` to which the chat belongs.
+            For a :obj:`~pyrogram.enums.ChatType.COMMUNITY` chat, the community itself,
+            which holds the member status and the default permissions.
 
         raw (:obj:`~pyrogram.raw.base.User` | :obj:`~pyrogram.raw.base.Chat` | :obj:`~pyrogram.raw.types.UserFull` | :obj:`~pyrogram.raw.types.ChatFull` | :obj:`~pyrogram.raw.types.ChannelFull` | :obj:`~pyrogram.raw.types.CommunityFull`, *optional*):
             The raw chat or user object, as received from the Telegram API.
@@ -1025,7 +1027,6 @@ class Chat(Object):
                 type=enums.ChatType.COMMUNITY,
                 title=community.title,
                 is_banned=True,
-                community_id=parsed_community.id,
                 community=parsed_community,
                 raw=community,
                 client=client,
@@ -1040,7 +1041,6 @@ class Chat(Object):
             title=community.title,
             photo=parsed_community.photo,
             dc_id=getattr(community.photo, "dc_id", None),
-            community_id=parsed_community.id,
             community=parsed_community,
             raw=community,
             client=client,

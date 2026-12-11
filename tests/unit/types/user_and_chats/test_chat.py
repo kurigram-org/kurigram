@@ -84,7 +84,6 @@ _COMMUNITY_FORBIDDEN: Final[raw.types.CommunityForbidden] = raw.types.CommunityF
                 title="Community",
                 photo=_PARSED_PHOTO,
                 dc_id=2,
-                community_id=_COMMUNITY_CHAT_ID,
                 community=_PARSED_COMMUNITY,
                 raw=_COMMUNITY,
             ),
@@ -97,7 +96,6 @@ _COMMUNITY_FORBIDDEN: Final[raw.types.CommunityForbidden] = raw.types.CommunityF
                 type=enums.ChatType.COMMUNITY,
                 title="Community",
                 is_banned=True,
-                community_id=_COMMUNITY_CHAT_ID,
                 community=types.Community(
                     id=_COMMUNITY_CHAT_ID,
                     have_access=False,
@@ -159,7 +157,6 @@ async def test_a_full_community_parses_as_a_community_chat() -> None:
         description="About",
         admins_count=3,
         kicked_count=4,
-        community_id=_COMMUNITY_CHAT_ID,
         community=_PARSED_COMMUNITY,
         raw=community_full,
     )
