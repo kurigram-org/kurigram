@@ -333,7 +333,18 @@ class RichText(Object):
 
 
 class RichTextUnsupported(RichText):
-    """Unsupported rich text with its original constructor name and readable content."""
+    """Unsupported rich text with its original constructor name and readable content.
+
+    Parameters:
+        original_type (``str``, *optional*):
+            Name of the raw constructor the library cannot represent.
+
+        text (:obj:`~pyrogram.types.RichText`, *optional*):
+            Readable content nested in the unsupported text, if any.
+
+        raw (:obj:`~pyrogram.raw.base.RichText`, *optional*):
+            The raw object as received from the server.
+    """
 
     def __init__(
         self,

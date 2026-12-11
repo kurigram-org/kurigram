@@ -17,5 +17,9 @@
 #  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
 
 from .parser import Parser
+from .rich_message import UnsupportedRichContentWarning
 
-__all__ = ["Parser"]
+__all__ = [
+    "Parser",
+    "UnsupportedRichContentWarning",
+]

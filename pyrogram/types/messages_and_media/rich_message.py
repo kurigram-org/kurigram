@@ -56,7 +56,7 @@ class RichMessage(Object):
     def html(self) -> str:
         """Telegram rich HTML with reusable file IDs embedded in media links.
 
-        Unsupported content emits UnsupportedRichContentWarning and is skipped.
+        Unsupported content emits ``pyrogram.parser.UnsupportedRichContentWarning`` and is skipped.
         """
         return RichMessageSerializer().render(self, html=True)
 

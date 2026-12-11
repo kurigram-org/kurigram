@@ -429,7 +429,15 @@ class RichBlock(Object):
 
 
 class RichBlockUnsupported(RichBlock):
-    """An unsupported rich block, identified by its original raw constructor name."""
+    """An unsupported rich block, identified by its original raw constructor name.
+
+    Parameters:
+        original_type (``str``, *optional*):
+            Name of the raw constructor the library cannot represent, such as ``PageBlockEmbed``.
+
+        raw (:obj:`~pyrogram.raw.base.PageBlock`, *optional*):
+            The raw object as received from the server.
+    """
 
     def __init__(self, original_type: str | None = None, raw: raw.base.PageBlock | None = None):
         super().__init__()

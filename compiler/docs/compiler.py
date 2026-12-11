@@ -967,6 +967,7 @@ def pyrogram_api():
             RichTextAnchor
             RichTextAnchorLink
             RichTextBankCardNumber
+            RichTextUnsupported
             RichTextBold
             RichTextTonAddress
             RichTextBotCommand
