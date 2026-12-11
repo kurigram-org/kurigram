@@ -27,7 +27,7 @@ from pyrogram import Client, raw, types
 from pyrogram.file_id import FileId, FileType, ThumbnailSource
 
 if TYPE_CHECKING:
-    from tests.unit.methods.conftest import Capture
+    from ..conftest import Capture
 
 _PHOTO_FILE_ID: Final[str] = FileId(
     file_type=FileType.PHOTO,
