@@ -23,6 +23,8 @@ from __future__ import annotations as _annotations
 import os
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import raw, types, utils
 from pyrogram.file_id import FileType
@@ -93,7 +95,7 @@ class SetChatPhoto:
         peer = await self.resolve_peer(chat_id)
 
         if isinstance(photo, (str, os.PathLike)):
-            if os.path.isfile(photo):
+            if await aiofiles.os.path.isfile(photo):
                 photo = raw.types.InputChatUploadedPhoto(
                     file=await self.save_file(photo),
                     video=await self.save_file(video),

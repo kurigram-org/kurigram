@@ -30,6 +30,9 @@ import os
 from hashlib import md5
 from typing import TYPE_CHECKING, BinaryIO, overload
 
+import aiofiles
+from aiofiles.threadpool.binary import AsyncBufferedIOBase
+
 import pyrogram
 from pyrogram import StopTransmission, raw
 
@@ -163,19 +166,26 @@ class SaveFile:
             part_size = 512 * 1024
 
             if isinstance(path, (str, os.PathLike)):
-                fp = open(path, "rb")
+                file = await aiofiles.open(path, "rb")
             elif isinstance(path, io.IOBase):
-                fp = path
+                # `aiofiles.threadpool.wrap()` takes only the stdlib's concrete file classes and
+                #  raises on any other `io.IOBase`, so the wrapper is built directly.
+                #  https://github.com/Tinche/aiofiles/blob/348f5ef6561c2b2c8a7497bd10487eab4102332f/src/aiofiles/threadpool/__init__.py#L99-L101
+                file = AsyncBufferedIOBase(
+                    path,
+                    loop=None,
+                    executor=None,
+                )
             else:
                 raise ValueError(
                     "Invalid file. Expected a file path as string or a binary (not text) file pointer"
                 )
 
-            file_name = getattr(fp, "name", "file.jpg")
+            file_name = getattr(file, "name", "file.jpg")
 
-            fp.seek(0, os.SEEK_END)
-            file_size = fp.tell()
-            fp.seek(0)
+            await file.seek(0, os.SEEK_END)
+            file_size = await file.tell()
+            await file.seek(0)
 
             if file_size == 0:
                 raise ValueError("File size equals to 0 B")
@@ -202,10 +212,10 @@ class SaveFile:
             queue = asyncio.Queue(1)
 
             try:
-                fp.seek(part_size * file_part)
+                await file.seek(part_size * file_part)
 
                 while True:
-                    chunk = fp.read(part_size)
+                    chunk = await file.read(part_size)
 
                     if not chunk:
                         if not is_big and not is_missing_part:
@@ -258,7 +268,7 @@ class SaveFile:
                 await asyncio.gather(*workers)
 
                 if isinstance(path, (str, os.PathLike)):
-                    fp.close()
+                    await file.close()
 
             # Outside the `finally` on purpose: a worker only reports a failed part once it has been
             #  woken up and drained above, so a check any earlier can miss it.

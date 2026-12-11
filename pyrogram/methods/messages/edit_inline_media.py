@@ -26,6 +26,8 @@ import os
 import re
 from pathlib import Path
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import raw, types, utils
 from pyrogram.errors import MediaEmpty, RPCError
@@ -86,7 +88,7 @@ class EditInlineMedia:
         caption_entities = media.caption_entities
 
         is_bytes_io = isinstance(media.media, io.BytesIO)
-        is_uploaded_file = is_bytes_io or os.path.isfile(media.media)
+        is_uploaded_file: bool = is_bytes_io or await aiofiles.os.path.isfile(media.media)
 
         if isinstance(media.media, os.PathLike) and not is_uploaded_file:
             raise FileNotFoundError(f"No such file or directory: {media.media}")

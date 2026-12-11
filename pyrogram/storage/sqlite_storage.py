@@ -315,7 +315,7 @@ class SQLiteStorage(Storage):
             return
 
         path = self.database
-        file_exists = isinstance(path, Path) and await aiofiles.os.path.isfile(path)
+        file_exists: bool = isinstance(path, Path) and await aiofiles.os.path.isfile(path)
 
         self.conn = sqlite3.connect(str(path), timeout=1, check_same_thread=False)
 

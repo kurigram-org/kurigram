@@ -24,6 +24,8 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import StopTransmission, raw, utils
 from pyrogram.errors import FilePartMissing
@@ -115,7 +117,7 @@ class AddProfileAudio:
 
         try:
             if isinstance(audio, (str, os.PathLike)):
-                if os.path.isfile(audio):
+                if await aiofiles.os.path.isfile(audio):
                     mime_type = self.guess_mime_type(audio) or "audio/mpeg"
                     if mime_type == "audio/ogg":
                         mime_type = "audio/opus"

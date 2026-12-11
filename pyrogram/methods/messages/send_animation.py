@@ -26,6 +26,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import StopTransmission, enums, raw, types, utils
 from pyrogram.errors import FilePartMissing
@@ -324,7 +326,7 @@ class SendAnimation:
 
         try:
             if isinstance(animation, (str, os.PathLike)):
-                if os.path.isfile(animation):
+                if await aiofiles.os.path.isfile(animation):
                     thumb = await self.save_file(thumb)
                     file = await self.save_file(
                         animation, progress=progress, progress_args=progress_args
