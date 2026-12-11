@@ -170,11 +170,30 @@ async def test_write_raises_for_a_media_path_that_does_not_exist(
         await factory(missing).write(client=None)
 
 
-async def test_live_photo_write_raises_for_a_photo_path_that_does_not_exist(
+class _PathShape(Protocol):
+    def __call__(self, path: Path, /) -> Path | str: ...
+
+
+@pytest.mark.parametrize(
+    "path_shape",
+    [pytest.param(Path, id="path"), pytest.param(str, id="str")],
+)
+@pytest.mark.parametrize(
+    "missing_side",
+    [pytest.param("media", id="video-side"), pytest.param("photo", id="photo-side")],
+)
+async def test_live_photo_write_raises_for_a_path_that_does_not_exist(
     tmp_path: Path,
+    *,
+    path_shape: _PathShape,
+    missing_side: str,
 ) -> None:
-    missing: Path = tmp_path / "missing.jpg"
-    media = types.InputMediaLivePhoto(_VIDEO_FILE_ID, photo=missing)
+    missing = path_shape(tmp_path / "missing")
+    media = (
+        types.InputMediaLivePhoto(missing, photo=_PHOTO_FILE_ID)
+        if missing_side == "media"
+        else types.InputMediaLivePhoto(_VIDEO_FILE_ID, photo=missing)
+    )
 
     with pytest.raises(FileNotFoundError, match=re.escape(str(missing))):
         await media.write(client=None)
