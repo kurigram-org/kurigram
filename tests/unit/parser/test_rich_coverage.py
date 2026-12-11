@@ -79,6 +79,10 @@ TEXTS = [
     types.RichTextHashtag(text="#tag", hashtag="tag"),
     types.RichTextCashtag(text="$USD", cashtag="USD"),
     types.RichTextBotCommand(text="/start", bot_command="start"),
+    types.RichTextTonAddress(
+        text="EQabc",
+        address="EQabc",
+    ),
     types.RichTextButton(button=BUTTON),
     types.RichTextAnchor(text="anchor", name="a"),
     types.RichTextAnchorLink(text="anchor link", anchor_name="a"),
