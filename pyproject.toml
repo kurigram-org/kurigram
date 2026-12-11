@@ -278,3 +278,11 @@ include = ["tests/unit/utils/test_peers.py"]
 
 [tool.ty.overrides.rules]
 invalid-argument-type = "error"
+
+[[tool.ty.overrides]]
+include = ["pyrogram/sync.py"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "error"
+invalid-assignment = "error"
+unresolved-attribute = "error"
