@@ -111,7 +111,11 @@ def dotted_name(node: ast.expr) -> tuple[str, ...] | None:
     return tuple(reversed(parts))
 
 
-def names_in(node: ast.expr, *, line: int) -> Generator[tuple[tuple[str, ...], int]]:
+def names_in(
+    node: ast.expr,
+    *,
+    line: int,
+) -> Generator[tuple[tuple[str, ...], int]]:
     """Every name an annotation mentions, with the line it was written on.
 
     A string annotation holds a whole type expression rather than a bare name, so it is

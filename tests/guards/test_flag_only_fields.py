@@ -190,7 +190,11 @@ def called_constructor(node: ast.Call, *, imported: dict[str, str]) -> str:
     return ""
 
 
-def or_none_sites(tree: ast.AST, *, path: str) -> Generator[OrNoneSite]:
+def or_none_sites(
+    tree: ast.AST,
+    *,
+    path: str,
+) -> Generator[OrNoneSite]:
     imported = imported_constructors(tree)
 
     for node in ast.walk(tree):

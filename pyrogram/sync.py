@@ -43,7 +43,12 @@ _sync_caller_loop: asyncio.AbstractEventLoop | None = None
 class _BridgedAsyncGenerator:
     """Iterate an async generator on the loop it belongs to, for a caller inside another one."""
 
-    def __init__(self, agen: AsyncGenerator[Any, None], *, loop: asyncio.AbstractEventLoop) -> None:
+    def __init__(
+        self,
+        agen: AsyncGenerator[Any, None],
+        *,
+        loop: asyncio.AbstractEventLoop,
+    ) -> None:
         self._agen = agen
         self._loop = loop
 

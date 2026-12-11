@@ -202,7 +202,11 @@ def _unauthorized_client(proxy: Proxy) -> Client:
 
 
 @asynccontextmanager
-async def _started_client(session_copy: Path, *, proxy: Proxy) -> AsyncGenerator[Client, None]:
+async def _started_client(
+    session_copy: Path,
+    *,
+    proxy: Proxy,
+) -> AsyncGenerator[Client, None]:
     # No api_id/api_hash: `Client.load_session` reads them only when the stored
     #  session is empty and a new authorization has to be created, and this one
     #  is not.
