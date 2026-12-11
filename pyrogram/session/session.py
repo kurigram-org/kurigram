@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -25,7 +27,7 @@ import os
 from enum import Enum, auto
 from hashlib import sha1
 from io import BytesIO
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import pyrogram
 from pyrogram import raw, utils
@@ -54,6 +56,16 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+_AUTH_KEY_NOT_FOUND_MESSAGE: Final = (
+    "Auth key not found in the system. Try again or delete your session file "
+    "and log in again with your phone number or bot token."
+)
+_TRANSPORT_ERRORS: Final[dict[int, str]] = {
+    404: _AUTH_KEY_NOT_FOUND_MESSAGE,
+    429: "Transport flood. Please slow down your requests.",
+    444: "Invalid data center. Please check your configuration.",
+}
+
 
 class SessionState(Enum):
     STARTING = auto()
@@ -67,14 +79,6 @@ class TransportError(Exception):
 
 
 class AuthKeyNotFound(TransportError):
-    pass
-
-
-class TransportFlood(TransportError):
-    pass
-
-
-class InvalidDC(TransportError):
     pass
 
 
@@ -101,6 +105,15 @@ class Session:
     STORED_MSG_IDS_MAX_SIZE = 1000 * 2
     CRYPTO_EXECUTOR_WORKERS = 1
     MAX_CONSECUTIVE_IGNORED = 30
+
+    # Reconnects in a row on one transport error before the delay stops doubling, about a
+    #  minute in all. TDLib backs off on `-429` and never gives up on it; on `-404` it checks
+    #  the key and logs out only if that check fails. Nothing here checks it, so a run of
+    #  `-404` past the limit stands in for the check and stops the session:
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/ConnectionCreator.cpp#L106-L108
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/ConnectionCreator.cpp#L571-L575
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
+    TRANSPORT_ERROR_RETRIES = 6
 
     # TDLib asks for a new pool when the pool is empty or the current salt has under a
     #  minute left, and never more often than once a minute. Both thresholds and the
@@ -151,6 +164,10 @@ class Session:
         self._future_salts_requested_at: float = 0.0
 
         self.ignore_count = 0
+
+        self._transport_error: int = 0
+        self._transport_error_count: int = 0
+        self._auth_key_gone = asyncio.Event()
 
         self.pending_acks: set[int] = set()
 
@@ -338,7 +355,11 @@ class Session:
         # Nothing re-sends a pending waiter's request, so no answer can arrive:
         #  failing each waiter here turns a silent `WAIT_TIMEOUT` into an immediate, accurate error.
         for result in self.results.values():
-            result.exception = TimeoutError("Session stopped before an answer arrived")
+            result.exception = (
+                AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
+                if self._auth_key_gone.is_set()
+                else TimeoutError("Session stopped before an answer arrived")
+            )
             result.event.set()
 
         self.results.clear()
@@ -369,6 +390,59 @@ class Session:
             except Exception as e:
                 log.exception(e)
 
+    def _give_up(self) -> None:
+        log.error(
+            "Stopping %s: transport error 404 on %s connections in a row, the server no longer knows its auth key",
+            self,
+            self._transport_error_count,
+        )
+
+        self._auth_key_gone.set()
+
+        if self.is_media:
+            self._leave_client()
+
+        # Not awaited: `stop()` waits for the receive worker, which is the caller.
+        asyncio.create_task(self.stop())
+
+    def _leave_client(self) -> None:
+        """Take a media session that gave up out of the client, so the next call gets a new one.
+
+        https://github.com/kurigram-org/kurigram/issues/565. Left in `Client.media_sessions`, the
+        stopped session is what `Client.get_session()` keeps handing out.
+        """
+        media_sessions = self.client.media_sessions
+
+        if media_sessions.get(self.dc_id) is self:
+            del media_sessions[self.dc_id]
+
+        # Off the home DC the key comes from the DC's session in `Client.sessions`, so a new media
+        #  session would borrow the same rejected key: that session goes too, and `get_session()`
+        #  then creates and exports a fresh key. On the home DC the key is the account's own and
+        #  is not in `Client.sessions`, so nothing else is touched.
+        dc_session = self.client.sessions.get(self.dc_id)
+
+        if dc_session is not None and dc_session.auth_key == self.auth_key:
+            del self.client.sessions[self.dc_id]
+            asyncio.create_task(dc_session.stop())
+
+    async def _wait_started_or_auth_key_gone(self) -> bool:
+        waits = {
+            asyncio.ensure_future(self.is_started.wait()),
+            asyncio.ensure_future(self._auth_key_gone.wait()),
+        }
+
+        done, pending = await asyncio.wait(
+            waits,
+            timeout=self.WAIT_TIMEOUT,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+
+        for wait in pending:
+            wait.cancel()
+
+        return bool(done)
+
     @staticmethod
     async def _wait_worker(task: asyncio.Task) -> None:
         # `await task` re-raised what a dead worker died with, which aborted `_stop()`
@@ -385,6 +459,10 @@ class Session:
                 self.recent_msg_ids = self.stored_msg_ids[:30]
 
             await self._stop()
+
+            if self._transport_error_count:
+                retry = min(self._transport_error_count, self.TRANSPORT_ERROR_RETRIES)
+                await asyncio.sleep(self.RETRY_DELAY * 2 ** (retry - 1))
 
             if self._must_stay_stopped:
                 return
@@ -412,6 +490,9 @@ class Session:
             log.info("Restarting session due to - %s - %s", e.__class__.__name__, e)
             asyncio.create_task(self.restart())
             return
+
+        # A packet that decrypts proves the server still knows the key.
+        self._transport_error_count = 0
 
         messages = data.body.messages if isinstance(data.body, MsgContainer) else [data]
 
@@ -617,23 +698,21 @@ class Session:
             if packet is None or len(packet) == 4:
                 if packet:
                     error_code = -Int.read(BytesIO(packet))
-                    error_msg = "unknown error"
-
-                    if error_code == 404:
-                        raise AuthKeyNotFound(
-                            "Auth key not found in the system. Try again or delete your session file "
-                            "and log in again with your phone number or bot token."
-                        )
-
-                    try:
-                        if error_code == 429:
-                            raise TransportFlood("Transport flood. Please slow down your requests.")
-                        elif error_code == 444:
-                            raise InvalidDC("Invalid data center. Please check your configuration.")
-                    except TransportError as e:
-                        error_msg = str(e)
+                    error_msg = _TRANSPORT_ERRORS.get(error_code, "unknown error")
 
                     log.warning("Server sent transport error: %s (%s)", error_code, error_msg)
+
+                    if error_code != self._transport_error:
+                        self._transport_error = error_code
+                        self._transport_error_count = 0
+
+                    self._transport_error_count += 1
+
+                    if (
+                        error_code == 404
+                        and self._transport_error_count > self.TRANSPORT_ERROR_RETRIES
+                    ):
+                        self._give_up()
 
                 if self.is_started.is_set():
                     if packet:
@@ -664,30 +743,27 @@ class Session:
 
         log.debug("Sent: %s", message)
 
-        payload = await asyncio.get_running_loop().run_in_executor(
-            self.connection.protocol.crypto_executor,
-            mtproto.pack,
-            message,
-            self._current_salt(self.client.server_time),
-            self.session_id,
-            self.auth_key,
-            self.auth_key_id,
-        )
-
         try:
+            payload = await asyncio.get_running_loop().run_in_executor(
+                self.connection.protocol.crypto_executor,
+                mtproto.pack,
+                message,
+                self._current_salt(self.client.server_time),
+                self.session_id,
+                self.auth_key,
+                self.auth_key_id,
+            )
             await self.connection.send(payload)
-        except OSError as e:
+
+            if pending_result is not None:
+                try:
+                    await asyncio.wait_for(pending_result.event.wait(), timeout)
+                except asyncio.TimeoutError:
+                    pass
+        finally:
             self.results.pop(msg_id, None)
-            raise e
 
         if pending_result is not None:
-            try:
-                await asyncio.wait_for(pending_result.event.wait(), timeout)
-            except asyncio.TimeoutError:
-                pass
-
-            self.results.pop(msg_id, None)
-
             if pending_result.exception is not None:
                 raise pending_result.exception
 
@@ -728,18 +804,18 @@ class Session:
 
         query_name = ".".join(inner_query.QUALNAME.split(".")[1:])
 
-        try:
-            await asyncio.wait_for(self.is_started.wait(), self.WAIT_TIMEOUT)
-
-        # Carrying on instead reaches `send()`, which reads `self.connection.protocol` on a
-        #  session whose `connection` is still `None`: `AttributeError: 'NoneType' object has
-        #  no attribute 'protocol'`, naming neither the session nor the query.
-        except asyncio.TimeoutError as e:
-            raise TimeoutError(
-                f'Waited {self.WAIT_TIMEOUT}s to invoke "{query_name}", and {self} is not started'
-            ) from e
-
         for attempt in range(1, retries + 1):
+            # A failed send can wake up while restart() is still reconnecting.
+            woken = await self._wait_started_or_auth_key_gone()
+
+            if self._auth_key_gone.is_set():
+                raise AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
+
+            if not woken:
+                raise TimeoutError(
+                    f'Waited {self.WAIT_TIMEOUT}s to invoke "{query_name}", and {self} is not started'
+                )
+
             try:
                 return await self.send(query, timeout=timeout)
             except (FloodWait, FloodPremiumWait) as e:
