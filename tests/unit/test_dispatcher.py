@@ -49,9 +49,11 @@ from pyrogram.handlers import (
     PollHandler,
     PreCheckoutQueryHandler,
     RawUpdateHandler,
+    SharedWidgetQueryHandler,
     ShippingQueryHandler,
     StartHandler,
     StoryHandler,
+    WidgetQueryHandler,
 )
 from pyrogram.storage import UpdateState
 
@@ -987,6 +989,70 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         "0.chat",
         None,
         id="deleted-messages-basic-group",
+    ),
+    pytest.param(
+        raw.types.UpdateBotWidgetQuery(
+            query_id=1,
+            query_type=raw.types.WidgetQueryTypeData(),
+            user_id=_EMPTY_ID,
+            peer=raw.types.PeerUser(user_id=_SENDER_ID),
+            msg_id=1,
+            chat_instance=1,
+            chat_type="",
+            data=b"data",
+        ),
+        WidgetQueryHandler,
+        "from_user",
+        None,
+        id="widget-query-from-user",
+    ),
+    pytest.param(
+        raw.types.UpdateBotWidgetQuery(
+            query_id=1,
+            query_type=raw.types.WidgetQueryTypeData(),
+            user_id=_SENDER_ID,
+            peer=raw.types.PeerChat(chat_id=_EMPTY_ID),
+            msg_id=1,
+            chat_instance=1,
+            chat_type="",
+            data=b"data",
+        ),
+        WidgetQueryHandler,
+        "chat",
+        None,
+        id="widget-query-chat",
+    ),
+    pytest.param(
+        raw.types.UpdateInlineBotWidgetQuery(
+            query_id=1,
+            query_type=raw.types.WidgetQueryTypeData(),
+            user_id=_EMPTY_ID,
+            inline_message_id=raw.types.InputBotInlineMessageID(
+                dc_id=1,
+                id=1,
+                access_hash=1,
+            ),
+            chat_instance=1,
+            chat_type="",
+            data=b"data",
+        ),
+        WidgetQueryHandler,
+        "from_user",
+        None,
+        id="inline-widget-query",
+    ),
+    pytest.param(
+        raw.types.UpdateBotWidgetCopyQuery(
+            query_id=1,
+            query_type=raw.types.WidgetQueryTypeData(),
+            user_id=_EMPTY_ID,
+            data=b"data",
+            widget_id=1,
+        ),
+        SharedWidgetQueryHandler,
+        "from_user",
+        None,
+        id="shared-widget-query",
     ),
 )
 
