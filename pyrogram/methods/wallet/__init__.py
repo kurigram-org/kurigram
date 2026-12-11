@@ -24,6 +24,9 @@ from .replace_ton_wallet import ReplaceTonWallet
 from .get_address_ton_wallet import GetAddressTonWallet
 from .get_user_ton_wallet_addresses import GetUserTonWalletAddresses
 from .get_ton_wallet_ownership_proof_challenge import GetTonWalletOwnershipProofChallenge
+from .get_ton_wallet_staking_info import GetTonWalletStakingInfo
+from .get_ton_wallet_stake_transaction import GetTonWalletStakeTransaction
+from .get_ton_wallet_unstake_transaction import GetTonWalletUnstakeTransaction
 
 
 class Wallet(
@@ -33,5 +36,8 @@ class Wallet(
     GetAddressTonWallet,
     GetUserTonWalletAddresses,
     GetTonWalletOwnershipProofChallenge,
+    GetTonWalletStakingInfo,
+    GetTonWalletStakeTransaction,
+    GetTonWalletUnstakeTransaction,
 ):
     pass

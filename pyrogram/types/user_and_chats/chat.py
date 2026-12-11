@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -979,7 +981,7 @@ class Chat(Object):
             return None
 
         peer_id = -chat.id
-        usernames = getattr(chat, "usernames", [])
+        usernames = getattr(chat, "usernames", None) or []
 
         if isinstance(chat, raw.types.ChatForbidden):
             return Chat(
@@ -1057,8 +1059,8 @@ class Chat(Object):
             return None
 
         peer_id = utils.get_channel_id(channel.id)
-        restriction_reason = getattr(channel, "restriction_reason", [])
-        usernames = getattr(channel, "usernames", [])
+        restriction_reason = getattr(channel, "restriction_reason", None) or []
+        usernames = getattr(channel, "usernames", None) or []
 
         if isinstance(channel, raw.types.ChannelForbidden):
             return Chat(
@@ -1161,13 +1163,16 @@ class Chat(Object):
         chats: dict[int, raw.base.Chat],
         is_chat: bool,
     ) -> Chat | None:
-        from_id = utils.get_raw_peer_id(message.from_id)
-        peer_id = utils.get_raw_peer_id(message.peer_id)
-        chat_id = (peer_id or from_id) if is_chat else (from_id or peer_id)
+        peer = (
+            (message.peer_id or message.from_id)
+            if is_chat
+            else (message.from_id or message.peer_id)
+        )
+        chat_id = utils.get_raw_peer_id(peer)
 
-        if isinstance(message.peer_id, raw.types.PeerUser):
+        if isinstance(peer, raw.types.PeerUser):
             return await Chat._parse_user_chat(client, users.get(chat_id))
-        elif isinstance(message.peer_id, raw.types.PeerChat):
+        elif isinstance(peer, raw.types.PeerChat):
             return await Chat._parse_chat_chat(client, chats.get(chat_id))
         else:
             return await Chat._parse_channel_chat(client, chats.get(chat_id))
@@ -1581,7 +1586,7 @@ class Chat(Object):
             members_count=chat_invite.participants_count,
             members=[
                 await types.User._parse(client, user)
-                for user in getattr(chat_invite, "participants", [])
+                for user in getattr(chat_invite, "participants", None) or []
             ]
             or None,
             description=chat_invite.about or None,
