@@ -38,17 +38,17 @@ from pyrogram.enums import MessageEntityType
 
 # The keyword arguments a generated `raw.types.MessageEntity*` constructor takes on top of
 #  `offset` and `length`. A dict here is that constructor's own keyword boundary.
-EntityArgumentsType: TypeAlias = dict[str, str | int | bool]
+_EntityArgumentsType: TypeAlias = dict[str, str | int | bool]
 
-MENTION_URL: Final[str] = "tg://user?id="
-CUSTOM_EMOJI_URL: Final[str] = "tg://emoji?id="
-DATE_TIME_URL: Final[str] = "tg://time?unix="
+_MENTION_URL: Final[str] = "tg://user?id="
+_CUSTOM_EMOJI_URL: Final[str] = "tg://emoji?id="
+_DATE_TIME_URL: Final[str] = "tg://time?unix="
 
 BLOCKQUOTE_MARKER: Final[str] = ">"
 BLOCKQUOTE_EXPANDABLE_MARKER: Final[str] = "**>"
 BLOCKQUOTE_EXPANDABLE_END: Final[str] = "||"
 
-_MENTION_URL_RE: Final[re.Pattern[str]] = re.compile(re.escape(MENTION_URL) + r"\d+")
+_MENTION_URL_RE: Final[re.Pattern[str]] = re.compile(re.escape(_MENTION_URL) + r"\d+")
 
 # `r` is relative; otherwise an optional day of week, an optional date in one of two widths
 #  and an optional time in one of two widths.
@@ -63,7 +63,7 @@ class Insertion:
     offset: int
 
 
-def link_url(attributes: dict[str, str]) -> str:
+def _link_url(attributes: dict[str, str]) -> str:
     """The `href` an anchor carries, empty where it carries none."""
     return attributes.get("href", "")
 
@@ -72,7 +72,7 @@ def valid_date_time_format(date_time_format: str) -> bool:
     return _DATE_TIME_FORMAT_RE.fullmatch(date_time_format) is not None
 
 
-def date_time_flags(date_time_format: str) -> EntityArgumentsType:
+def _date_time_flags(date_time_format: str) -> _EntityArgumentsType:
     """The six `messageEntityFormattedDate` flags a format string stands for."""
     if not valid_date_time_format(date_time_format):
         raise ValueError(f"Invalid date-time format string: '{date_time_format}'")
@@ -107,11 +107,16 @@ class EntitySpec:
     def raw_type(self) -> type[raw.base.MessageEntity]:
         return self.type.value
 
-    def matches(self, tag: str, *, attributes: dict[str, str]) -> bool:
+    def matches(
+        self,
+        tag: str,
+        *,
+        attributes: dict[str, str],
+    ) -> bool:
         """Whether this start tag opens this entity."""
         return tag in self.html_tags
 
-    def raw_arguments(self, attributes: dict[str, str]) -> EntityArgumentsType:
+    def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
         """What the raw constructor takes beyond `offset` and `length`."""
         return {}
 
@@ -127,7 +132,12 @@ class EntitySpec:
     def markdown_close(self, entity: types.MessageEntity) -> str:
         return self.markdown_delimiter
 
-    def markdown_insertions(self, entity: types.MessageEntity, *, message: str) -> list[Insertion]:
+    def markdown_insertions(
+        self,
+        entity: types.MessageEntity,
+        *,
+        message: str,
+    ) -> list[Insertion]:
         """Where this entity's Markdown goes in the message text."""
         return [
             Insertion(
@@ -142,8 +152,13 @@ class EntitySpec:
 
 
 @dataclass(frozen=True)
-class SpoilerSpec(EntitySpec):
-    def matches(self, tag: str, *, attributes: dict[str, str]) -> bool:
+class _SpoilerSpec(EntitySpec):
+    def matches(
+        self,
+        tag: str,
+        *,
+        attributes: dict[str, str],
+    ) -> bool:
         if tag == "span":
             return attributes.get("class") == "tg-spoiler"
 
@@ -151,8 +166,8 @@ class SpoilerSpec(EntitySpec):
 
 
 @dataclass(frozen=True)
-class PreSpec(EntitySpec):
-    def raw_arguments(self, attributes: dict[str, str]) -> EntityArgumentsType:
+class _PreSpec(EntitySpec):
+    def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
         return {"language": attributes.get("language", "")}
 
     def html_open(self, entity: types.MessageEntity) -> str:
@@ -173,14 +188,19 @@ class PreSpec(EntitySpec):
 
 
 @dataclass(frozen=True)
-class BlockquoteSpec(EntitySpec):
-    def raw_arguments(self, attributes: dict[str, str]) -> EntityArgumentsType:
+class _BlockquoteSpec(EntitySpec):
+    def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
         return {"collapsed": "expandable" in attributes}
 
     def html_open(self, entity: types.MessageEntity) -> str:
         return "<blockquote expandable>" if entity.expandable else "<blockquote>"
 
-    def markdown_insertions(self, entity: types.MessageEntity, *, message: str) -> list[Insertion]:
+    def markdown_insertions(
+        self,
+        entity: types.MessageEntity,
+        *,
+        message: str,
+    ) -> list[Insertion]:
         end: int = entity.offset + entity.length
         lines = message[entity.offset : end].split("\n")
 
@@ -198,29 +218,27 @@ class BlockquoteSpec(EntitySpec):
             expandable: bool = bool(entity.expandable) and index == 0
             marker = BLOCKQUOTE_EXPANDABLE_MARKER if expandable else BLOCKQUOTE_MARKER
 
-            insertions.append(
-                Insertion(
-                    text=f"{marker} ",
-                    offset=offset,
-                )
+            line_start = Insertion(
+                text=f"{marker} ",
+                offset=offset,
             )
+            insertions.append(line_start)
             offset += len(line) + 1
 
         if entity.expandable:
-            insertions.append(
-                Insertion(
-                    text=BLOCKQUOTE_EXPANDABLE_END,
-                    offset=end,
-                )
+            expandable_end = Insertion(
+                text=BLOCKQUOTE_EXPANDABLE_END,
+                offset=end,
             )
+            insertions.append(expandable_end)
 
         return insertions
 
 
 @dataclass(frozen=True)
-class TextLinkSpec(EntitySpec):
-    def raw_arguments(self, attributes: dict[str, str]) -> EntityArgumentsType:
-        return {"url": link_url(attributes)}
+class _TextLinkSpec(EntitySpec):
+    def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
+        return {"url": _link_url(attributes)}
 
     def html_open(self, entity: types.MessageEntity) -> str:
         # Escaped as an attribute value: a `"` in the url ended the attribute early, and
@@ -235,35 +253,50 @@ class TextLinkSpec(EntitySpec):
 
 
 @dataclass(frozen=True)
-class MentionSpec(TextLinkSpec):
+class _MentionSpec(_TextLinkSpec):
     @property
     def raw_type(self) -> type[raw.base.MessageEntity]:
         # `parse` knows the user id and not the access hash, so it builds the input form
         #  `send_message` resolves; `MessageEntityMentionName` is what arrives from Telegram.
         return raw.types.InputMessageEntityMentionName
 
-    def matches(self, tag: str, *, attributes: dict[str, str]) -> bool:
-        return tag in self.html_tags and bool(_MENTION_URL_RE.fullmatch(link_url(attributes)))
+    def matches(
+        self,
+        tag: str,
+        *,
+        attributes: dict[str, str],
+    ) -> bool:
+        return tag in self.html_tags and bool(_MENTION_URL_RE.fullmatch(_link_url(attributes)))
 
-    def raw_arguments(self, attributes: dict[str, str]) -> EntityArgumentsType:
-        return {"user_id": int(link_url(attributes).removeprefix(MENTION_URL))}
+    def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
+        return {"user_id": int(_link_url(attributes).removeprefix(_MENTION_URL))}
 
     def html_open(self, entity: types.MessageEntity) -> str:
-        return f'<a href="{MENTION_URL}{entity.user.id}">'
+        return f'<a href="{_MENTION_URL}{entity.user.id}">'
 
     def markdown_close(self, entity: types.MessageEntity) -> str:
-        return f"]({MENTION_URL}{entity.user.id})"
+        return f"]({_MENTION_URL}{entity.user.id})"
 
 
 @dataclass(frozen=True)
-class EmailSpec(EntitySpec):
-    def matches(self, tag: str, *, attributes: dict[str, str]) -> bool:
-        return tag in self.html_tags and link_url(attributes).startswith("mailto:")
+class _EmailSpec(EntitySpec):
+    def matches(
+        self,
+        tag: str,
+        *,
+        attributes: dict[str, str],
+    ) -> bool:
+        return tag in self.html_tags and _link_url(attributes).startswith("mailto:")
 
 
 @dataclass(frozen=True)
-class CustomEmojiSpec(EntitySpec):
-    def matches(self, tag: str, *, attributes: dict[str, str]) -> bool:
+class _CustomEmojiSpec(EntitySpec):
+    def matches(
+        self,
+        tag: str,
+        *,
+        attributes: dict[str, str],
+    ) -> bool:
         # Decimal, so that a malformed id keeps the tag literal instead of raising out of
         #  `int()` in `raw_arguments`. Not `isdigit()`, which also accepts `²`, and `int()`
         #  rejects that: https://docs.python.org/3.14/library/stdtypes.html#str.isdigit
@@ -271,7 +304,7 @@ class CustomEmojiSpec(EntitySpec):
 
         return tag in self.html_tags and emoji_id.isdecimal()
 
-    def raw_arguments(self, attributes: dict[str, str]) -> EntityArgumentsType:
+    def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
         return {"document_id": int(attributes.get("emoji-id") or attributes["id"])}
 
     def html_open(self, entity: types.MessageEntity) -> str:
@@ -281,25 +314,30 @@ class CustomEmojiSpec(EntitySpec):
         return "!["
 
     def markdown_close(self, entity: types.MessageEntity) -> str:
-        return f"]({CUSTOM_EMOJI_URL}{entity.custom_emoji_id})"
+        return f"]({_CUSTOM_EMOJI_URL}{entity.custom_emoji_id})"
 
 
 @dataclass(frozen=True)
-class DateTimeSpec(EntitySpec):
-    def matches(self, tag: str, *, attributes: dict[str, str]) -> bool:
+class _DateTimeSpec(EntitySpec):
+    def matches(
+        self,
+        tag: str,
+        *,
+        attributes: dict[str, str],
+    ) -> bool:
         if tag not in self.html_tags:
             return False
 
         # Both validated here, so that a malformed tag keeps its text instead of raising
-        #  out of `raw_arguments`. `isdecimal()` for the reason `CustomEmojiSpec` gives.
+        #  out of `raw_arguments`. `isdecimal()` for the reason `_CustomEmojiSpec` gives.
         return attributes.get("unix", "").isdecimal() and valid_date_time_format(
             attributes.get("format", "")
         )
 
-    def raw_arguments(self, attributes: dict[str, str]) -> EntityArgumentsType:
+    def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
         return {
             "date": int(attributes["unix"]),
-            **date_time_flags(attributes.get("format", "")),
+            **_date_time_flags(attributes.get("format", "")),
         }
 
     def html_open(self, entity: types.MessageEntity) -> str:
@@ -313,9 +351,9 @@ class DateTimeSpec(EntitySpec):
 
     def markdown_close(self, entity: types.MessageEntity) -> str:
         if not entity.date_time_format:
-            return f"]({DATE_TIME_URL}{entity.unix_time})"
+            return f"]({_DATE_TIME_URL}{entity.unix_time})"
 
-        return f"]({DATE_TIME_URL}{entity.unix_time}&format={entity.date_time_format})"
+        return f"]({_DATE_TIME_URL}{entity.unix_time}&format={entity.date_time_format})"
 
 
 BOLD: Final[EntitySpec] = EntitySpec(
@@ -338,7 +376,7 @@ STRIKETHROUGH: Final[EntitySpec] = EntitySpec(
     html_tags=("s", "del", "strike"),
     markdown_delimiter="~~",
 )
-SPOILER: Final[EntitySpec] = SpoilerSpec(
+SPOILER: Final[EntitySpec] = _SpoilerSpec(
     type=MessageEntityType.SPOILER,
     html_tags=("tg-spoiler", "spoiler", "span"),
     markdown_delimiter="||",
@@ -348,33 +386,33 @@ CODE: Final[EntitySpec] = EntitySpec(
     html_tags=("code",),
     markdown_delimiter="`",
 )
-PRE: Final[EntitySpec] = PreSpec(
+PRE: Final[EntitySpec] = _PreSpec(
     type=MessageEntityType.PRE,
     html_tags=("pre",),
     markdown_delimiter="```",
 )
-BLOCKQUOTE: Final[EntitySpec] = BlockquoteSpec(
+BLOCKQUOTE: Final[EntitySpec] = _BlockquoteSpec(
     type=MessageEntityType.BLOCKQUOTE,
     html_tags=("blockquote",),
 )
-MENTION: Final[EntitySpec] = MentionSpec(
+MENTION: Final[EntitySpec] = _MentionSpec(
     type=MessageEntityType.TEXT_MENTION,
     html_tags=("a",),
 )
-EMAIL: Final[EntitySpec] = EmailSpec(
+EMAIL: Final[EntitySpec] = _EmailSpec(
     type=MessageEntityType.EMAIL,
     html_tags=("a",),
     writes_markup=False,
 )
-TEXT_LINK: Final[EntitySpec] = TextLinkSpec(
+TEXT_LINK: Final[EntitySpec] = _TextLinkSpec(
     type=MessageEntityType.TEXT_LINK,
     html_tags=("a",),
 )
-CUSTOM_EMOJI: Final[EntitySpec] = CustomEmojiSpec(
+CUSTOM_EMOJI: Final[EntitySpec] = _CustomEmojiSpec(
     type=MessageEntityType.CUSTOM_EMOJI,
     html_tags=("tg-emoji", "emoji"),
 )
-DATE_TIME: Final[EntitySpec] = DateTimeSpec(
+DATE_TIME: Final[EntitySpec] = _DateTimeSpec(
     type=MessageEntityType.DATE_TIME,
     html_tags=("tg-time",),
 )
@@ -418,7 +456,11 @@ _SPECS_BY_DELIMITER: Final[dict[str, EntitySpec]] = {
 }
 
 
-def spec_for_tag(tag: str, *, attributes: dict[str, str]) -> EntitySpec | None:
+def spec_for_tag(
+    tag: str,
+    *,
+    attributes: dict[str, str],
+) -> EntitySpec | None:
     """The entity this start tag opens, or `None` where no entity does."""
     for spec in SPECS:
         if spec.matches(tag, attributes=attributes):

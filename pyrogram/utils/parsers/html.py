@@ -42,14 +42,14 @@ from .entities import EntitySpec, Insertion, spec_for_tag, spec_for_type
 
 
 @dataclass(frozen=True, slots=True)
-class TextToken:
+class _TextToken:
     """Text between tags, with its character references already resolved."""
 
     text: str
 
 
 @dataclass(frozen=True, slots=True)
-class StartToken:
+class _StartToken:
     """A start tag. `spec` is `None` for a tag that opens no entity."""
 
     tag: str
@@ -59,23 +59,23 @@ class StartToken:
 
 
 @dataclass(frozen=True, slots=True)
-class EndToken:
+class _EndToken:
     tag: str
     source: str
 
 
 @dataclass(frozen=True, slots=True)
-class MarkupToken:
+class _MarkupToken:
     """Markup that never opens an entity, such as a comment or `<br/>`, kept as typed."""
 
     source: str
 
 
-TokenType: TypeAlias = TextToken | StartToken | EndToken | MarkupToken
+_TokenType: TypeAlias = _TextToken | _StartToken | _EndToken | _MarkupToken
 
 
 @dataclass(frozen=True, slots=True)
-class ParsedMarkup:
+class _ParsedMarkup:
     message: str
     entities: list[raw.base.MessageEntity]
 
@@ -92,12 +92,12 @@ class Parser(HTMLParser):
         #  second time there turned `&amp;lt;` into `<` instead of `&lt;`.
         super().__init__(convert_charrefs=True)
 
-        self.tokens: list[TokenType] = []
+        self._tokens: list[_TokenType] = []
 
         # Where each token starts, as `getpos()` reports it inside the handler.
         self._positions: list[tuple[int, int]] = []
 
-    def tokenize(self, markup: str) -> list[TokenType]:
+    def tokenize(self, markup: str) -> list[_TokenType]:
         """The tokens of `markup`, every tag carrying its source exactly as typed.
 
         `html.parser` hands a handler the tag name lowercased and a comment or a declaration
@@ -118,20 +118,24 @@ class Parser(HTMLParser):
         ends = [*starts, len(markup)][1:]
 
         return [
-            token if isinstance(token, TextToken) else replace(token, source=markup[start:end])
-            for token, start, end in zip(self.tokens, starts, ends, strict=True)
+            token if isinstance(token, _TextToken) else replace(token, source=markup[start:end])
+            for token, start, end in zip(self._tokens, starts, ends, strict=True)
         ]
 
-    def _append(self, token: TokenType) -> None:
+    def _append(self, token: _TokenType) -> None:
         self._positions.append(self.getpos())
-        self.tokens.append(token)
+        self._tokens.append(token)
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    def handle_starttag(
+        self,
+        tag: str,
+        attrs: list[tuple[str, str | None]],
+    ) -> None:
         # A valueless attribute such as the `expandable` of a blockquote parses as `None`.
         attributes = {name: value or "" for name, value in attrs}
 
         self._append(
-            StartToken(
+            _StartToken(
                 tag=tag,
                 attributes=attributes,
                 source="",
@@ -141,43 +145,47 @@ class Parser(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         self._append(
-            EndToken(
+            _EndToken(
                 tag=tag,
                 source="",
             )
         )
 
-    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    def handle_startendtag(
+        self,
+        tag: str,
+        attrs: list[tuple[str, str | None]],
+    ) -> None:
         del tag, attrs
 
         # No entity tag is self-closing, so `<br/>` is text and stays text.
-        self._append(MarkupToken(source=""))
+        self._append(_MarkupToken(source=""))
 
     def handle_data(self, data: str) -> None:
-        self._append(TextToken(text=data))
+        self._append(_TextToken(text=data))
 
     def handle_comment(self, data: str) -> None:
         del data
 
-        self._append(MarkupToken(source=""))
+        self._append(_MarkupToken(source=""))
 
     def handle_decl(self, decl: str) -> None:
         del decl
 
-        self._append(MarkupToken(source=""))
+        self._append(_MarkupToken(source=""))
 
     def handle_pi(self, data: str) -> None:
         del data
 
-        self._append(MarkupToken(source=""))
+        self._append(_MarkupToken(source=""))
 
     def unknown_decl(self, data: str) -> None:
         del data
 
-        self._append(MarkupToken(source=""))
+        self._append(_MarkupToken(source=""))
 
 
-def _pair(tokens: list[TokenType]) -> dict[int, int]:
+def _pair(tokens: list[_TokenType]) -> dict[int, int]:
     """Which end token closes which start token, by index into `tokens`.
 
     One stack per tag name, so `<b><i>x</b></i>` still yields both entities rather than
@@ -191,10 +199,10 @@ def _pair(tokens: list[TokenType]) -> dict[int, int]:
     pairs: dict[int, int] = {}
 
     for index, token in enumerate(tokens):
-        if isinstance(token, StartToken):
+        if isinstance(token, _StartToken):
             open_by_tag.setdefault(token.tag, []).append(index)
 
-        elif isinstance(token, EndToken):
+        elif isinstance(token, _EndToken):
             opened = open_by_tag.get(token.tag)
 
             if opened:
@@ -204,7 +212,7 @@ def _pair(tokens: list[TokenType]) -> dict[int, int]:
 
 
 def _fold_code_into_pre(
-    tokens: list[TokenType],
+    tokens: list[_TokenType],
     *,
     pairs: dict[int, int],
 ) -> tuple[dict[int, str], set[int]]:
@@ -225,11 +233,11 @@ def _fold_code_into_pre(
         pre = tokens[start]
         code = tokens[start + 1]
 
-        if not isinstance(pre, StartToken) or pre.tag != "pre":
+        if not isinstance(pre, _StartToken) or pre.tag != "pre":
             continue
 
         if (
-            not isinstance(code, StartToken)
+            not isinstance(code, _StartToken)
             or code.tag != "code"
             or pairs.get(start + 1) != end - 1
         ):
@@ -247,7 +255,7 @@ def _fold_code_into_pre(
     return languages, folded
 
 
-def _build(tokens: list[TokenType]) -> ParsedMarkup:
+def _build(tokens: list[_TokenType]) -> _ParsedMarkup:
     """The message text and its entities, in one left-to-right sweep."""
     pairs = _pair(tokens)
     languages, folded = _fold_code_into_pre(tokens, pairs=pairs)
@@ -261,7 +269,7 @@ def _build(tokens: list[TokenType]) -> ParsedMarkup:
         if index in folded:
             continue
 
-        if isinstance(token, EndToken):
+        if isinstance(token, _EndToken):
             entity = closing.pop(index, None)
 
             if entity is None:
@@ -272,7 +280,7 @@ def _build(tokens: list[TokenType]) -> ParsedMarkup:
             entity.length = offset - entity.offset
             continue
 
-        if isinstance(token, StartToken):
+        if isinstance(token, _StartToken):
             end_index = pairs.get(index)
 
             if end_index is None or token.spec is None:
@@ -294,34 +302,37 @@ def _build(tokens: list[TokenType]) -> ParsedMarkup:
             entities.append(entity)
             continue
 
-        text = token.source if isinstance(token, MarkupToken) else token.text
+        text = token.source if isinstance(token, _MarkupToken) else token.text
         parts.append(text)
         offset += len(text)
 
-    return ParsedMarkup(
+    return _ParsedMarkup(
         message="".join(parts),
         entities=entities,
     )
 
 
 class HTML:
-    def __init__(self, client: pyrogram.Client | None):
+    def __init__(self, client: pyrogram.Client | None) -> None:
         self.client = client
 
     async def parse(self, text: str) -> dict:
         parsed = _build(Parser().tokenize(utils.add_surrogates(text)))
-        entities = []
+        entities: list[raw.base.MessageEntity] = []
 
         for entity in parsed.entities:
             if not entity.length:
                 continue
 
-            if isinstance(entity, raw.types.InputMessageEntityMentionName) and self.client:
-                try:
-                    entity.user_id = await self.client.resolve_peer(entity.user_id)
+            if not isinstance(entity, raw.types.InputMessageEntityMentionName) or not self.client:
+                entities.append(entity)
+                continue
 
-                except PeerIdInvalid:
-                    continue
+            try:
+                entity.user_id = await self.client.resolve_peer(entity.user_id)
+
+            except PeerIdInvalid:
+                continue
 
             entities.append(entity)
 
@@ -331,7 +342,10 @@ class HTML:
         }
 
     @staticmethod
-    def unparse(text: str, entities: list[types.MessageEntity]) -> str:
+    def unparse(
+        text: str,
+        entities: list[types.MessageEntity],
+    ) -> str:
         ordered = sorted(
             (entity for entity in entities if entity.length),
             key=lambda entity: (entity.offset, -entity.length),
