@@ -34,7 +34,11 @@ class FakeClient(SendChatAction):
     """A client that captures the raw action built for `messages.SetTyping`."""
 
     def __init__(self) -> None:
-        self.captured: raw.base.SendMessageAction | None = None
+        self._captured: raw.base.SendMessageAction | None = None
+
+    @property
+    def captured(self) -> raw.base.SendMessageAction | None:
+        return self._captured
 
     async def resolve_peer(self, peer_id: int) -> raw.types.InputPeerUser:
         return raw.types.InputPeerUser(
@@ -50,7 +54,7 @@ class FakeClient(SendChatAction):
     ) -> bool:
         del business_connection_id
 
-        self.captured = query.action
+        self._captured = query.action
         return True
 
 

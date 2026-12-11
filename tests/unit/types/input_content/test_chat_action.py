@@ -1,6 +1,7 @@
 #  Kurigram - Telegram MTProto API Client Library for Python
 #
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
 #  This file is part of Kurigram.
 #
@@ -11,7 +12,7 @@
 #
 #  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
@@ -19,15 +20,18 @@
 
 from __future__ import annotations as _annotations
 
-from typing import Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
 import pytest
 
 from pyrogram import raw, types
 
+if TYPE_CHECKING:
+    from _pytest.mark.structures import ParameterSet
+
 _INTERACTION: Final[str] = '{"v": 1, "a": [{"i": 1, "t": 0.0}]}'
 
-_BARE_ACTIONS: Final = (
+_BARE_ACTIONS: Final[tuple[ParameterSet, ...]] = (
     pytest.param(
         types.ChatActionTyping,
         raw.types.SendMessageTypingAction,
@@ -80,7 +84,7 @@ _BARE_ACTIONS: Final = (
     ),
 )
 
-_PROGRESS_ACTIONS: Final = (
+_PROGRESS_ACTIONS: Final[tuple[ParameterSet, ...]] = (
     pytest.param(
         types.ChatActionUploadPhoto,
         raw.types.SendMessageUploadPhotoAction,
