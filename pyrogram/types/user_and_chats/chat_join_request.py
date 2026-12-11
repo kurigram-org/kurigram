@@ -78,6 +78,8 @@ class ChatJoinRequest(Object, Update):
         self.invite_link = invite_link
         self.query_id = query_id
 
+        self._user_id = from_user.id if from_user is not None else None
+
     @staticmethod
     async def _parse(
         client: pyrogram.Client,
@@ -89,7 +91,7 @@ class ChatJoinRequest(Object, Update):
 
         raw_from_user = users.get(update.user_id)
 
-        return ChatJoinRequest(
+        request = ChatJoinRequest(
             chat=await types.Chat._parse_chat(client, chats[chat_id]),
             from_user=await types.User._parse(client, raw_from_user)
             if raw_from_user is not None
@@ -102,6 +104,11 @@ class ChatJoinRequest(Object, Update):
             query_id=str(update.query_id) if update.query_id else None,
             client=client,
         )
+
+        # `users` may lack the requester, leaving `from_user` `None`; the update still carries the id.
+        request._user_id = update.user_id
+
+        return request
 
     async def approve(self) -> bool:
         """Bound method *approve* of :obj:`~pyrogram.types.ChatJoinRequest`.
@@ -127,7 +134,8 @@ class ChatJoinRequest(Object, Update):
             RPCError: In case of a Telegram RPC error.
         """
         return await self._client.approve_chat_join_request(
-            chat_id=self.chat.id, user_id=self.from_user.id
+            chat_id=self.chat.id,
+            user_id=self._user_id,
         )
 
     async def decline(self) -> bool:
@@ -154,5 +162,6 @@ class ChatJoinRequest(Object, Update):
             RPCError: In case of a Telegram RPC error.
         """
         return await self._client.decline_chat_join_request(
-            chat_id=self.chat.id, user_id=self.from_user.id
+            chat_id=self.chat.id,
+            user_id=self._user_id,
         )
