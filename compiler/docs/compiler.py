@@ -31,7 +31,10 @@ from io import StringIO
 from dataclasses import dataclass
 from pathlib import Path
 from string import Formatter
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 HOME = "compiler/docs"
 DESTINATION = "docs/source/telegram"
@@ -120,8 +123,9 @@ def parse_node_info(node: ast.AST) -> NodeInfo | None:
 
 
 class GeneratedPages:
-    def __init__(self):
+    def __init__(self, *, roots: Sequence[Path]) -> None:
         self.pages: dict[Path, str] = {}
+        self._roots = roots
 
     @contextmanager
     def open(self, path: str):
@@ -129,7 +133,18 @@ class GeneratedPages:
             yield buffer
             self.pages[Path(path)] = buffer.getvalue()
 
-    def save(self):
+    def save(self) -> None:
+        produced = {path.resolve() for path in self.pages}
+        left_behind = [
+            path
+            for root in self._roots
+            for path in root.rglob("*.rst")
+            if path.resolve() not in produced
+        ]
+
+        for path in left_behind:
+            path.unlink()
+
         for path, content in self.pages.items():
             data = content.encode("utf-8")
             if path.exists() and path.read_bytes() == data:
@@ -413,7 +428,15 @@ def write_api_page(pages, root: str, name: str, title: str, directive: str) -> N
 
 
 def start():
-    pages = GeneratedPages()
+    pages = GeneratedPages(
+        roots=[
+            Path(DESTINATION),
+            *(
+                Path(PYROGRAM_API_DEST, folder)
+                for folder in ("methods", "types", "bound-methods", "enums")
+            ),
+        ]
+    )
 
     with open(HOME + "/template/page.txt", encoding="utf-8") as f:
         page_template = f.read()
