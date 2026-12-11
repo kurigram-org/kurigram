@@ -71,7 +71,10 @@ async def parse_messages(
                 if isinstance(m, raw.types.MessageEmpty):
                     continue
 
-                if m.reply_to and isinstance(m.reply_to, raw.types.MessageReplyHeader):
+                if (
+                    isinstance(m.reply_to, raw.types.MessageReplyHeader)
+                    and m.reply_to.reply_to_msg_id is not None
+                ):
                     messages_with_replies[m.id] = m.reply_to
 
                 if m.reply_to and isinstance(m.reply_to, raw.types.MessageReplyStoryHeader):
