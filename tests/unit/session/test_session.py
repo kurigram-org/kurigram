@@ -21,6 +21,7 @@
 from __future__ import annotations as _annotations
 
 import asyncio
+import logging
 import time
 from hashlib import sha1, sha256
 from io import BytesIO
@@ -55,6 +56,9 @@ _PACKET: Final[bytes] = b"one packet"
 # The salt the session holds before the server offers a new one, and the one it offers.
 _STALE_SALT: Final[int] = 111
 _NEW_SALT: Final[int] = 999
+
+# A TL constructor no layer defines.
+_UNKNOWN_CONSTRUCTOR: Final[int] = 0x12345678
 
 # The two salts of a pool: the one in use, and the one that takes over from it.
 _CURRENT_SALT: Final[int] = 222
@@ -159,11 +163,24 @@ def _started_session() -> Session:
 
 
 def _pack_as_server(message: Message, *, session_id: bytes, auth_key: bytes) -> bytes:
+    return _seal_as_server(
+        message.write(),
+        session_id=session_id,
+        auth_key=auth_key,
+    )
+
+
+def _seal_as_server(
+    written_message: bytes,
+    *,
+    session_id: bytes,
+    auth_key: bytes,
+) -> bytes:
     """`pyrogram.crypto.mtproto.pack`, in the direction the server writes.
 
     The outer salt is the sender's own and `unpack` skips it, so it is left at zero.
     """
-    data: bytes = Long(0) + session_id + message.write()
+    data: bytes = Long(0) + session_id + written_message
     padding = urandom(-(len(data) + 12) % 16 + 12)
 
     # 96 = 88 + 8, the offset an incoming message keys on.
@@ -964,6 +981,66 @@ async def test_invoke_on_a_session_that_is_not_running_raises(
 
     # `Session.__str__` carries the state, so this pins the message on both parameters.
     assert str(session) in message
+
+
+async def test_a_packet_with_an_unknown_constructor_is_dropped_and_the_session_kept(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+    session.salt = _STALE_SALT
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+    written_pong = Message(
+        pong,
+        await session.msg_factory.allocate_message_identity() + 1,
+        1,
+        len(pong),
+    ).write()
+
+    # The body's constructor follows `msg_id` (8 bytes), `seqno` (4) and `bytes` (4).
+    written_unknown: bytes = (
+        written_pong[:16] + Int(_UNKNOWN_CONSTRUCTOR, False) + written_pong[20:]
+    )
+
+    # Before: the decoder's `ValueError` restarted the session.
+    await session.handle_packet(
+        _seal_as_server(
+            written_unknown,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    ping_msg_id = await session.msg_factory.allocate_message_identity()
+    await session.handle_packet(
+        await _bad_server_salt_packet(
+            session=session,
+            bad_msg_id=ping_msg_id,
+        ),
+    )
+
+    assert session.restart.count == 0
+    assert session.salt == _NEW_SALT
+
+    # The rest of the message is the packet's random padding, dumped in hex.
+    first_lines = [
+        (record.name, record.levelno, record.getMessage().partition("\n")[0])
+        for record in caplog.records
+    ]
+    assert first_lines == [
+        (
+            "pyrogram.session.session",
+            logging.WARNING,
+            (
+                f"[{_DC_ID}] Dropped a packet: "
+                f"The server sent an unknown constructor: {hex(_UNKNOWN_CONSTRUCTOR)}"
+            ),
+        ),
+    ]
 
 
 async def test_a_bad_msg_notification_answer_is_raised_not_returned() -> None:

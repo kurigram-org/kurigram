@@ -475,7 +475,7 @@ class Session:
             if self._must_stay_stopped:
                 await self._stop()
 
-    async def handle_packet(self, packet):
+    async def handle_packet(self, packet: bytes) -> None:
         try:
             data = await asyncio.get_running_loop().run_in_executor(
                 self.connection.protocol.crypto_executor,
@@ -485,9 +485,13 @@ class Session:
                 self.auth_key,
                 self.auth_key_id,
             )
+        # A restart cannot make this layer read the constructor, so only the packet is dropped.
+        except mtproto.UnknownConstructorError as e:
+            log.warning("[%s] Dropped a packet: %s", self.dc_id, e)
+            return
         except ValueError as e:
             log.debug(e)
-            log.info("Restarting session due to - %s - %s", e.__class__.__name__, e)
+            log.info("Restarting session due to - %s - %s", type(e).__name__, e)
             asyncio.create_task(self.restart())
             return
 
@@ -520,8 +524,7 @@ class Session:
             if msg.seq_no % 2 != 0:
                 if msg.msg_id in self.pending_acks:
                     continue
-                else:
-                    self.pending_acks.add(msg.msg_id)
+                self.pending_acks.add(msg.msg_id)
 
             try:
                 if len(self.stored_msg_ids) > Session.STORED_MSG_IDS_MAX_SIZE:
@@ -567,7 +570,7 @@ class Session:
                 self.ignore_count += 1
 
                 if self.ignore_count >= self.MAX_CONSECUTIVE_IGNORED:
-                    log.info("Restarting session due to - %s - %s", e.__class__.__name__, e)
+                    log.info("Restarting session due to - %s - %s", type(e).__name__, e)
                     asyncio.create_task(self.restart())
 
                 # A container mixes re-sent messages with new ones, so the rest of it,
