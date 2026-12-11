@@ -131,7 +131,11 @@ class Drift:
         return f"{self.module}:{self.line}: {self.function}: {self.complaint}"
 
 
-def documented_parameters(*, lines: list[str], first_line: int) -> list[DocumentedParameter]:
+def documented_parameters(
+    *,
+    lines: list[str],
+    first_line: int,
+) -> list[DocumentedParameter]:
     """Read the `Parameters:` block out of the raw source lines of one docstring.
 
     The raw lines rather than `ast.get_docstring`, because the entries are told apart from
@@ -160,13 +164,12 @@ def documented_parameters(*, lines: list[str], first_line: int) -> list[Document
         if _PROPERTY_MARKER in entry["spec"]:
             continue
 
-        found.append(
-            DocumentedParameter(
-                name=entry["name"],
-                line=first_line + offset,
-                marked_optional=_OPTIONAL_MARKER in entry["spec"],
-            )
+        parameter = DocumentedParameter(
+            name=entry["name"],
+            line=first_line + offset,
+            marked_optional=_OPTIONAL_MARKER in entry["spec"],
         )
+        found.append(parameter)
 
     return found
 
@@ -246,7 +249,11 @@ def is_unwritten_type(
     return "write" not in methods
 
 
-def documented_blocks(*, module: str, source: list[str]) -> Generator[DocumentedFunction]:
+def documented_blocks(
+    *,
+    module: str,
+    source: list[str],
+) -> Generator[DocumentedFunction]:
     """Every function and class in `source` whose docstring carries a `Parameters:` block."""
     for node in ast.walk(ast.parse("\n".join(source), filename=module)):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
