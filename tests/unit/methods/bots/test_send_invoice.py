@@ -30,7 +30,7 @@ from pyrogram.raw.core import TLObject
 if TYPE_CHECKING:
     from pyrogram import Client
 
-    from .conftest import Capture
+    from ..conftest import Capture
 
 
 @pytest.mark.parametrize(
