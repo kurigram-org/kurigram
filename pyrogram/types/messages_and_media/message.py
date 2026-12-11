@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -314,6 +316,9 @@ class Message(Object, Update):
         video_note (:obj:`~pyrogram.types.VideoNote`, *optional*):
             Message is a video note, information about the video message.
 
+        widget (:obj:`~pyrogram.types.Widget`, *optional*):
+            Message is an HTML widget, information about the widget.
+
         caption (``str``, *optional*):
             Caption for the audio, document, photo, video or voice, 0-1024 characters.
             If the message contains caption entities (bold, italic, ...) you can access *caption.markdown* or
@@ -498,6 +503,15 @@ class Message(Object, Update):
         community_chat_joined (:obj:`~pyrogram.types.CommunityChatJoined`, *optional*):
             Service message: chat was joined by a user from a :obj:`~pyrogram.types.Community`.
 
+        ton_wallet_transfer (:obj:`~pyrogram.types.TonWalletTransfer`, *optional*):
+            Service message: a transfer with a TON wallet.
+
+        ton_connect_request (:obj:`~pyrogram.types.TonConnectRequest`, *optional*):
+            Service message: a request from a dApp was received through TON Connect.
+
+        paid_messages_waived (:obj:`~pyrogram.types.PaidMessagesWaived`, *optional*):
+            Service message: the sender of the message used a link of the other user, which allows sending messages to the user without paying Telegram Stars.
+
         premium_gift_code (:obj:`~pyrogram.types.PremiumGiftCode`, *optional*):
             Service message: premium gift code information.
 
@@ -670,7 +684,9 @@ class Message(Object, Update):
             The raw message object, as received from the Telegram API.
 
         link (``str``, *property*):
-            Generate a link to this message, only for groups and channels.
+            Generate a link to this message in groups and channels.
+            In private chats with a bot, return a link to the topic if available.
+            Such a link opens the topic only for the user in whose private chat it exists.
 
         content (``str``, *property*):
             The text or caption content of the message.
@@ -748,6 +764,7 @@ class Message(Object, Update):
         video: types.Video | None = None,
         video_processing_pending: bool | None = None,
         voice: types.Voice | None = None,
+        widget: types.Widget | None = None,
         video_note: types.VideoNote | None = None,
         caption: Str | None = None,
         contact: types.Contact | None = None,
@@ -800,6 +817,9 @@ class Message(Object, Update):
         community_chat_added: types.CommunityChatAdded | None = None,
         community_chat_removed: types.CommunityChatRemoved | None = None,
         community_chat_joined: types.CommunityChatJoined | None = None,
+        ton_wallet_transfer: types.TonWalletTransfer | None = None,
+        ton_connect_request: types.TonConnectRequest | None = None,
+        paid_messages_waived: types.PaidMessagesWaived | None = None,
         premium_gift_code: types.PremiumGiftCode | None = None,
         gifted_premium: types.GiftedPremium | None = None,
         gifted_stars: types.GiftedStars | None = None,
@@ -928,6 +948,7 @@ class Message(Object, Update):
         self.video = video
         self.video_processing_pending = video_processing_pending
         self.voice = voice
+        self.widget = widget
         self.video_note = video_note
         self.caption = caption
         self.contact = contact
@@ -990,6 +1011,9 @@ class Message(Object, Update):
         self.community_chat_added = community_chat_added
         self.community_chat_removed = community_chat_removed
         self.community_chat_joined = community_chat_joined
+        self.ton_wallet_transfer = ton_wallet_transfer
+        self.ton_connect_request = ton_connect_request
+        self.paid_messages_waived = paid_messages_waived
         self.premium_gift_code = premium_gift_code
         self.gifted_premium = gifted_premium
         self.gifted_stars = gifted_stars
@@ -1034,6 +1058,39 @@ class Message(Object, Update):
         self.raw = raw
 
     @staticmethod
+    async def _fetch_private_chat_users(
+        client: pyrogram.Client,
+        *,
+        message: raw.types.Message | raw.types.MessageService | raw.types.EphemeralMessage,
+        users: dict[int, raw.base.User],
+    ) -> None:
+        sender, peer = message.from_id, message.peer_id
+
+        if not (isinstance(sender, raw.types.PeerUser) and isinstance(peer, raw.types.PeerUser)):
+            return
+
+        if sender.user_id in users and peer.user_id in users:
+            return
+
+        try:
+            fetched = await client.invoke(
+                raw.functions.users.GetUsers(
+                    id=[
+                        await client.resolve_peer(sender.user_id),
+                        await client.resolve_peer(peer.user_id),
+                    ]
+                )
+            )
+        except PeerIdInvalid:
+            return
+
+        # `users.getUsers` answers `userEmpty` for an id with no user behind it, and
+        #  the user parsers reject that, so it stays missing, as for any absent user.
+        users.update(
+            {user.id: user for user in fetched if isinstance(user, raw.types.User)},
+        )
+
+    @staticmethod
     async def _parse_service(
         client: pyrogram.Client,
         message: raw.types.MessageService,
@@ -1046,38 +1103,27 @@ class Message(Object, Update):
         from_id = utils.get_raw_peer_id(message.from_id)
         peer_id = utils.get_raw_peer_id(message.peer_id)
 
-        if isinstance(message.from_id, raw.types.PeerUser) and isinstance(
-            message.peer_id, raw.types.PeerUser
-        ):
-            if from_id not in users or peer_id not in users:
-                try:
-                    r = await client.invoke(
-                        raw.functions.users.GetUsers(
-                            id=[
-                                await client.resolve_peer(from_id),
-                                await client.resolve_peer(peer_id),
-                            ]
-                        )
-                    )
-                except PeerIdInvalid:
-                    pass
-                else:
-                    users.update({i.id: i for i in r})
-
-        raw_from_user = users.get(from_id or peer_id)
-        from_user = (
-            await types.User._parse(client, raw_from_user) if raw_from_user is not None else None
+        await Message._fetch_private_chat_users(
+            client,
+            message=message,
+            users=users,
         )
 
-        raw_sender_chat = types.Chat._find_message_chat(
+        # User and channel ids overlap, so the sender is a user only when its own peer says so.
+        raw_sender = types.Chat._find_message_chat(
             message,
             users=users,
             chats=chats,
             is_chat=False,
         )
+        from_user = (
+            await types.User._parse(client, raw_sender)
+            if isinstance(raw_sender, raw.types.User)
+            else None
+        )
         sender_chat = (
-            await types.Chat._parse_chat(client, raw_sender_chat)
-            if from_user is None and raw_sender_chat is not None
+            await types.Chat._parse_chat(client, raw_sender)
+            if from_user is None and raw_sender is not None
             else None
         )
 
@@ -1164,6 +1210,9 @@ class Message(Object, Update):
         community_chat_added = None
         community_chat_removed = None
         community_chat_joined = None
+        ton_wallet_transfer = None
+        ton_connect_request = None
+        paid_messages_waived = None
 
         service_type = enums.MessageServiceType.UNSUPPORTED
 
@@ -1191,7 +1240,10 @@ class Message(Object, Update):
             migrate_from_chat_id = -action.chat_id
         elif isinstance(action, raw.types.MessageActionChatAddUser):
             service_type = enums.MessageServiceType.NEW_CHAT_MEMBERS
-            new_chat_members = [await types.User._parse(client, users[i]) for i in action.users]
+            new_chat_members = [
+                await types.User._parse(client, raw_user) if raw_user is not None else None
+                for raw_user in map(users.get, action.users)
+            ]
             chat_join_type = enums.ChatJoinType.BY_ADD
         elif isinstance(action, raw.types.MessageActionChatCreate):
             service_type = enums.MessageServiceType.GROUP_CHAT_CREATED
@@ -1201,7 +1253,12 @@ class Message(Object, Update):
             delete_chat_photo = True
         elif isinstance(action, raw.types.MessageActionChatDeleteUser):
             service_type = enums.MessageServiceType.LEFT_CHAT_MEMBER
-            left_chat_member = await types.User._parse(client, users[action.user_id])
+            raw_left_chat_member = users.get(action.user_id)
+            left_chat_member = (
+                await types.User._parse(client, raw_left_chat_member)
+                if raw_left_chat_member is not None
+                else None
+            )
         elif isinstance(action, raw.types.MessageActionNewCreatorPending):
             service_type = enums.MessageServiceType.CHAT_OWNER_LEFT
             chat_owner_left = await types.ChatOwnerLeft._parse(client, action, users)
@@ -1216,14 +1273,20 @@ class Message(Object, Update):
             new_chat_title = action.title
         elif isinstance(action, raw.types.MessageActionChatJoinedByLink):
             service_type = enums.MessageServiceType.NEW_CHAT_MEMBERS
+            raw_new_chat_member = users.get(utils.get_raw_peer_id(message.from_id))
             new_chat_members = [
-                await types.User._parse(client, users[utils.get_raw_peer_id(message.from_id)])
+                await types.User._parse(client, raw_new_chat_member)
+                if raw_new_chat_member is not None
+                else None
             ]
             chat_join_type = enums.ChatJoinType.BY_LINK
         elif isinstance(action, raw.types.MessageActionChatJoinedByRequest):
             service_type = enums.MessageServiceType.NEW_CHAT_MEMBERS
+            raw_new_chat_member = users.get(utils.get_raw_peer_id(message.from_id))
             new_chat_members = [
-                await types.User._parse(client, users[utils.get_raw_peer_id(message.from_id)])
+                await types.User._parse(client, raw_new_chat_member)
+                if raw_new_chat_member is not None
+                else None
             ]
             chat_join_type = enums.ChatJoinType.BY_REQUEST
         elif isinstance(action, raw.types.MessageActionChatMigrateTo):
@@ -1449,6 +1512,17 @@ class Message(Object, Update):
         elif isinstance(action, raw.types.MessageActionChatJoinedViaCommunity):
             service_type = enums.MessageServiceType.COMMUNITY_CHAT_JOINED
             community_chat_joined = await types.CommunityChatJoined._parse(client, action, chats)
+        elif isinstance(action, raw.types.MessageActionGramTransfer):
+            service_type = enums.MessageServiceType.TON_WALLET_TRANSFER
+            ton_wallet_transfer = await types.TonWalletTransfer._parse(
+                client, action, from_id or peer_id, users, outgoing=message.out
+            )
+        elif isinstance(action, raw.types.MessageActionWalletTonConnectRequest):
+            service_type = enums.MessageServiceType.TON_CONNECT_REQUEST
+            ton_connect_request = await types.TonConnectRequest._parse(action)
+        elif isinstance(action, raw.types.MessageActionNoPaidMessagesTokenUsed):
+            service_type = enums.MessageServiceType.PAID_MESSAGES_WAIVED
+            paid_messages_waived = types.PaidMessagesWaived()
 
         parsed_message = Message(
             id=message.id,
@@ -1528,6 +1602,9 @@ class Message(Object, Update):
             community_chat_added=community_chat_added,
             community_chat_removed=community_chat_removed,
             community_chat_joined=community_chat_joined,
+            ton_wallet_transfer=ton_wallet_transfer,
+            ton_connect_request=ton_connect_request,
+            paid_messages_waived=paid_messages_waived,
             reactions=await types.MessageReactions._parse(client, message.reactions, users, chats)
             if message.reactions is not None
             else None,
@@ -1548,7 +1625,7 @@ class Message(Object, Update):
                 raw_reply_to_message=raw_reply_to_message,
             )
 
-        if not parsed_message.topic:
+        if parsed_message.chat.is_forum and not parsed_message.topic:
             parsed_topic = await client.topic_cache.get(
                 (parsed_message.chat.id, parsed_message.message_thread_id)
             )
@@ -1610,41 +1687,27 @@ class Message(Object, Update):
         guest_query_id: str | None = None,
         raw_reply_to_message: raw.base.Message | None = None,
     ) -> Message:
-        from_id = utils.get_raw_peer_id(message.from_id)
-        peer_id = utils.get_raw_peer_id(message.peer_id)
-
-        if isinstance(message.from_id, raw.types.PeerUser) and isinstance(
-            message.peer_id, raw.types.PeerUser
-        ):
-            if from_id not in users or peer_id not in users:
-                try:
-                    r = await client.invoke(
-                        raw.functions.users.GetUsers(
-                            id=[
-                                await client.resolve_peer(from_id),
-                                await client.resolve_peer(peer_id),
-                            ]
-                        )
-                    )
-                except PeerIdInvalid:
-                    pass
-                else:
-                    users.update({i.id: i for i in r})
-
-        raw_from_user = users.get(from_id or peer_id)
-        from_user = (
-            await types.User._parse(client, raw_from_user) if raw_from_user is not None else None
+        await Message._fetch_private_chat_users(
+            client,
+            message=message,
+            users=users,
         )
 
-        raw_sender_chat = types.Chat._find_message_chat(
+        # User and channel ids overlap, so the sender is a user only when its own peer says so.
+        raw_sender = types.Chat._find_message_chat(
             message,
             users=users,
             chats=chats,
             is_chat=False,
         )
+        from_user = (
+            await types.User._parse(client, raw_sender)
+            if isinstance(raw_sender, raw.types.User)
+            else None
+        )
         sender_chat = (
-            await types.Chat._parse_chat(client, raw_sender_chat)
-            if from_user is None and raw_sender_chat is not None
+            await types.Chat._parse_chat(client, raw_sender)
+            if from_user is None and raw_sender is not None
             else None
         )
 
@@ -1691,6 +1754,7 @@ class Message(Object, Update):
         story = None
         audio = None
         voice = None
+        widget = None
         animation = None
         video = None
         video_note = None
@@ -1841,6 +1905,9 @@ class Message(Object, Update):
             elif isinstance(media, raw.types.MessageMediaPaidMedia):
                 paid_media = types.PaidMediaInfo._parse(client, media)
                 media_type = enums.MessageMediaType.PAID_MEDIA
+            elif isinstance(media, raw.types.MessageMediaWidget):
+                widget = types.Widget._parse(media)
+                media_type = enums.MessageMediaType.WIDGET
             elif isinstance(media, raw.types.MessageMediaToDo):
                 media_type = enums.MessageMediaType.CHECKLIST
                 checklist = await types.Checklist._parse(client, media, users, chats)
@@ -1889,9 +1956,25 @@ class Message(Object, Update):
 
         raw_sender_business_bot = users.get(getattr(message, "via_business_bot_id", None))
         raw_via_bot = users.get(message.via_bot_id)
-        guest_bot_caller_id = utils.get_raw_peer_id(message.guestchat_via_from)
-        raw_guest_bot_caller_user = users.get(guest_bot_caller_id)
-        raw_guest_bot_caller_chat = chats.get(guest_bot_caller_id)
+        # User and channel ids overlap, so the caller's own peer picks the map it is read from.
+        raw_guest_bot_caller = (
+            types.Chat._find_peer_chat(
+                message.guestchat_via_from,
+                users=users,
+                chats=chats,
+            )
+            if message.guestchat_via_from is not None
+            else None
+        )
+        raw_guest_bot_caller_user = (
+            raw_guest_bot_caller if isinstance(raw_guest_bot_caller, raw.types.User) else None
+        )
+        raw_guest_bot_caller_chat = (
+            raw_guest_bot_caller
+            if raw_guest_bot_caller is not None
+            and not isinstance(raw_guest_bot_caller, raw.types.User)
+            else None
+        )
 
         parsed_message = Message(
             id=message.id,
@@ -1940,6 +2023,7 @@ class Message(Object, Update):
             venue=venue,
             audio=audio,
             voice=voice,
+            widget=widget,
             animation=animation,
             game=game,
             giveaway=giveaway,
@@ -2030,7 +2114,7 @@ class Message(Object, Update):
                     (parsed_message.chat.id, parsed_message.topic.id), parsed_message.topic
                 )
 
-        if not parsed_message.topic and parsed_message.chat.is_forum:
+        if parsed_message.chat.is_forum and not parsed_message.topic:
             parsed_topic = await client.topic_cache.get(
                 (parsed_message.chat.id, parsed_message.message_thread_id)
             )
@@ -2099,41 +2183,27 @@ class Message(Object, Update):
         chats: dict[int, raw.base.Chat],
         replies: int = 1,
     ) -> Message:
-        from_id = utils.get_raw_peer_id(message.from_id)
-        peer_id = utils.get_raw_peer_id(message.peer_id)
-
-        if isinstance(message.from_id, raw.types.PeerUser) and isinstance(
-            message.peer_id, raw.types.PeerUser
-        ):
-            if from_id not in users or peer_id not in users:
-                try:
-                    r = await client.invoke(
-                        raw.functions.users.GetUsers(
-                            id=[
-                                await client.resolve_peer(from_id),
-                                await client.resolve_peer(peer_id),
-                            ]
-                        )
-                    )
-                except PeerIdInvalid:
-                    pass
-                else:
-                    users.update({i.id: i for i in r})
-
-        raw_from_user = users.get(from_id or peer_id)
-        from_user = (
-            await types.User._parse(client, raw_from_user) if raw_from_user is not None else None
+        await Message._fetch_private_chat_users(
+            client,
+            message=message,
+            users=users,
         )
 
-        raw_sender_chat = types.Chat._find_message_chat(
+        # User and channel ids overlap, so the sender is a user only when its own peer says so.
+        raw_sender = types.Chat._find_message_chat(
             message,
             users=users,
             chats=chats,
             is_chat=False,
         )
+        from_user = (
+            await types.User._parse(client, raw_sender)
+            if isinstance(raw_sender, raw.types.User)
+            else None
+        )
         sender_chat = (
-            await types.Chat._parse_chat(client, raw_sender_chat)
-            if from_user is None and raw_sender_chat is not None
+            await types.Chat._parse_chat(client, raw_sender)
+            if from_user is None and raw_sender is not None
             else None
         )
 
@@ -2167,6 +2237,7 @@ class Message(Object, Update):
         story = None
         audio = None
         voice = None
+        widget = None
         animation = None
         video = None
         video_note = None
@@ -2317,6 +2388,9 @@ class Message(Object, Update):
             elif isinstance(media, raw.types.MessageMediaPaidMedia):
                 paid_media = types.PaidMediaInfo._parse(client, media)
                 media_type = enums.MessageMediaType.PAID_MEDIA
+            elif isinstance(media, raw.types.MessageMediaWidget):
+                widget = types.Widget._parse(media)
+                media_type = enums.MessageMediaType.WIDGET
             elif isinstance(media, raw.types.MessageMediaToDo):
                 media_type = enums.MessageMediaType.CHECKLIST
                 checklist = await types.Checklist._parse(client, media, users, chats)
@@ -2388,6 +2462,7 @@ class Message(Object, Update):
             venue=venue,
             audio=audio,
             voice=voice,
+            widget=widget,
             animation=animation,
             game=game,
             giveaway=giveaway,
@@ -2418,7 +2493,7 @@ class Message(Object, Update):
                 replies=replies,
             )
 
-        if not parsed_message.topic:
+        if parsed_message.chat.is_forum and not parsed_message.topic:
             parsed_topic = await client.topic_cache.get(
                 (parsed_message.chat.id, parsed_message.message_thread_id)
             )
@@ -2472,7 +2547,16 @@ class Message(Object, Update):
                 else None
             )
 
-            if replies:
+            if raw_reply_to_message is not None:  # For business bots only
+                parsed_message.reply_to_message = await types.Message._parse(
+                    client=client,
+                    message=raw_reply_to_message,
+                    users=users,
+                    chats=chats,
+                    business_connection_id=business_connection_id,
+                    replies=0,
+                )
+            elif replies:
                 if message.reply_to.reply_to_peer_id:
                     key = (
                         utils.get_peer_id(message.reply_to.reply_to_peer_id),
@@ -2485,16 +2569,7 @@ class Message(Object, Update):
 
                 parsed_message.reply_to_message = await client.message_cache.get(key)
 
-                if raw_reply_to_message:  # For business bots only
-                    parsed_message.reply_to_message = await types.Message._parse(
-                        client,
-                        raw_reply_to_message,
-                        users,
-                        chats,
-                        business_connection_id=business_connection_id,
-                        replies=0,
-                    )
-                elif client.fetch_replies and not parsed_message.reply_to_message:
+                if client.fetch_replies and not parsed_message.reply_to_message:
                     with contextlib.suppress(ChannelPrivate, ChannelInvalid, MessageIdsEmpty):
                         # `reply_to_params` holds a valid `(chat_id, message_ids)` or
                         #  `(chat_id, reply=True)` shape per branch above; a dict unpack
@@ -2513,7 +2588,7 @@ class Message(Object, Update):
                 else:
                     parsed_message.message_thread_id = 1
 
-            if message.reply_to.quote:
+            if message.reply_to.quote or message.reply_to.quote_rich:
                 parsed_message.quote = await types.TextQuote._parse(client, users, message.reply_to)
 
             if message.reply_to.reply_from:
@@ -2534,7 +2609,7 @@ class Message(Object, Update):
     @staticmethod
     async def _parse(
         client: pyrogram.Client,
-        message: raw.base.Message,
+        message: raw.base.Message | raw.base.EphemeralMessage,
         users: dict[int, raw.base.User],
         chats: dict[int, raw.base.Chat],
         topics: dict[int, raw.base.ForumTopic] | None = None,
@@ -2590,6 +2665,11 @@ class Message(Object, Update):
     @property
     def link(self) -> str:
         if self.chat.type in (enums.ChatType.PRIVATE, enums.ChatType.BOT):
+            if self.message_thread_id:
+                username = self.chat.username if self.chat.type == enums.ChatType.BOT else None
+
+                if username:
+                    return f"https://t.me/{username}/{self.message_thread_id}"
             return ""
 
         if self.chat.username:
@@ -2602,6 +2682,10 @@ class Message(Object, Update):
                 return f"https://t.me/c/{utils.get_channel_id(self.chat.id)}/{self.message_thread_id}/{self.id}"
             else:
                 return f"https://t.me/c/{utils.get_channel_id(self.chat.id)}/{self.id}"
+
+    @property
+    def sender(self) -> types.User | types.Chat | None:
+        return self.from_user or self.sender_chat
 
     @property
     def content(self) -> Str:

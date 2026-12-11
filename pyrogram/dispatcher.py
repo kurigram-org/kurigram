@@ -50,10 +50,12 @@ from pyrogram.handlers import (
     PreCheckoutQueryHandler,
     PurchasedPaidMediaHandler,
     RawUpdateHandler,
+    SharedWidgetQueryHandler,
     ShippingQueryHandler,
     StoppedMessageGenerationHandler,
     StoryHandler,
     UserStatusHandler,
+    WidgetQueryHandler,
 )
 from pyrogram.raw.types import (
     UpdateBotBusinessConnect,
@@ -71,6 +73,8 @@ from pyrogram.raw.types import (
     UpdateBotPrecheckoutQuery,
     UpdateBotPurchasedPaidMedia,
     UpdateBotShippingQuery,
+    UpdateBotWidgetCopyQuery,
+    UpdateBotWidgetQuery,
     UpdateBusinessBotCallbackQuery,
     UpdateChannelParticipant,
     UpdateChannelUserTyping,
@@ -84,6 +88,7 @@ from pyrogram.raw.types import (
     UpdateEditMessage,
     UpdateEphemeralBotCallbackQuery,
     UpdateInlineBotCallbackQuery,
+    UpdateInlineBotWidgetQuery,
     UpdateManagedBot,
     UpdateMessagePoll,
     UpdateMessagePollVote,
@@ -121,6 +126,8 @@ class Dispatcher:
     CHAT_MEMBER_UPDATES = (UpdateChatParticipant, UpdateChannelParticipant)
     USER_STATUS_UPDATES = (UpdateUserStatus,)
     BOT_INLINE_QUERY_UPDATES = (UpdateBotInlineQuery,)
+    WIDGET_QUERY_UPDATES = (UpdateBotWidgetQuery, UpdateInlineBotWidgetQuery)
+    SHARED_WIDGET_QUERY_UPDATES = (UpdateBotWidgetCopyQuery,)
     POLL_UPDATES = (UpdateMessagePoll, UpdateMessagePollVote)
     CHOSEN_INLINE_RESULT_UPDATES = (UpdateBotInlineSend,)
     CHAT_JOIN_REQUEST_UPDATES = (UpdateBotChatInviteRequester,)
@@ -156,6 +163,8 @@ class Dispatcher:
         #  than an `asyncio` one because none of these methods is a coroutine and a loop need
         #  not exist yet.
         self._groups_lock = threading.Lock()
+
+        self._accepting_updates: bool = False
 
         async def message_parser(update, users, chats):
             return (
@@ -198,6 +207,18 @@ class Dispatcher:
             return (
                 await pyrogram.types.InlineQuery._parse(self.client, update, users),
                 InlineQueryHandler,
+            )
+
+        async def widget_query_parser(update, users, chats):
+            return (
+                await pyrogram.types.WidgetQuery._parse(self.client, update, users, chats),
+                WidgetQueryHandler,
+            )
+
+        async def shared_widget_query_parser(update, users, chats):
+            return (
+                await pyrogram.types.SharedWidgetQuery._parse(self.client, update, users, chats),
+                SharedWidgetQueryHandler,
             )
 
         async def poll_parser(update, users, chats):
@@ -338,6 +359,8 @@ class Dispatcher:
             Dispatcher.CALLBACK_QUERY_UPDATES: callback_query_parser,
             Dispatcher.USER_STATUS_UPDATES: user_status_parser,
             Dispatcher.BOT_INLINE_QUERY_UPDATES: inline_query_parser,
+            Dispatcher.WIDGET_QUERY_UPDATES: widget_query_parser,
+            Dispatcher.SHARED_WIDGET_QUERY_UPDATES: shared_widget_query_parser,
             Dispatcher.POLL_UPDATES: poll_parser,
             Dispatcher.CHOSEN_INLINE_RESULT_UPDATES: chosen_inline_result_parser,
             Dispatcher.CHAT_MEMBER_UPDATES: chat_member_updated_parser,
@@ -370,6 +393,10 @@ class Dispatcher:
     async def start(self):
         self._rebuild_loop_bound_state()
 
+        # Open before `start_handler`, not when the workers exist: an update arriving while it
+        #  runs is delivered once they start, and its `pts` is already saved by then.
+        self._accepting_updates = not self.client.no_updates
+
         if callable(self.client.start_handler):
             try:
                 await self.client.start_handler(self.client)
@@ -393,19 +420,38 @@ class Dispatcher:
                 log.exception(e)
 
         if not self.client.no_updates:
+            # Closed before the sentinels go in, so `enqueue` drops what arrives from here on
+            #  instead of queueing it behind them for no worker.
+            self._accepting_updates = False
+
             for _ in range(self.client.workers):
                 self.updates_queue.put_nowait(None)
 
-            for i in self.handler_worker_tasks:
-                await i
+            for handler_worker_task in self.handler_worker_tasks:
+                await handler_worker_task
+
+            self.handler_worker_tasks.clear()
 
             if clear_handlers:
-                self.handler_worker_tasks.clear()
-
                 with self._groups_lock:
                     self.groups = {}
 
             log.info("Stopped %s HandlerTasks", self.client.workers)
+
+    def enqueue(
+        self,
+        update: raw.base.Update,
+        *,
+        users: dict[int, raw.base.User],
+        chats: dict[int, raw.base.Chat],
+    ) -> None:
+        # Only `start()` spawns the workers that drain the queue, so a client that only called
+        #  `connect()` queued every update forever. Nothing is lost by dropping: `start()`
+        #  replaces the queue, so a packet put before it never reached a worker either.
+        if not self._accepting_updates:
+            return
+
+        self.updates_queue.put_nowait((update, users, chats))
 
     def add_handler(self, handler: Handler[Any], group: int) -> None:
         with self._groups_lock:
@@ -442,9 +488,28 @@ class Dispatcher:
                 update, users, chats = packet
                 parser = self.update_parsers.get(type(update), None)
 
+                # Telegram lists `userEmpty` or `chatEmpty` for an id with nothing behind it,
+                #  and the parsers reject both, so the whole update was dropped. Parsers see
+                #  them as missing; raw handlers still get them, as `RawUpdateHandler` documents.
+                parsed_users = {
+                    user_id: user
+                    for user_id, user in users.items()
+                    if not isinstance(user, raw.types.UserEmpty)
+                }
+                parsed_chats = {
+                    chat_id: chat
+                    for chat_id, chat in chats.items()
+                    if not isinstance(chat, raw.types.ChatEmpty)
+                }
                 parsed_update, handler_type = (
-                    await parser(update, users, chats) if parser is not None else (None, type(None))
+                    await parser(update, parsed_users, parsed_chats)
+                    if parser is not None
+                    else (None, type(None))
                 )
+                # A parser stores the users and chats it fetches in the dicts it reads, and raw
+                #  handlers get them too. The copies lack only the empty entries, which stay.
+                users.update(parsed_users)
+                chats.update(parsed_chats)
 
                 for group in self.groups.values():
                     for handler in group:

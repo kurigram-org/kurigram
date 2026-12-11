@@ -161,10 +161,20 @@ async def parse_deleted_messages(client, update, users, chats) -> list[types.Mes
         chat_id = get_raw_peer_id(peer)
         if chat_id:
             if isinstance(peer, raw.types.PeerUser):
-                chat = await types.Chat._parse_user_chat(client, users[chat_id])
+                raw_user = users.get(chat_id)
+                chat = (
+                    await types.Chat._parse_user_chat(client, raw_user)
+                    if raw_user is not None
+                    else None
+                )
 
             elif isinstance(peer, raw.types.PeerChat):
-                chat = await types.Chat._parse_chat_chat(client, chats[chat_id])
+                raw_chat = chats.get(chat_id)
+                chat = (
+                    await types.Chat._parse_chat_chat(client, raw_chat)
+                    if raw_chat is not None
+                    else None
+                )
 
             else:
                 chat = await types.Chat._parse_channel_chat(client, chats[chat_id])
@@ -200,8 +210,14 @@ async def get_reply_to(
         if reply_parameters.message_id:
             message = None
             entities = None
+            quote_rich = None
 
-            if reply_parameters.quote:
+            if reply_parameters.quote_rich_texts:
+                quote_rich = [
+                    await types.RichText._write(client, text)
+                    for text in reply_parameters.quote_rich_texts
+                ]
+            elif reply_parameters.quote:
                 message, entities = (
                     await parse_text_entities(
                         client,
@@ -217,6 +233,7 @@ async def get_reply_to(
                 reply_to_peer_id=await client.resolve_peer(reply_parameters.chat_id),
                 quote_text=message,
                 quote_entities=entities,
+                quote_rich=quote_rich,
                 quote_offset=reply_parameters.quote_position,
                 monoforum_peer_id=await client.resolve_peer(direct_messages_topic_id),
                 todo_item_id=reply_parameters.checklist_task_id,
