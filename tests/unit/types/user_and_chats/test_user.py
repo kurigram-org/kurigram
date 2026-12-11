@@ -26,6 +26,7 @@ from typing import Final, Protocol
 
 import pytest
 
+import pyrogram
 from pyrogram import enums, raw, types
 from pyrogram.errors import EmptyObjectError
 from pyrogram.types.user_and_chats.user import Link
@@ -110,3 +111,47 @@ async def test_parse_maps_only_a_full_emoji_status(
     parsed = await types.User._parse(None, user)
 
     assert getattr(parsed.emoji_status, "custom_emoji_id", None) == expected
+
+
+@pytest.mark.asyncio
+async def test_parse_full_without_optional_fields_leaves_them_none() -> None:
+    raw_user = raw.types.User(
+        id=7,
+        first_name="User 7",
+        access_hash=0,
+    )
+    # Every optional field left absent, the way a plain account with no business
+    #  profile, birthday or wallpaper comes back.
+    full_user = raw.types.UserFull(
+        id=7,
+        settings=raw.types.PeerSettings(),
+        notify_settings=raw.types.PeerNotifySettings(),
+        common_chats_count=0,
+    )
+
+    user = await types.User._parse_full(
+        pyrogram.Client(
+            "test",
+            api_id=1,
+            api_hash="0" * 32,
+            in_memory=True,
+        ),
+        full_user,
+        {7: raw_user},
+        {},
+    )
+
+    fields = (
+        "chat_background",
+        "business_work_hours",
+        "business_location",
+        "business_greeting_message",
+        "business_away_message",
+        "business_intro",
+        "birthday",
+        "bot_verification",
+        "rating",
+        "pending_rating",
+        "accepted_gift_types",
+    )
+    assert {field: getattr(user, field) for field in fields} == dict.fromkeys(fields)

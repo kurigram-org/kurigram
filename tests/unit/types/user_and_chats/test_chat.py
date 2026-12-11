@@ -170,3 +170,114 @@ async def test_parse_chat_maps_only_a_full_channel_emoji_status(
     chat = await types.Chat._parse_chat(None, channel)
 
     assert getattr(chat.emoji_status, "custom_emoji_id", None) == expected
+
+
+def _offline_client() -> pyrogram.Client:
+    return pyrogram.Client(
+        "test",
+        api_id=1,
+        api_hash="0" * 32,
+        in_memory=True,
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_chat_full_user_without_optional_fields_leaves_them_none() -> None:
+    # Every optional field left absent, the way a plain account with no business
+    #  profile, birthday or wallpaper comes back.
+    full = raw.types.users.UserFull(
+        full_user=raw.types.UserFull(
+            id=_USER_ID,
+            settings=raw.types.PeerSettings(),
+            notify_settings=raw.types.PeerNotifySettings(),
+            common_chats_count=0,
+        ),
+        chats=[],
+        users=[
+            raw.types.User(
+                id=_USER_ID,
+                first_name="User",
+                access_hash=0,
+            ),
+        ],
+    )
+
+    chat = await types.Chat._parse_full(_offline_client(), full)
+
+    fields = (
+        "chat_background",
+        "business_work_hours",
+        "business_location",
+        "business_greeting_message",
+        "business_away_message",
+        "business_intro",
+        "birthday",
+        "bot_verification",
+        "rating",
+        "pending_rating",
+        "accepted_gift_types",
+    )
+    assert {field: getattr(chat, field) for field in fields} == dict.fromkeys(fields)
+
+
+@pytest.mark.asyncio
+async def test_get_chat_full_basic_group_without_reactions_leaves_them_none() -> None:
+    full = raw.types.messages.ChatFull(
+        full_chat=raw.types.ChatFull(
+            id=_CHANNEL_ID,
+            about="",
+            participants=raw.types.ChatParticipantsForbidden(chat_id=_CHANNEL_ID),
+            notify_settings=raw.types.PeerNotifySettings(),
+            available_reactions=raw.types.ChatReactionsNone(),
+        ),
+        chats=[
+            raw.types.Chat(
+                id=_CHANNEL_ID,
+                title="Group",
+                photo=raw.types.ChatPhotoEmpty(),
+                participants_count=1,
+                date=0,
+                version=1,
+            ),
+        ],
+        users=[],
+    )
+
+    chat = await types.Chat._parse_full(_offline_client(), full)
+
+    assert chat.available_reactions is None
+
+
+@pytest.mark.asyncio
+async def test_get_chat_full_channel_without_optional_fields_leaves_them_none() -> None:
+    full = raw.types.messages.ChatFull(
+        full_chat=raw.types.ChannelFull(
+            id=_CHANNEL_ID,
+            about="",
+            read_inbox_max_id=0,
+            read_outbox_max_id=0,
+            unread_count=0,
+            chat_photo=raw.types.PhotoEmpty(id=0),
+            notify_settings=raw.types.PeerNotifySettings(),
+            bot_info=[],
+            pts=0,
+            available_reactions=raw.types.ChatReactionsNone(),
+        ),
+        chats=[
+            raw.types.Channel(
+                id=_CHANNEL_ID,
+                title="Channel",
+                photo=raw.types.ChatPhotoEmpty(),
+                date=0,
+                access_hash=0,
+                usernames=[],
+                restriction_reason=[],
+            ),
+        ],
+        users=[],
+    )
+
+    chat = await types.Chat._parse_full(_offline_client(), full)
+
+    fields = ("available_reactions", "chat_background", "bot_verification", "guard_bot")
+    assert {field: getattr(chat, field) for field in fields} == dict.fromkeys(fields)
