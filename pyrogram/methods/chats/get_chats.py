@@ -19,7 +19,7 @@
 from __future__ import annotations as _annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Final, overload
+from typing import TYPE_CHECKING, Final
 
 import pyrogram
 from pyrogram import raw
@@ -194,25 +194,11 @@ def _in_order(
 
 
 class GetChats:
-    # `str` is itself an iterable of `str`, so a username matches both overloads.
-    #  The single-chat one comes first, resolving it the way the body does.
-    @overload
-    async def get_chats(  # type: ignore[overload-overlap]
-        self: pyrogram.Client,
-        chat_ids: int | str,
-    ) -> types.Chat | None: ...
-
-    @overload
     async def get_chats(
         self: pyrogram.Client,
         chat_ids: Iterable[int | str],
-    ) -> list[types.Chat]: ...
-
-    async def get_chats(
-        self: pyrogram.Client,
-        chat_ids: int | str | Iterable[int | str],
-    ) -> types.Chat | list[types.Chat] | None:
-        """Get basic information about one or more chats.
+    ) -> list[types.Chat]:
+        """Get basic information about several chats at once.
 
         This is the batching form of :meth:`~pyrogram.Client.get_chat`, and it answers what that
         method answers with ``force_full=False``: one call per kind of peer rather than one call
@@ -225,33 +211,32 @@ class GetChats:
         .. include:: /_includes/usable-by/users-bots.rst
 
         Parameters:
-            chat_ids (``int`` | ``str`` | Iterable of ``int`` or ``str``):
-                A list of chat identifiers (id or username) or a single chat id/username.
+            chat_ids (Iterable of ``int`` or ``str``):
+                The chat identifiers (id or username).
                 For your personal cloud (Saved Messages) you can simply use "me" or "self".
 
         Returns:
-            :obj:`~pyrogram.types.Chat` | List of :obj:`~pyrogram.types.Chat` | ``None``: In case
-            *chat_ids* was not a list, a single chat is returned, otherwise a list of chats is
-            returned, in the order asked for. Telegram answers with an empty peer for an identifier
-            this account can no longer see, in which case ``None`` is returned for a single
-            identifier and the list simply leaves that identifier out. Use
-            :meth:`~pyrogram.Client.get_chat` to be told which one is missing.
+            List of :obj:`~pyrogram.types.Chat`: The chats, in the order asked for. Telegram answers
+            with an empty peer for an identifier this account can no longer see, and the list
+            simply leaves that identifier out. Use :meth:`~pyrogram.Client.get_chat` to be told
+            which one is missing.
+
+        Raises:
+            TypeError: In case *chat_ids* is a single ``str``, which would otherwise be read as a
+                list of one-letter usernames. Ask :meth:`~pyrogram.Client.get_chat` for one chat.
 
         Example:
             .. code-block:: python
 
-                # Get information about one chat
-                await app.get_chats("me")
-
-                # Get information about multiple chats at once
-                await app.get_chats([chat_id1, chat_id2, chat_id3])
+                await app.get_chats(["me", chat_id1, chat_id2])
         """
 
-        is_iterable: bool = not isinstance(chat_ids, (int, str))
-        identifiers = list(chat_ids) if is_iterable else [chat_ids]
-        peers = await asyncio.gather(*[self.resolve_peer(identifier) for identifier in identifiers])
+        if isinstance(chat_ids, str):
+            msg = f"get_chats() takes several chat ids, got the single {chat_ids!r}; use get_chat()"
+            raise TypeError(msg)
+
+        peers = await asyncio.gather(*[self.resolve_peer(identifier) for identifier in chat_ids])
 
         raw_chats = await _fetch_raw_chats(self, peers=peers)
-        chats = _in_order(peers, by_id=await _parse_by_id(self, raw_chats=raw_chats))
 
-        return chats if is_iterable else chats[0] if chats else None
+        return _in_order(peers, by_id=await _parse_by_id(self, raw_chats=raw_chats))

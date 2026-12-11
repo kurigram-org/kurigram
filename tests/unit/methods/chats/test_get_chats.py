@@ -127,20 +127,10 @@ def a_user(user_id: int, *, is_self: bool | None = None) -> raw.types.User:
 
 
 @pytest.mark.asyncio
-async def test_a_single_identifier_that_names_no_chat_gives_nothing_back() -> None:
-    peers = {-42: raw.types.InputPeerChat(chat_id=42)}
-
-    assert await answerer(peers, raw_chats=[]).get_chats(-42) is None
-
-
-@pytest.mark.asyncio
-async def test_a_single_identifier_gives_its_chat_back() -> None:
-    peers = {-42: raw.types.InputPeerChat(chat_id=42)}
-
-    chat = await answerer(peers, raw_chats=[a_group(42)]).get_chats(-42)
-
-    assert chat.id == -42
-    assert chat.title == "Group 42"
+async def test_a_single_username_is_refused_rather_than_read_letter_by_letter() -> None:
+    # A `str` is itself an iterable of `str`, so "me" would otherwise be asked for as "m" and "e".
+    with pytest.raises(TypeError):
+        await answerer({}, raw_chats=[]).get_chats("me")
 
 
 @pytest.mark.asyncio
@@ -183,9 +173,9 @@ async def test_saved_messages_is_matched_through_the_self_flag() -> None:
     #  account's own chat. Without reading the `self` flag off it, "me" came back missing.
     peers = {"me": raw.types.InputPeerSelf()}
 
-    chat = await answerer(peers, raw_chats=[a_user(7, is_self=True)]).get_chats("me")
+    chats = await answerer(peers, raw_chats=[a_user(7, is_self=True)]).get_chats(["me"])
 
-    assert chat.id == 7
+    assert [chat.id for chat in chats] == [7]
 
 
 @pytest.mark.asyncio
