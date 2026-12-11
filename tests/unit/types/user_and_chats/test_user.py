@@ -26,8 +26,8 @@ from typing import Final, Protocol
 
 import pytest
 
-from pyrogram import enums
-from pyrogram.types.user_and_chats.user import Link
+from pyrogram import Client, enums, raw
+from pyrogram.types.user_and_chats.user import Link, User
 
 _URL: Final[str] = "https://example.com"
 _TEXT: Final[str] = "label"
@@ -76,3 +76,28 @@ def test_pickling_a_link_preserves_its_url_text_and_style(protocol: int) -> None
     round_tripped: Link = pickle.loads(pickle.dumps(_LINK, protocol))
 
     assert state(round_tripped) == state(_LINK)
+
+
+@pytest.mark.parametrize(
+    ("bot", "nochats", "expected"),
+    [
+        pytest.param(True, False, True, id="bot-allows-groups"),
+        pytest.param(True, True, False, id="bot-refuses-groups"),
+        pytest.param(False, False, None, id="not-a-bot"),
+    ],
+)
+async def test_can_join_groups_is_the_inverse_of_bot_nochats(
+    bot: bool,
+    nochats: bool,
+    expected: bool | None,
+) -> None:
+    raw_user = raw.types.User(
+        id=1,
+        first_name="x",
+        bot=bot,
+        bot_nochats=nochats,
+    )
+
+    user = await User._parse(Client("test", in_memory=True), raw_user)
+
+    assert user.can_join_groups is expected
