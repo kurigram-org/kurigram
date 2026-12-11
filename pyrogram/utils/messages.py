@@ -187,11 +187,15 @@ async def parse_deleted_messages(client, update, users, chats) -> list[types.Mes
 
 
 async def get_ephemeral_receiver(
-    client: pyrogram.Client, receiver_user_id: int | str | None = None
+    client: pyrogram.Client,
+    *,
+    receiver_user_id: int | str | None,
 ) -> raw.base.InputPeer | raw.types.InputUserEmpty:
-    """Get receiver_id argument of ephemeral messages, empty for callback query replies"""
-    # resolve_peer() returns None for None, which the required receiver_id can't take
-    return await client.resolve_peer(receiver_user_id) or raw.types.InputUserEmpty()
+    """Get the `receiver_id` of an ephemeral message, empty for a callback query reply."""
+    if receiver_user_id is None:
+        return raw.types.InputUserEmpty()
+
+    return await client.resolve_peer(receiver_user_id)
 
 
 async def get_reply_to(

@@ -129,7 +129,8 @@ class SendRichMessage:
             rpc = raw.functions.ephemeral.SendMessage(
                 peer=await self.resolve_peer(chat_id),
                 receiver_id=await utils.get_ephemeral_receiver(
-                    self, ephemeral_message_parameters.receiver_user_id
+                    self,
+                    receiver_user_id=ephemeral_message_parameters.receiver_user_id,
                 ),
                 query_id=int(ephemeral_message_parameters.callback_query_id)
                 if ephemeral_message_parameters.callback_query_id is not None
