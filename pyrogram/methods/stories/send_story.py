@@ -266,7 +266,7 @@ class SendStory:
                         elif isinstance(
                             peer, (raw.types.InputPeerChat, *utils.PEERS_WITH_A_CHANNEL_ID)
                         ):
-                            _allowed_chats.append(peer)
+                            _allowed_chats.append(utils.get_raw_peer_id(peer))
                 else:
                     privacy_rules.append(
                         raw.types.InputPrivacyValueAllowUsers(users=[raw.types.InputUserEmpty()])

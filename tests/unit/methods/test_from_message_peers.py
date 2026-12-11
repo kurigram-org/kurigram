@@ -28,11 +28,12 @@ account's own private chats, and `delete_messages` deletes from them. A field ty
 from __future__ import annotations as _annotations
 
 import inspect
+import io
 from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 
-from pyrogram import Client, raw, types, utils
+from pyrogram import Client, enums, raw, types, utils
 from pyrogram.file_id import FileId
 
 if TYPE_CHECKING:
@@ -62,6 +63,11 @@ _PEERS: Final[dict[int, raw.base.InputPeer]] = {
 _INPUT_USER: Final = raw.types.InputUserFromMessage(peer=_SEEN_IN, msg_id=10, user_id=_USER)
 _INPUT_CHANNEL: Final = raw.types.InputChannelFromMessage(
     peer=_SEEN_IN, msg_id=10, channel_id=_CHANNEL
+)
+
+# `chats:Vector<long>` in the schema: the bare ids, whatever form the peer was resolved in.
+_ALLOWED_CHAT_PARTICIPANTS: Final[raw.types.InputPrivacyValueAllowChatParticipants] = (
+    raw.types.InputPrivacyValueAllowChatParticipants(chats=[_CHANNEL, _BASIC_GROUP])
 )
 
 
@@ -369,6 +375,52 @@ async def test_set_game_score_of_an_inline_message_sends_an_input_user(
 
     assert isinstance(query, raw.functions.messages.SetInlineGameScore)
     assert query.user_id.write() == _INPUT_USER.write()
+
+
+async def test_edit_story_privacy_allows_chats_by_their_ids(client: Client) -> None:
+    query = await first_query(
+        client.edit_story_privacy(
+            _USER,
+            1,
+            privacy=enums.StoriesPrivacyRules.SELECTED_USERS,
+            allowed_users=[_CHANNEL_ID, _BASIC_GROUP_ID],
+        )
+    )
+
+    assert [rule.write() for rule in query.privacy_rules] == [_ALLOWED_CHAT_PARTICIPANTS.write()]
+
+
+async def test_send_story_allows_chats_by_their_ids(
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def save_file(
+        path: Any,
+        *args: Any,
+        **kwargs: Any,
+    ) -> raw.types.InputFile | None:
+        if path is None:
+            return None
+
+        return raw.types.InputFile(
+            id=1,
+            parts=1,
+            name="story.jpg",
+            md5_checksum="",
+        )
+
+    monkeypatch.setattr(client, "save_file", save_file)
+
+    query = await first_query(
+        client.send_story(
+            _USER,
+            io.BytesIO(b""),
+            privacy=enums.StoriesPrivacyRules.SELECTED_USERS,
+            allowed_users=[_CHANNEL_ID, _BASIC_GROUP_ID],
+        )
+    )
+
+    assert [rule.write() for rule in query.privacy_rules] == [_ALLOWED_CHAT_PARTICIPANTS.write()]
 
 
 def a_photo_without_a_concrete_size() -> raw.types.Photo:
