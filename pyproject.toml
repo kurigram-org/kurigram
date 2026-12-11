@@ -43,6 +43,10 @@ classifiers = [
 #  works with, and the start of an unbroken range up to the newest. No ceilings, because an
 #  upper bound propagates into every downstream resolve and ages by hand.
 dependencies = [
+    # File I/O off the event loop. 23.2.1 and below have no `aiofiles.os.path.abspath`,
+    #  which `Client.handle_download` calls: `AttributeError: module 'aiofiles.ospath' has no
+    #  attribute 'abspath'`.
+    "aiofiles>=24.1.0",
     # 1.1.0 and below are Python 2 only: the import fails with a `SyntaxError` on a `print`
     #  statement, and 1.0.0 with a `NameError` on `xrange`.
     "pyaes>=1.2.0",
@@ -110,8 +114,8 @@ lint = [
 ]
 
 test = [
-    "pytest>=8.3.5",
-    "pytest-asyncio>=0.24.0",
+    "pytest>=8.4.0",
+    "pytest-asyncio>=1.4.0",
     "pytest-cov>=5.0.0",
     "pytest-timeout>=2.4.0",
 ]
@@ -137,6 +141,13 @@ asyncio_default_fixture_loop_scope = "function"
 #  break the deadlock. Offline tests finish in ~0.1s and the live ones stay
 #  under the carrier's own 25-30s ceilings, so this only ever fires on a hang.
 timeout = 120
+# A file or coroutine left unclosed only warns, so a dropped `close()` or
+#  `await` would pass the suite unseen.
+filterwarnings = [
+    "error::ResourceWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+    "error:coroutine:RuntimeWarning",
+]
 markers = [
     "unit: fast, no network or filesystem beyond the repo",
     "guard: asserts a property of the repository rather than the behaviour of one module",
@@ -222,6 +233,8 @@ quote-style = "double"
 #  --statistics` reports nearly 19000 findings, the bulk of them line length, missing
 #  trailing commas and docstring section formatting.
 select = [
+    "ASYNC",  # flake8-async: a blocking call (`open`, `time.sleep`, pathlib I/O, ...) inside
+              #  an `async def`, which stalls the event loop instead of yielding to it.
     "B",      # flake8-bugbear: mutable/call-based argument defaults, bare `except: raise`,
               #  unused loop variables, `zip()` without `strict=`.
     "C4",     # flake8-comprehensions: a comprehension a plain builtin call already expresses.

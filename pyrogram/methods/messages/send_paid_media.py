@@ -26,6 +26,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import enums, raw, types, utils
 from pyrogram.file_id import FileType
@@ -200,7 +202,7 @@ class SendPaidMedia:
         for i in media:
             if isinstance(i, types.InputMediaPhoto):
                 if isinstance(i.media, (str, os.PathLike)):
-                    if os.path.isfile(i.media):
+                    if await aiofiles.os.path.isfile(i.media):
                         media = await self.invoke(
                             raw.functions.messages.UploadMedia(
                                 peer=peer,
@@ -255,7 +257,7 @@ class SendPaidMedia:
 
                 if i.video_cover is not None:
                     if isinstance(i.video_cover, (str, os.PathLike)):
-                        if os.path.isfile(i.video_cover):
+                        if await aiofiles.os.path.isfile(i.video_cover):
                             vcover_media = await self.invoke(
                                 raw.functions.messages.UploadMedia(
                                     peer=peer,
@@ -297,7 +299,7 @@ class SendPaidMedia:
                         )
 
                 if isinstance(i.media, (str, os.PathLike)):
-                    if os.path.isfile(i.media):
+                    if await aiofiles.os.path.isfile(i.media):
                         media = await self.invoke(
                             raw.functions.messages.UploadMedia(
                                 peer=peer,

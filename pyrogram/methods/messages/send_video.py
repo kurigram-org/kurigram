@@ -26,6 +26,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import StopTransmission, enums, raw, types, utils
 from pyrogram.errors import FilePartMissing
@@ -366,7 +368,7 @@ class SendVideo:
         try:
             if video_cover is not None:
                 if isinstance(video_cover, (str, os.PathLike)):
-                    if os.path.isfile(video_cover):
+                    if await aiofiles.os.path.isfile(video_cover):
                         vcover_media = await self.invoke(
                             raw.functions.messages.UploadMedia(
                                 peer=peer,
@@ -405,7 +407,7 @@ class SendVideo:
                     )
 
             if isinstance(video, (str, os.PathLike)):
-                if os.path.isfile(video):
+                if await aiofiles.os.path.isfile(video):
                     thumb = await self.save_file(thumb)
                     file = await self.save_file(
                         video, progress=progress, progress_args=progress_args

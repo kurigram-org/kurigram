@@ -41,6 +41,10 @@ from mimetypes import MimeTypes
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import aiofiles
+import aiofiles.os
+from aiofiles.threadpool.binary import AsyncBufferedIOBase
+
 import pyrogram
 from pyrogram import __license__, __version__, enums, raw, utils
 from pyrogram.connection.proxy import ProxyDict, normalize_proxy
@@ -1321,36 +1325,75 @@ class Client(Methods):
     async def handle_download(self, packet):
         file_id, directory, file_name, in_memory, file_size, progress, progress_args = packet
 
-        os.makedirs(directory, exist_ok=True) if not in_memory else None
+        if in_memory:
+            memory_file = BytesIO()
+
+            # The same write path as a file on disk; a thread per chunk costs nothing next
+            #  to the network round trip that fetched it.
+            file = AsyncBufferedIOBase(
+                memory_file,
+                loop=None,
+                executor=None,
+            )
+
+            try:
+                await self._write_download(
+                    file,
+                    file_id=file_id,
+                    file_size=file_size,
+                    progress=progress,
+                    progress_args=progress_args,
+                )
+            except pyrogram.StopTransmission:
+                return None
+
+            memory_file.name = file_name
+            return memory_file
+
+        await aiofiles.os.makedirs(directory, exist_ok=True)
         temp_file_path = (
-            os.path.abspath(re.sub("\\\\", "/", os.path.join(directory, file_name))) + ".temp"
+            await aiofiles.os.path.abspath(re.sub("\\\\", "/", os.path.join(directory, file_name)))
+            + ".temp"
         )
-        file = BytesIO() if in_memory else open(temp_file_path, "wb")
+        file = await aiofiles.open(temp_file_path, "wb")
 
         try:
-            async with aclosing(
-                self.get_file(file_id, file_size, 0, 0, progress, progress_args)
-            ) as chunks:
-                async for chunk in chunks:
-                    file.write(chunk)
+            await self._write_download(
+                file,
+                file_id=file_id,
+                file_size=file_size,
+                progress=progress,
+                progress_args=progress_args,
+            )
         except BaseException as e:
-            if not in_memory:
-                file.close()
-                os.remove(temp_file_path)
+            await file.close()
+            await aiofiles.os.remove(temp_file_path)
 
             if isinstance(e, pyrogram.StopTransmission):
                 return None
 
-            raise e
-        else:
-            if in_memory:
-                file.name = file_name
-                return file
-            else:
-                file.close()
-                file_path = str(Path(temp_file_path).with_suffix(""))
-                shutil.move(temp_file_path, file_path)
-                return file_path
+            raise
+
+        await file.close()
+        file_path = str(Path(temp_file_path).with_suffix(""))
+        shutil.move(temp_file_path, file_path)
+        return file_path
+
+    async def _write_download(
+        self,
+        file: AsyncBufferedIOBase,
+        *,
+        file_id: FileId,
+        file_size: int,
+        progress: Callable | None,
+        # Whatever the caller wants handed back to its own callback.
+        progress_args: tuple[Any, ...],
+    ) -> None:
+        chunks = self.get_file(file_id, file_size, 0, 0, progress, progress_args)
+
+        async with aclosing(chunks):
+            async for chunk in chunks:
+                await file.write(chunk)
 
     async def get_file(
         self,

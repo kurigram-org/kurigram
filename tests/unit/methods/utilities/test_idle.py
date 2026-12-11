@@ -50,7 +50,7 @@ async def test_idle_restores_every_handler_it_replaced() -> None:
 
     # Nothing announces that `idle()` has installed them, and it only does so once it has
     #  the running loop, which is after this task first yields.
-    while signal.getsignal(SIGINT) is before[SIGINT]:
+    while signal.getsignal(SIGINT) is before[SIGINT]:  # noqa: ASYNC110
         await asyncio.sleep(0)
 
     installed = {number: signal.getsignal(number) for number in _WATCHED}

@@ -25,6 +25,8 @@ import os
 import re
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import enums, raw, types, utils
 from pyrogram.errors import FilePartMissing
@@ -304,7 +306,7 @@ class SendPhoto:
 
         try:
             if isinstance(photo, (str, os.PathLike)):
-                if os.path.isfile(photo):
+                if await aiofiles.os.path.isfile(photo):
                     file = await self.save_file(
                         photo, progress=progress, progress_args=progress_args
                     )
