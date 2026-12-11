@@ -42,7 +42,7 @@ class FakeClient(GetChat, GetChats):
     )
 
     def __init__(self, chats: list[raw.base.Chat]) -> None:
-        self.chats = chats
+        self._chats = chats
 
     async def resolve_peer(self, peer_id):
         return raw.types.InputPeerChannel(channel_id=_CHANNEL_ID, access_hash=0)
@@ -51,8 +51,8 @@ class FakeClient(GetChat, GetChats):
         self, query: raw.functions.channels.GetChannels
     ) -> raw.types.messages.ChatsSlice:
         return raw.types.messages.ChatsSlice(
-            count=len(self.chats),
-            chats=self.chats,
+            count=len(self._chats),
+            chats=self._chats,
         )
 
 
@@ -109,7 +109,10 @@ class FullAnswerer(GetChat, GetChats):
         return query
 
 
-async def answer_unparsed(client: GetChat, chat_full: raw.core.TLObject) -> raw.core.TLObject:
+async def answer_unparsed(
+    client: GetChat,
+    chat_full: raw.core.TLObject,
+) -> raw.core.TLObject:
     return chat_full
 
 

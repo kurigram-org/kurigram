@@ -18,13 +18,16 @@
 
 from __future__ import annotations as _annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 import pyrogram
 from pyrogram import raw
 from pyrogram.methods.chats.get_chats import GetChats
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class Answerer(GetChats):
@@ -35,28 +38,32 @@ class Answerer(GetChats):
         peers: dict[int | str, raw.base.InputPeer],
         raw_chats: list[raw.base.Chat | raw.base.User],
     ) -> None:
-        self.peers = peers
-        self.raw_chats = raw_chats
-        self.queries: list[raw.core.TLObject] = []
+        self._peers = peers
+        self._raw_chats = raw_chats
+        self._queries: list[raw.core.TLObject] = []
+
+    @property
+    def queries(self) -> Sequence[raw.core.TLObject]:
+        return self._queries
 
     async def resolve_peer(self, peer_id: int | str) -> raw.base.InputPeer:
-        return self.peers[peer_id]
+        return self._peers[peer_id]
 
     async def invoke(
         self,
         query: raw.core.TLObject,
     ) -> raw.types.messages.Chats | list[raw.base.Chat | raw.base.User]:
-        self.queries.append(query)
+        self._queries.append(query)
 
         if isinstance(query, raw.functions.channels.GetChannels):
-            return raw.types.messages.Chats(chats=_only(self.raw_chats, wanted=raw.types.Channel))
+            return raw.types.messages.Chats(chats=_only(self._raw_chats, wanted=raw.types.Channel))
 
         if isinstance(query, raw.functions.messages.GetChats):
             return raw.types.messages.Chats(
-                chats=_only(self.raw_chats, wanted=(raw.types.Chat, raw.types.ChatEmpty))
+                chats=_only(self._raw_chats, wanted=(raw.types.Chat, raw.types.ChatEmpty))
             )
 
-        return _only(self.raw_chats, wanted=(raw.types.User, raw.types.UserEmpty))
+        return _only(self._raw_chats, wanted=(raw.types.User, raw.types.UserEmpty))
 
 
 def answerer(
@@ -113,7 +120,11 @@ def a_group(group_id: int) -> raw.types.Chat:
     )
 
 
-def a_user(user_id: int, *, is_self: bool | None = None) -> raw.types.User:
+def a_user(
+    user_id: int,
+    *,
+    is_self: bool | None = None,
+) -> raw.types.User:
     # `usernames` and `restriction_reason` are `flags.N?Vector<...>`, and the generated `read()`
     #  gives an absent vector back as `[]`. The parsers iterate both without guarding, so a
     #  hand-built `raw.types.User` has to spell out what the wire implies.

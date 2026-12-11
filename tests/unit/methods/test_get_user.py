@@ -29,10 +29,10 @@ class Answerer(GetUser):
     """A client whose `get_users()` answers with a fixed result, whatever it is asked."""
 
     def __init__(self, answer: types.User | None) -> None:
-        self.answer = answer
+        self._answer = answer
 
     async def get_users(self, user_ids: int | str) -> types.User | None:
-        return self.answer
+        return self._answer
 
 
 @pytest.mark.asyncio

@@ -41,7 +41,7 @@ class Answerer(GetMessage, GetMessages):
     #  call to `Unknown` and a renamed keyword would type-check clean.
 
     def __init__(self, messages: list[raw.base.Message]) -> None:
-        self.messages = messages
+        self._messages = messages
         self.message_cache = Cache(16)
         self._queries: list[raw.core.TLObject] = []
 
@@ -61,7 +61,7 @@ class Answerer(GetMessage, GetMessages):
         self._queries.append(query)
 
         return raw.types.messages.Messages(
-            messages=self.messages,
+            messages=self._messages,
             chats=[a_chat()],
             users=[],
             topics=[],
