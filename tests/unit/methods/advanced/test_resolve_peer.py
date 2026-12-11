@@ -37,6 +37,12 @@ class EmptyStorage:
     async def get_peer_by_id(self, peer_id: int) -> raw.base.InputPeer:
         raise KeyError(peer_id)
 
+    async def get_peer_by_username(self, username: str) -> raw.base.InputPeer:
+        raise KeyError(username)
+
+    async def get_peer_by_phone_number(self, phone_number: str) -> raw.base.InputPeer:
+        raise KeyError(phone_number)
+
 
 class Answerer(ResolvePeer):
     """A client whose session has met nobody and whose server vouches for nobody either."""
@@ -49,9 +55,19 @@ class Answerer(ResolvePeer):
     async def invoke(
         self,
         query: raw.core.TLObject,
-    ) -> list[raw.base.User] | raw.types.messages.Chats:
+    ) -> list[raw.base.User] | raw.types.messages.Chats | raw.types.contacts.ResolvedPeer:
         if isinstance(query, raw.functions.users.GetUsers):
             return [raw.types.UserEmpty(id=42)]
+
+        if isinstance(
+            query,
+            raw.functions.contacts.ResolveUsername | raw.functions.contacts.ResolvePhone,
+        ):
+            return raw.types.contacts.ResolvedPeer(
+                peer=raw.types.PeerUser(user_id=42),
+                chats=[],
+                users=[],
+            )
 
         return raw.types.messages.Chats(chats=[])
 
@@ -67,6 +83,8 @@ class Answerer(ResolvePeer):
         pytest.param(-1000000000042, id="channel"),
         pytest.param("https://t.me/c/42/1", id="channel-link"),
         pytest.param("@", id="no-username"),
+        pytest.param("@nobody", id="username"),
+        pytest.param("+1 555 0100", id="phone"),
     ],
 )
 @pytest.mark.asyncio
