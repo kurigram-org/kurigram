@@ -212,10 +212,10 @@ class User(Object, Update):
             True, if the bot can be added to attachment or side menu.
 
         can_join_groups (``bool``, *optional*):
-            True, if the bot can be invited to groups. Returned only in :meth:`~pyrogram.Client.get_me`.
+            True, if the bot can be invited to groups. ``None`` for users that are not bots.
 
         can_read_all_group_messages (``bool``, *optional*):
-            True, if privacy mode is disabled for the bot. Returned only in :meth:`~pyrogram.Client.get_me`.
+            True, if privacy mode is disabled for the bot.
 
         can_connect_to_business (``bool``, *optional*):
             True, if the bot can be connected to a Telegram Business account to receive its messages.
