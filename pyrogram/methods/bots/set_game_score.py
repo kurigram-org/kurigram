@@ -95,7 +95,8 @@ class SetGameScore:
                     score=score,
                     edit_message=not disable_edit_message,
                     force=force,
-                )
+                ),
+                sleep_threshold=self.sleep_threshold,
             )
         else:
             if chat_id is None or message_id is None:
@@ -112,4 +113,9 @@ class SetGameScore:
                 )
             )
 
-        return next(iter(await utils.parse_messages(client=self, messages=r)), True)
+        messages = await utils.parse_messages(
+            client=self,
+            messages=r,
+        )
+
+        return next(iter(messages), True)
