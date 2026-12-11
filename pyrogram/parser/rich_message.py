@@ -4,6 +4,8 @@ HTML fallbacks deliberately render their children as HTML too: Markdown is not
 parsed inside most block HTML elements by Telegram.
 """
 
+from __future__ import annotations as _annotations
+
 import re
 import warnings
 from html import escape
