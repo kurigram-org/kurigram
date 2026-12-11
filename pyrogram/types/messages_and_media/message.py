@@ -1619,7 +1619,8 @@ class Message(Object, Update):
 
         if parsed_message.chat:
             await client.message_cache.set(
-                (parsed_message.chat.id, parsed_message.id), parsed_message
+                (parsed_message.chat.id, parsed_message.id),
+                parsed_message,
             )
 
         return parsed_message
