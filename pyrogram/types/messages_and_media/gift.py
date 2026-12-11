@@ -681,6 +681,7 @@ class Gift(Object):
         raw_sender: raw.base.User | raw.base.Chat | None = users.get(raw_from_id) or chats.get(
             raw_from_id
         )
+
         if raw_sender is not None:
             parsed_gift.sender = await types.Chat._parse_chat(client, raw_sender)
 

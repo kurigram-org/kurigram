@@ -1220,6 +1220,7 @@ class Chat(Object):
         parsed_chat.channel_admin_rights = types.ChatAdministratorRights._parse(
             user.bot_broadcast_admin_rights
         )
+
         if user.wallpaper is not None:
             parsed_chat.chat_background = types.ChatBackground._parse(client, user.wallpaper)
 
@@ -1555,7 +1556,10 @@ class Chat(Object):
         return await Chat._parse_full_channel(client, chat_full.full_chat, users, chats)
 
     @staticmethod
-    async def _parse_chat(client: pyrogram.Client, chat: raw.base.User | raw.base.Chat) -> Chat:
+    async def _parse_chat(
+        client: pyrogram.Client,
+        chat: raw.base.User | raw.base.Chat,
+    ) -> Chat:
         if isinstance(chat, (raw.types.UserEmpty, raw.types.ChatEmpty)):
             raise EmptyObjectError(chat)
 

@@ -52,7 +52,11 @@ class GiftAuction(Object):
         self.start_date = start_date
 
     @staticmethod
-    def _parse(gift: raw.types.StarGift, *, auction_slug: str) -> GiftAuction:
+    def _parse(
+        gift: raw.types.StarGift,
+        *,
+        auction_slug: str,
+    ) -> GiftAuction:
         return GiftAuction(
             id=auction_slug,
             gifts_per_round=gift.gifts_per_round,

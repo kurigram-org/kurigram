@@ -188,7 +188,10 @@ class WebPage(Object):
         self.raw = raw
 
     @staticmethod
-    def _parse(client: pyrogram.Client, media: raw.types.MessageMediaWebPage) -> WebPage:
+    def _parse(
+        client: pyrogram.Client,
+        media: raw.types.MessageMediaWebPage,
+    ) -> WebPage:
         audio = None
         document = None
         photo = None

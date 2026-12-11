@@ -505,7 +505,11 @@ async def test_an_empty_entity_in_an_update_reaches_parsers_as_a_missing_one(
     messages: list[Message] = []
     raw_entities: list[str] = []
 
-    async def record_message(client: Client, message: Message, /) -> None:
+    async def record_message(
+        client: Client,
+        message: Message,
+        /,
+    ) -> None:
         messages.append(message)
 
     async def record_raw(
@@ -675,7 +679,11 @@ async def test_a_channel_a_parser_fetches_reaches_raw_handlers(
     assert raw_chats == {_GROUP_ID: channel}
 
 
-def _service_from(action: raw.base.MessageAction, *, sender_id: int) -> raw.types.UpdateNewMessage:
+def _service_from(
+    action: raw.base.MessageAction,
+    *,
+    sender_id: int,
+) -> raw.types.UpdateNewMessage:
     """A basic group service message, the shape every join, leave and invite action takes."""
     return raw.types.UpdateNewMessage(
         message=raw.types.MessageService(
@@ -1132,7 +1140,11 @@ async def _handled_field(
     """The field of what the handler got for an update listing these entities at `_EMPTY_ID`."""
     received: list[Any] = []
 
-    async def record(client: Client, parsed: Any, /) -> None:
+    async def record(
+        client: Client,
+        parsed: Any,
+        /,
+    ) -> None:
         received.append(parsed)
 
     client.add_handler(handler_type(record))

@@ -39,5 +39,9 @@ class GiftPurchaseLimit(Object):
         self.remaining_count = remaining_count
 
     @staticmethod
-    def _parse(total: int, *, remains: int | None) -> GiftPurchaseLimit:
+    def _parse(
+        total: int,
+        *,
+        remains: int | None,
+    ) -> GiftPurchaseLimit:
         return GiftPurchaseLimit(total_count=total, remaining_count=remains)

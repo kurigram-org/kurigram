@@ -690,7 +690,10 @@ class User(Object, Update):
     # endregion
 
     @staticmethod
-    async def _parse(client: pyrogram.Client, user: raw.base.User) -> User:
+    async def _parse(
+        client: pyrogram.Client,
+        user: raw.base.User,
+    ) -> User:
         if isinstance(user, raw.types.UserEmpty):
             raise EmptyObjectError(user)
 
@@ -833,6 +836,7 @@ class User(Object, Update):
         parsed_user.bot_broadcast_admin_rights = types.ChatAdministratorRights._parse(
             user.bot_broadcast_admin_rights
         )
+
         if user.wallpaper is not None:
             parsed_user.chat_background = types.ChatBackground._parse(client, user.wallpaper)
 
