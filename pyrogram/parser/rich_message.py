@@ -9,8 +9,11 @@ from __future__ import annotations as _annotations
 import re
 import warnings
 from html import escape
+from typing import Final
 
 from pyrogram import enums, types, utils
+
+_MARKDOWN_PUNCTUATION: Final[re.Pattern[str]] = re.compile(r"([\\`*_{}\[\]()#+.!|~=$^-])")
 
 
 class UnsupportedRichContentWarning(UserWarning):
@@ -31,19 +34,34 @@ def _tag(tag_name, content=None, **attributes):
     )
 
 
+def _entities(text: str) -> str:
+    # Numeric entities protect literals when Telegram parses Markdown
+    #  inside inline HTML. Backslashes would be visible in HTML mode.
+    return _MARKDOWN_PUNCTUATION.sub(lambda match: f"&#{ord(match[0])};", text)
+
+
 def _literal(text, html):
     text = escape(text, quote=False)
 
     if html:
         if html == "inline":
-            # Numeric entities protect literals when Telegram parses Markdown
-            # inside inline HTML. Backslashes would be visible in HTML mode.
-            text = re.sub(r"([\\`*_{}\[\]()#+.!|~=$^-])", lambda m: f"&#{ord(m[0])};", text)
+            text = _entities(text)
 
         return text.replace("\n", "<br>")
 
     # Escape punctuation even at line starts, where it may introduce a block.
-    return re.sub(r"([\\`*_{}\[\]()#+.!|~=$^-])", r"\\\1", text).replace("\n", "<br>")
+    return _MARKDOWN_PUNCTUATION.sub(r"\\\1", text).replace("\n", "<br>")
+
+
+def _verbatim(
+    text: str,
+    *,
+    html: bool | str,
+) -> str:
+    # Code and formulas keep their newlines and backslashes as written.
+    text = escape(text, quote=False)
+
+    return text if html is True else _entities(text)
 
 
 class RichMessageSerializer:
@@ -131,7 +149,7 @@ class RichMessageSerializer:
             content = self.plain_text(node.text, path + ".text")
 
             if html or not content.strip() or "\n" in content:
-                return _tag("code", escape(content, quote=False))
+                return _tag("code", _verbatim(content, html=html))
 
             fence = "`" * (max([len(m) for m in re.findall(r"`+", content)] or [0]) + 1)
             padding = " " if content.startswith(("`", " ")) or content.endswith(("`", " ")) else ""
@@ -139,7 +157,7 @@ class RichMessageSerializer:
             return fence + padding + content + padding + fence
 
         if kind is types.RichTextMathematicalExpression:
-            return _tag("tg-math", escape(node.expression, quote=False))
+            return _tag("tg-math", _verbatim(node.expression, html=html))
 
         if kind is types.RichTextCustomEmoji:
             return _tag(

@@ -606,3 +606,51 @@ def test_markdown_falls_back_to_html_where_markdown_cannot_say_it(
     expected: str,
 ) -> None:
     assert message(block).markdown == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(
+            ["use", types.RichTextCode(text="f(*a, **k)"), "."],
+            "use<code>f&#40;&#42;a, &#42;&#42;k&#41;</code>\\.",
+            id="code-next-to-text",
+        ),
+        pytest.param(
+            types.RichTextCode(text="a*b*\nc"),
+            "<code>a&#42;b&#42;\nc</code>",
+            id="code-with-newline",
+        ),
+        pytest.param(
+            types.RichTextUrl(
+                text=["run ", types.RichTextCode(text="a*b*c")],
+                url="https://t.me",
+            ),
+            '<a href="https://t.me">run <code>a&#42;b&#42;c</code></a>',
+            id="code-inside-link",
+        ),
+        pytest.param(
+            ["x = ", types.RichTextMathematicalExpression(expression="\\{a*b*c\\}")],
+            "x \\= <tg-math>&#92;&#123;a&#42;b&#42;c&#92;&#125;</tg-math>",
+            id="formula-with-backslash-and-star",
+        ),
+    ],
+)
+def test_markdown_protects_code_and_formula_content(
+    text: types.RichText,
+    expected: str,
+) -> None:
+    assert message(types.RichBlockParagraph(text=text)).markdown == expected
+
+
+def test_html_keeps_code_and_formula_content_literal() -> None:
+    rich = message(
+        types.RichBlockParagraph(
+            text=[
+                types.RichTextCode(text="f(*a)\nb"),
+                types.RichTextMathematicalExpression(expression="\\{a*b\\}"),
+            ]
+        )
+    )
+
+    assert rich.html == "<p><code>f(*a)\nb</code><tg-math>\\{a*b\\}</tg-math></p>"
