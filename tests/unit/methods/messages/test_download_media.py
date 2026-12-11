@@ -5,10 +5,11 @@ import mimetypes
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
+import aiofiles
 import pytest
 
 import pyrogram
-from pyrogram import types
+from pyrogram import types, utils
 from pyrogram.file_id import FileType
 from pyrogram.methods.messages.download_media import DownloadMedia
 
@@ -111,3 +112,22 @@ async def test_download_media_names_media_without_file_name_mime_type_or_size(
     assert str(packet[2]).startswith("animation_")
     assert str(packet[2]).endswith("_test.mp4")
     assert packet[4] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_stripped_thumbnail_is_written_into_a_directory_that_does_not_exist_yet(
+    tmp_path: Path,
+) -> None:
+    # The layout of a stripped thumbnail: a `0x01` tag, the height and width, then the JPEG body.
+    data: bytes = b"\x01\x08\x08" + b"\x00" * 16
+    client = FakeClient(tmp_path)
+
+    file_path = await cast("pyrogram.Client", client).download_media(
+        types.StrippedThumbnail(data=data),
+        file_name="nested/deeper/thumb.jpg",
+    )
+
+    assert file_path == str(tmp_path / "nested" / "deeper" / "thumb.jpg")
+
+    async with aiofiles.open(file_path, "rb") as written:
+        assert await written.read() == bytes(utils.expand_inline_bytes(data))

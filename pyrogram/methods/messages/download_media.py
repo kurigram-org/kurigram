@@ -360,8 +360,7 @@ class DownloadMedia:
             if not Path(directory).is_absolute():
                 directory = self.workdir / (directory or DEFAULT_DOWNLOAD_DIR)
 
-            if not in_memory:
-                await aiofiles.os.makedirs(directory, exist_ok=True)
+            await aiofiles.os.makedirs(directory, exist_ok=True)
 
             async with aiofiles.open(Path(directory) / file_name, "wb") as file:
                 await file.write(thumb.getbuffer())
