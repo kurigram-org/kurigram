@@ -554,3 +554,55 @@ def test_received_photo_missing_from_photos_warns_and_is_skipped() -> None:
 
     with pytest.warns(UnsupportedRichContentWarning, match="PageBlockPhoto"):
         assert rich.html == ""
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        pytest.param(
+            types.RichBlockTable(
+                cells=[
+                    [
+                        types.RichBlockTableCell(
+                            text="h",
+                            is_header=True,
+                        )
+                    ],
+                    [types.RichBlockTableCell(text=types.RichTextCode(text="a|b"))],
+                ]
+            ),
+            "<table><tr><th>h</th></tr><tr><td><code>a|b</code></td></tr></table>",
+            id="table-with-pipe-in-code",
+        ),
+        pytest.param(
+            types.RichBlockList(
+                items=[
+                    types.RichBlockListItem(
+                        label="3.",
+                        blocks=[types.RichBlockParagraph(text="x")],
+                    )
+                ]
+            ),
+            '<ol><li value="3"><p>x</p></li></ol>',
+            id="ordered-label-number",
+        ),
+        pytest.param(
+            types.RichBlockParagraph(text=types.RichTextBold(text=" x")),
+            "<b> x</b>",
+            id="bold-with-edge-space",
+        ),
+        pytest.param(
+            types.RichBlockPreformatted(
+                text="code",
+                language="py`x",
+            ),
+            '<pre><code class="language-py`x">code</code></pre>',
+            id="code-language-with-backtick",
+        ),
+    ],
+)
+def test_markdown_falls_back_to_html_where_markdown_cannot_say_it(
+    block: types.RichBlock,
+    expected: str,
+) -> None:
+    assert message(block).markdown == expected

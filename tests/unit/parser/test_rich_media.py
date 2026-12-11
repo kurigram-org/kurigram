@@ -48,6 +48,7 @@ def test_repeated_file_ids_deduplicate():
         ("markdown", "`![](" + URL + ")`"),
         ("markdown", '```html\n<tg-document src="' + URL + '"></tg-document>\n```'),
         ("markdown", "~~~\n![](" + URL + ")\n~~~"),
+        pytest.param("markdown", "```\n![](" + URL + ")", id="unclosed-fence"),
         ("markdown", "    ![](" + URL + ")"),
         ("markdown", "\\![](" + URL + ")"),
         ("markdown", "<code>![](" + URL + ")</code>"),
