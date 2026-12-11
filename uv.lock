@@ -611,7 +611,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiofiles", specifier = ">=25.1.0" },
+    { name = "aiofiles", specifier = ">=24.1.0" },
     { name = "kuricrypt", marker = "extra == 'fast'", specifier = ">=0.1.0" },
     { name = "pyaes", specifier = ">=1.2.0" },
     { name = "python-socks", extras = ["asyncio"], specifier = ">=2.4.0" },
