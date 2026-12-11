@@ -31,7 +31,7 @@ class BotVerification(Object):
 
     Parameters:
         bot (:obj:`~pyrogram.types.User`, *optional*):
-            Bot that is verified this user.
+            Bot that verified this user or chat.
 
         custom_emoji_id (``str``):
             Custom emoji icon identifier.
