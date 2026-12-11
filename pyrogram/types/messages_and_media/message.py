@@ -2447,8 +2447,7 @@ class Message(Object, Update):
                     #  the reply up by; keep `reply_to_message_id` and leave the message unset.
                     key = reply_to_params = None
 
-                if key is not None:
-                    parsed_message.reply_to_message = await client.message_cache.get(key)
+                parsed_message.reply_to_message = await client.message_cache.get(key)
 
                 if client.fetch_replies and reply_to_params and not parsed_message.reply_to_message:
                     with contextlib.suppress(ChannelPrivate, ChannelInvalid, MessageIdsEmpty):
