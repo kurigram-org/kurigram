@@ -64,18 +64,15 @@ keywords = [
 ]
 
 [project.urls]
-Homepage = "https://kurigram.icu"
-Documentation = "https://docs.kurigram.icu"
+Homepage = "https://kurigram.dev"
+Documentation = "https://docs.kurigram.dev"
 Source = "https://github.com/kurigram-org/kurigram"
 Issues = "https://github.com/kurigram-org/kurigram/issues"
 Community = "https://t.me/kurigram_chat"
 
 [project.optional-dependencies]
 fast = [
-    # 1.2.1 shipped no sdist and no wheel past `cp38`, so it cannot be installed on a
-    #  current interpreter at all, while 1.2.0 below it and 1.2.2 above it both can. The
-    #  floor sits above that hole rather than at the oldest working release.
-    "tgcrypto>=1.2.2",
+    "kuricrypt>=0.1.0",
     "uvloop>=0.21.0; sys_platform == 'darwin' or sys_platform == 'linux'",
 ]
 
@@ -126,6 +123,7 @@ docs = [
     "sphinx-copybutton>=0.5.2",
     "sphinx-iconify>=0.3.0",
     "sphinx-design>=0.6.1",
+    "sphinxext-opengraph>=0.13.0",
     "pygments>=2.19.2",
 ]
 
@@ -272,3 +270,11 @@ exclude = [
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 unresolved-attribute = "ignore"
+
+# A file already clean of a rule ignored above enforces it, so a fix that only a type
+#  checker sees keeps a gate: `test_peers.py` fails here if `get_raw_peer_id` stops accepting `None`.
+[[tool.ty.overrides]]
+include = ["tests/unit/utils/test_peers.py"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "error"

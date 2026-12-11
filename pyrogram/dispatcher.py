@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -50,10 +52,12 @@ from pyrogram.handlers import (
     PreCheckoutQueryHandler,
     PurchasedPaidMediaHandler,
     RawUpdateHandler,
+    SharedWidgetQueryHandler,
     ShippingQueryHandler,
     StoppedMessageGenerationHandler,
     StoryHandler,
     UserStatusHandler,
+    WidgetQueryHandler,
 )
 from pyrogram.raw.types import (
     UpdateBotBusinessConnect,
@@ -71,6 +75,8 @@ from pyrogram.raw.types import (
     UpdateBotPrecheckoutQuery,
     UpdateBotPurchasedPaidMedia,
     UpdateBotShippingQuery,
+    UpdateBotWidgetCopyQuery,
+    UpdateBotWidgetQuery,
     UpdateBusinessBotCallbackQuery,
     UpdateChannelParticipant,
     UpdateChannelUserTyping,
@@ -84,6 +90,7 @@ from pyrogram.raw.types import (
     UpdateEditMessage,
     UpdateEphemeralBotCallbackQuery,
     UpdateInlineBotCallbackQuery,
+    UpdateInlineBotWidgetQuery,
     UpdateManagedBot,
     UpdateMessagePoll,
     UpdateMessagePollVote,
@@ -121,6 +128,8 @@ class Dispatcher:
     CHAT_MEMBER_UPDATES = (UpdateChatParticipant, UpdateChannelParticipant)
     USER_STATUS_UPDATES = (UpdateUserStatus,)
     BOT_INLINE_QUERY_UPDATES = (UpdateBotInlineQuery,)
+    WIDGET_QUERY_UPDATES = (UpdateBotWidgetQuery, UpdateInlineBotWidgetQuery)
+    SHARED_WIDGET_QUERY_UPDATES = (UpdateBotWidgetCopyQuery,)
     POLL_UPDATES = (UpdateMessagePoll, UpdateMessagePollVote)
     CHOSEN_INLINE_RESULT_UPDATES = (UpdateBotInlineSend,)
     CHAT_JOIN_REQUEST_UPDATES = (UpdateBotChatInviteRequester,)
@@ -200,6 +209,18 @@ class Dispatcher:
             return (
                 await pyrogram.types.InlineQuery._parse(self.client, update, users),
                 InlineQueryHandler,
+            )
+
+        async def widget_query_parser(update, users, chats):
+            return (
+                await pyrogram.types.WidgetQuery._parse(self.client, update, users, chats),
+                WidgetQueryHandler,
+            )
+
+        async def shared_widget_query_parser(update, users, chats):
+            return (
+                await pyrogram.types.SharedWidgetQuery._parse(self.client, update, users, chats),
+                SharedWidgetQueryHandler,
             )
 
         async def poll_parser(update, users, chats):
@@ -340,6 +361,8 @@ class Dispatcher:
             Dispatcher.CALLBACK_QUERY_UPDATES: callback_query_parser,
             Dispatcher.USER_STATUS_UPDATES: user_status_parser,
             Dispatcher.BOT_INLINE_QUERY_UPDATES: inline_query_parser,
+            Dispatcher.WIDGET_QUERY_UPDATES: widget_query_parser,
+            Dispatcher.SHARED_WIDGET_QUERY_UPDATES: shared_widget_query_parser,
             Dispatcher.POLL_UPDATES: poll_parser,
             Dispatcher.CHOSEN_INLINE_RESULT_UPDATES: chosen_inline_result_parser,
             Dispatcher.CHAT_MEMBER_UPDATES: chat_member_updated_parser,

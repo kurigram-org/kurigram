@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from .accepted_gift_types import AcceptedGiftTypes
 from .animated_chat_photo import AnimatedChatPhoto
@@ -27,6 +29,8 @@ from .business_recipients import BusinessRecipients
 from .business_weekly_open import BusinessWeeklyOpen
 from .business_working_hours import BusinessWorkingHours
 from .chat import Chat
+from .chat_share_theme import ChatShareTheme, ChatShareThemeEmoji, ChatShareThemeUniqueGift
+from .chat_share_theme_backdrop import ChatShareThemeBackdrop
 from .chat_admin_with_invite_links import ChatAdminWithInviteLinks
 from .chat_administrator_rights import ChatAdministratorRights, ChatPrivileges
 from .chat_event import ChatEvent
@@ -62,6 +66,7 @@ from .community_member_status import (
 from .community_permissions import CommunityPermissions
 from .dialog import Dialog
 from .emoji_status import EmojiStatus
+from .emoji_type import EmojiType, EmojiTypeCustomEmoji, EmojiTypeEmoji
 from .failed_to_add_member import FailedToAddMember
 from .folder import Folder
 from .folder_invite_link import FolderInviteLink
@@ -142,8 +147,14 @@ from .chat_event_action import (
     ChatEventActionForumTopicDeleted,
     ChatEventActionForumTopicPinned,
 )
+from .ton_wallet_staking import (
+    TonWalletStakingInfo,
+    TonWalletStakingTransaction,
+)
 
 __all__ = [
+    "TonWalletStakingInfo",
+    "TonWalletStakingTransaction",
     "AcceptedGiftTypes",
     "AnimatedChatPhoto",
     "Birthday",
@@ -155,6 +166,10 @@ __all__ = [
     "BusinessWeeklyOpen",
     "BusinessWorkingHours",
     "Chat",
+    "ChatShareTheme",
+    "ChatShareThemeBackdrop",
+    "ChatShareThemeEmoji",
+    "ChatShareThemeUniqueGift",
     "ChatAdminWithInviteLinks",
     "ChatAdministratorRights",
     "ChatEvent",
@@ -187,6 +202,9 @@ __all__ = [
     "CommunityPermissions",
     "Dialog",
     "EmojiStatus",
+    "EmojiType",
+    "EmojiTypeCustomEmoji",
+    "EmojiTypeEmoji",
     "FailedToAddMember",
     "Folder",
     "FolderInviteLink",

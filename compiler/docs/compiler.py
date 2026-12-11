@@ -21,10 +21,16 @@
 from __future__ import annotations as _annotations
 
 import ast
+import inspect
 import os
 import re
-import shutil
+import sys
+from collections import defaultdict
+from contextlib import contextmanager
+from io import StringIO
 from dataclasses import dataclass
+from pathlib import Path
+from string import Formatter
 from typing import Literal
 
 HOME = "compiler/docs"
@@ -113,7 +119,28 @@ def parse_node_info(node: ast.AST) -> NodeInfo | None:
     return None
 
 
-def generate(source_path: str, *, base: str, page_template: str, toctree: str) -> None:
+class GeneratedPages:
+    def __init__(self):
+        self.pages: dict[Path, str] = {}
+
+    @contextmanager
+    def open(self, path: str):
+        with StringIO() as buffer:
+            yield buffer
+            self.pages[Path(path)] = buffer.getvalue()
+
+    def save(self):
+        for path, content in self.pages.items():
+            data = content.encode("utf-8")
+            if path.exists() and path.read_bytes() == data:
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+
+
+def generate(
+    source_path: str, *, pages: GeneratedPages, base: str, page_template: str, toctree: str
+) -> None:
     all_entities = {}
 
     def build(path, level=0):
@@ -147,9 +174,7 @@ def generate(source_path: str, *, base: str, page_template: str, toctree: str) -
 
                 full_name = f"{(namespace + '.') if namespace else ''}{node_info.name}"
 
-                os.makedirs(os.path.dirname(DESTINATION + "/" + full_path), exist_ok=True)
-
-                with open(DESTINATION + "/" + full_path, "w", encoding="utf-8") as f:
+                with pages.open(DESTINATION + "/" + full_path) as f:
                     title_markup = "=" * len(full_name)
                     full_class_path = "pyrogram.raw.{}".format(
                         ".".join(full_path.split("/")[:-1]) + "." + node_info.name
@@ -204,7 +229,7 @@ def generate(source_path: str, *, base: str, page_template: str, toctree: str) -
             inner_path = base + "/index" + ".rst"
             module = f"pyrogram.raw.{base}"
 
-        with open(DESTINATION + "/" + inner_path, "w", encoding="utf-8") as f:
+        with pages.open(DESTINATION + "/" + inner_path) as f:
             title = k
 
             if k == base:
@@ -223,1385 +248,172 @@ def generate(source_path: str, *, base: str, page_template: str, toctree: str) -
             f.write("\n")
 
 
-def pyrogram_api():
-    def get_title_list(s: str) -> list:
-        return [i.strip() for i in [j.strip() for j in s.split("\n") if j] if i]
+def pyrogram_api(pages: GeneratedPages):
+    import pyrogram  # noqa: PLC0415 - Raw API modules are required only when generating docs.
 
-    # Methods
+    methods = defaultdict(list)
+    for name, method in inspect.getmembers(pyrogram.Client, inspect.isfunction):
+        if name.startswith("_"):
+            continue
 
-    categories = {
-        "utilities": """
-        Utilities
-            start
-            stop
-            run
-            restart
-            add_handler
-            remove_handler
-            stop_transmission
-            export_session_string
-            set_parse_mode
-            set_dc
-            get_dc_option
-            get_session
-            get_file
-        """,
-        "messages": """
-        Messages
-            send_message
-            forward_media_group
-            forward_messages
-            copy_message
-            copy_media_group
-            send_photo
-            send_live_photo
-            send_audio
-            send_document
-            send_screenshot_notification
-            send_sticker
-            send_video
-            send_animation
-            send_voice
-            send_video_note
-            send_media_group
-            send_message_draft
-            send_location
-            send_venue
-            send_contact
-            send_cached_media
-            send_reaction
-            send_rich_message_draft
-            send_rich_message
-            edit_message_text
-            fix_text_with_ai
-            edit_message_caption
-            edit_message_checklist
-            edit_message_media
-            edit_message_reply_markup
-            edit_inline_text
-            edit_inline_caption
-            edit_inline_media
-            edit_inline_reply_markup
-            send_chat_action
-            send_checklist
-            delete_messages
-            get_available_effects
-            get_messages
-            get_scheduled_messages
-            get_user_personal_chat_messages
-            get_web_app_link_url
-            get_web_app_url
-            mark_checklist_tasks_as_done
-            open_web_app
-            get_media_group
-            get_chat_history
-            get_chat_history_count
-            read_mentions
-            read_reactions
-            read_chat_history
-            send_poll
-            view_messages
-            vote_poll
-            stop_poll
-            retract_vote
-            send_dice
-            search_messages
-            search_messages_count
-            search_posts
-            search_posts_count
-            search_global
-            search_global_count
-            download_media
-            stream_media
-            translate_message_text
-            translate_text
-            get_discussion_message
-            get_discussion_replies
-            get_discussion_replies_count
-            get_main_web_app
-            get_direct_messages_chat_topic_history
-            delete_direct_messages_chat_topic_history
-            set_direct_messages_chat_topic_is_marked_as_unread
-            start_bot
-            delete_chat_history
-            send_paid_media
-            send_paid_reaction
-            add_to_gifs
-            approve_suggested_post
-            compose_text_with_ai
-            decline_suggested_post
-            add_checklist_tasks
-            add_poll_option
-            delete_poll_option
-            summarize_message
-        """,
-        "stickers": """
-        Stickers
-            add_recent_sticker
-            remove_recent_sticker
-            get_recent_stickers
-            clear_recent_stickers
-            get_favorite_stickers
-            add_favorite_sticker
-            remove_favorite_sticker
-            reorder_installed_sticker_sets
-            get_owned_sticker_sets
-            add_sticker_to_set
-            change_sticker_set
-            create_new_sticker_set
-            delete_sticker_from_set
-            delete_sticker_set
-            get_custom_emoji_stickers
-            get_sticker_set
-            get_suggested_sticker_set_name
-            replace_sticker_in_set
-            search_sticker_sets
-            search_stickers
-            set_custom_emoji_sticker_set_thumbnail
-            set_sticker_set_thumbnail
-            set_sticker_emoji_list
-            set_sticker_keywords
-            set_sticker_mask_position
-            set_sticker_position_in_set
-            set_sticker_set_title
-            upload_sticker_file
-        """,
-        "folders": """
-        Folders
-            check_chat_folder_invite_link
-        """,
-        "chats": """
-        Chats
-            join_chat
-            leave_chat
-            ban_chat_member
-            unban_chat_member
-            restrict_chat_member
-            promote_chat_member
-            set_administrator_title
-            set_chat_photo
-            delete_chat_photo
-            delete_message_reaction
-            delete_all_message_reactions
-            set_chat_title
-            set_chat_description
-            set_chat_direct_messages_group
-            set_chat_permissions
-            pin_chat_message
-            unpin_chat_message
-            process_chat_has_protected_content_disable_request
-            unpin_all_chat_messages
-            get_chat
-            get_chat_member
-            get_chat_members
-            get_chat_members_count
-            get_dialogs
-            get_dialogs_count
-            get_direct_messages_topics_by_id
-            get_direct_messages_topics
-            set_chat_username
-            archive_chats
-            unarchive_chats
-            add_chat_members
-            create_channel
-            create_group
-            create_supergroup
-            delete_channel
-            delete_folder_invite_link
-            get_folder_invite_links
-            delete_supergroup
-            delete_user_history
-            set_slow_mode
-            mark_chat_unread
-            get_chat_event_log
-            get_chat_online_count
-            get_send_as_chats
-            set_send_as_chat
-            set_chat_protected_content
-            create_forum_topic
-            edit_forum_topic
-            delete_forum_topic
-            close_forum_topic
-            reopen_forum_topic
-            pin_forum_topic
-            unpin_forum_topic
-            unpin_all_forum_topic_messages
-            get_forum_topics
-            get_forum_topics_by_id
-            toggle_forum_topics
-            reopen_general_forum_topic
-            hide_general_forum_topic
-            unhide_general_forum_topic
-            edit_general_forum_topic
-            close_general_forum_topic
-            unpin_all_general_forum_topic_messages
-            set_chat_accent_color
-            set_chat_profile_accent_color
-            set_upgraded_gift_colors
-            update_chat_notifications
-            create_folder_invite_link
-            edit_folder_invite_link
-            get_chats_for_folder_invite_link
-            get_folders
-            create_folder
-            delete_folder
-            reorder_folders
-            edit_folder
-            get_similar_channels
-            join_folder
-            leave_folder
-            toggle_join_to_send
-            toggle_folder_tags
-            set_chat_ttl
-            get_personal_channels
-            get_chat_settings
-            transfer_chat_ownership
-            get_suitable_discussion_chats
-            get_top_chats
-            set_chat_discussion_group
-            set_chat_member_tag
-            set_main_profile_tab
-        """,
-        "users": """
-        Users
-            get_me
-            get_users
-            get_chat_photos
-            get_chat_audios
-            get_chat_photos_count
-            get_chat_audios_count
-            set_profile_photo
-            set_bot_profile_photo
-            set_personal_channel
-            delete_profile_photos
-            set_username
-            update_profile
-            block_user
-            unblock_user
-            get_common_chats
-            get_default_emoji_statuses
-            set_emoji_status
-            update_status
-            check_username
-            update_birthday
-        """,
-        "invite_links": """
-        Invite Links
-            get_chat_invite_link
-            export_chat_invite_link
-            create_chat_invite_link
-            edit_chat_invite_link
-            revoke_chat_invite_link
-            delete_chat_invite_link
-            get_chat_invite_link_joiners
-            get_chat_invite_link_joiners_count
-            get_chat_admin_invite_links
-            get_chat_admin_invite_links_count
-            get_chat_admins_with_invite_links
-            get_chat_join_requests
-            delete_chat_admin_invite_links
-            approve_chat_join_request
-            approve_all_chat_join_requests
-            decline_chat_join_request
-            decline_all_chat_join_requests
-        """,
-        "contacts": """
-        Contacts
-            add_contact
-            delete_contacts
-            import_contacts
-            get_blocked_message_senders
-            get_contacts
-            get_contacts_count
-            search_contacts
-            set_contact_note
-        """,
-        "payments": """
-        Payments
-            apply_gift_code
-            buy_gift_upgrade
-            check_gift_code
-            convert_gift_to_stars
-            delete_gift
-            get_available_gifts
-            get_chat_gifts
-            get_gift_auction_state
-            get_chat_gifts_count
-            add_collection_gifts
-            create_gift_collection
-            delete_gift_collection
-            drop_gift_original_details
-            edit_star_subscription
-            get_gift_collections
-            remove_collection_gifts
-            reorder_collection_gifts
-            reorder_gift_collections
-            reuse_star_subscription
-            set_gift_collection_name
-            get_gift_upgrade_preview
-            get_gift_upgrade_variants
-            get_gifts_for_crafting
-            craft_gift
-            get_payment_form
-            get_stars_balance
-            get_ton_balance
-            get_upgraded_gift_value_info
-            get_upgraded_gift
-            gift_premium_with_stars
-            hide_gift
-            increase_gift_auction_bid
-            place_gift_auction_bid
-            search_gifts_for_resale
-            send_gift
-            send_payment_form
-            send_resold_gift
-            set_gift_resale_price
-            set_pinned_gifts
-            show_gift
-            suggest_birthday
-            transfer_gift
-            upgrade_gift
-            process_gift_purchase_offer
-            send_gift_purchase_offer
-        """,
-        "phone": """
-        Phone
-            get_call_members
-        """,
-        "password": """
-        Password
-            enable_cloud_password
-            change_cloud_password
-            remove_cloud_password
-        """,
-        "bots": """
-        Bots
-            get_inline_bot_results
-            send_inline_bot_result
-            get_managed_bot_access_settings
-            set_managed_bot_access_settings
-            send_invoice
-            answer_callback_query
-            answer_chat_join_request_query
-            send_chat_join_request_web_app
-            answer_guest_query
-            answer_inline_query
-            request_callback_answer
-            send_game
-            set_game_score
-            get_game_high_scores
-            set_bot_commands
-            get_bot_commands
-            delete_bot_commands
-            edit_user_star_subscription
-            set_bot_default_privileges
-            get_bot_default_privileges
-            set_chat_menu_button
-            get_chat_menu_button
-            answer_web_app_query
-            check_bot_username
-            create_bot
-            answer_pre_checkout_query
-            answer_shipping_query
-            create_invoice_link
-            refund_star_payment
-            set_bot_info_description
-            get_bot_info_description
-            set_bot_info_short_description
-            get_bot_info_short_description
-            set_bot_name
-            get_bot_name
-            get_managed_bot_token
-            replace_managed_bot_token
-            get_owned_bots
-            delete_ephemeral_message
-            edit_ephemeral_message_text
-            edit_ephemeral_message_media
-            edit_ephemeral_message_caption
-            edit_ephemeral_message_reply_markup
-        """,
-        "business": """
-        Business
-            delete_business_messages
-            get_business_account_gifts
-            get_business_account_star_balance
-            get_business_connection
-            transfer_business_account_stars
-        """,
-        "authorization": """
-        Authorization
-            connect
-            disconnect
-            initialize
-            terminate
-            send_phone_number_code
-            resend_phone_number_code
-            sign_in
-            sign_in_bot
-            sign_up
-            get_password_hint
-            check_password
-            change_phone_number
-            send_recovery_code
-            recover_password
-            accept_terms_of_service
-            log_out
-            get_active_sessions
-            reset_session
-            reset_sessions
-        """,
-        "advanced": """
-        Advanced
-            invoke
-            recover_gaps
-            get_app_config
-            resolve_peer
-            save_file
-        """,
-        "stories": """
-        Stories
-            can_post_stories
-            copy_story
-            delete_stories
-            edit_story_caption
-            edit_story_media
-            edit_story_privacy
-            forward_story
-            get_all_stories
-            get_chat_stories
-            get_pinned_stories
-            get_archived_stories
-            get_stories
-            hide_chat_stories
-            show_chat_stories
-            view_stories
-            pin_chat_stories
-            unpin_chat_stories
-            read_chat_stories
-            send_story
-            enable_stealth_mode
-            get_story_views
-        """,
-        "premium": """
-        Premium
-            apply_boost
-            get_boosts
-            get_boosts_status
-        """,
-        "account": """
-        Account
-            add_profile_audio
-            remove_profile_audio
-            set_profile_audio_position
-            get_account_ttl
-            set_account_ttl
-            set_privacy
-            get_privacy
-            set_global_privacy_settings
-            set_inactive_session_ttl
-            get_global_privacy_settings
-        """,
-        "wallet": """
-        Wallet
-            create_user_wallet
-            delete_ton_wallet
-            replace_ton_wallet
-            get_address_ton_wallet
-            get_user_ton_wallet_addresses
-            get_ton_wallet_ownership_proof_challenge
-        """,
-    }
+        if method.__module__ == pyrogram.Client.__module__ and method.__doc__:
+            methods["utilities"].append(name)
+        elif method.__module__.startswith("pyrogram.methods."):
+            category = method.__module__.split(".")[2]
+            if category != "decorators":  # Documented on api/decorators.rst.
+                methods["authorization" if category == "auth" else category].append(name)
+
+    functions = sorted(
+        (name for name in pyrogram.__all__ if inspect.isfunction(getattr(pyrogram, name))),
+        reverse=True,
+    )
 
     root = PYROGRAM_API_DEST + "/methods"
-
-    shutil.rmtree(root, ignore_errors=True)
-    os.mkdir(root)
 
     with open(HOME + "/template/methods.rst", encoding="utf-8") as f:
         template = f.read()
 
-    with open(root + "/index.rst", "w", encoding="utf-8") as f:
-        fmt_keys = {}
+    with pages.open(root + "/index.rst") as f:
+        entries = {
+            category: "\n    ".join(f"{name} <{name}>" for name in names)
+            for category, names in methods.items()
+        }
+        fields = {field for _, field, _, _ in Formatter().parse(template) if field}
+        fmt_keys = {field: entries.get(field, "") for field in fields}
+        fmt_keys["functions"] = "\n    ".join(functions)
 
-        for k, v in categories.items():
-            name, *methods = get_title_list(v)
-            fmt_keys.update({k: "\n    ".join(f"{m} <{m}>" for m in methods)})
+        for names in methods.values():
+            for name in names:
+                write_api_page(
+                    pages, root, name, f"{name}()", f".. automethod:: pyrogram.Client.{name}()"
+                )
 
-            for method in methods:
-                with open(root + f"/{method}.rst", "w", encoding="utf-8") as f2:
-                    title = f"{method}()"
-
-                    f2.write(title + "\n" + "=" * len(title) + "\n\n")
-                    f2.write(f".. automethod:: pyrogram.Client.{method}()")
-
-            functions = ["idle", "compose"]
-
-            for func in functions:
-                with open(root + f"/{func}.rst", "w", encoding="utf-8") as f2:
-                    title = f"{func}()"
-
-                    f2.write(title + "\n" + "=" * len(title) + "\n\n")
-                    f2.write(f".. autofunction:: pyrogram.{func}()")
+        for name in functions:
+            write_api_page(pages, root, name, f"{name}()", f".. autofunction:: pyrogram.{name}()")
 
         f.write(template.format(**fmt_keys))
+        for category in sorted(entries.keys() - fields):
+            title = category.replace("_", " ").title()
+            f.write(
+                f"\n{title}\n{'-' * len(title)}\n\n"
+                f".. autosummary::\n    :nosignatures:\n\n    {entries[category]}\n\n"
+                f".. toctree::\n    :hidden:\n\n    {entries[category]}\n"
+            )
 
-    # Types
-
-    categories = {
-        "users_chats": """
-        Users & Chats
-            AcceptedGiftTypes
-            Birthday
-            BusinessConnection
-            BusinessIntro
-            BusinessRecipients
-            BusinessWeeklyOpen
-            BusinessWorkingHours
-            User
-            Username
-            VerificationStatus
-            Chat
-            ChatPhoto
-            ChatPhotoSticker
-            AnimatedChatPhoto
-            ChatMember
-            ChatPermissions
-            ChatAdministratorRights
-            ChatInviteLink
-            ChatAdminWithInviteLinks
-            ChatEvent
-            ChatEventLogFilters
-            ChatMemberUpdated
-            ChatJoinRequest
-            ChatJoinResult
-            ChatJoinResultSuccess
-            ChatJoinResultRequestSent
-            ChatJoinResultGuardBotApprovalRequired
-            ChatJoinResultDeclined
-            ChatJoiner
-            Dialog
-            Restriction
-            EmojiStatus
-            FailedToAddMember
-            Folder
-            GroupCallMember
-            FoundContacts
-            PrivacyRule
-            StoriesStealthMode
-            UserRating
-            UserTonWalletAddress
-            TonWalletOwnershipProof
-            TonWalletOwnershipProofChallenge
-            TonWalletState
-            BotVerification
-            BusinessBotRights
-            ChatSettings
-            GlobalPrivacySettings
-            HistoryCleared
-            ChatFolderInviteLinkInfo
-            Community
-            CommunityAdministratorRights
-            CommunityMemberStatus
-            CommunityMemberStatusCreator
-            CommunityMemberStatusAdministrator
-            CommunityMemberStatusMember
-            CommunityMemberStatusLeft
-            CommunityMemberStatusBanned
-            CommunityPermissions
-            ChatEventAction
-            ChatEventActionMessageEdited
-            ChatEventActionMessageDeleted
-            ChatEventActionMessagePinned
-            ChatEventActionMessageUnpinned
-            ChatEventActionPollStopped
-            ChatEventActionMemberJoined
-            ChatEventActionMemberJoinedByInviteLink
-            ChatEventActionMemberJoinedByRequest
-            ChatEventActionMemberInvited
-            ChatEventActionMemberLeft
-            ChatEventActionMemberPromoted
-            ChatEventActionMemberRestricted
-            ChatEventActionMemberTagChanged
-            ChatEventActionMemberSubscriptionExtended
-            ChatEventActionAvailableReactionsChanged
-            ChatEventActionBackgroundChanged
-            ChatEventActionDescriptionChanged
-            ChatEventActionEmojiStatusChanged
-            ChatEventActionLinkedChatChanged
-            ChatEventActionLocationChanged
-            ChatEventActionMessageAutoDeleteTimeChanged
-            ChatEventActionPermissionsChanged
-            ChatEventActionPhotoChanged
-            ChatEventActionSlowModeDelayChanged
-            ChatEventActionStickerSetChanged
-            ChatEventActionCustomEmojiStickerSetChanged
-            ChatEventActionTitleChanged
-            ChatEventActionUsernameChanged
-            ChatEventActionActiveUsernamesChanged
-            ChatEventActionAccentColorChanged
-            ChatEventActionProfileAccentColorChanged
-            ChatEventActionHasProtectedContentToggled
-            ChatEventActionInvitesToggled
-            ChatEventActionIsAllHistoryAvailableToggled
-            ChatEventActionHasAggressiveAntiSpamEnabledToggled
-            ChatEventActionSignMessagesToggled
-            ChatEventActionShowMessageSenderToggled
-            ChatEventActionAutomaticTranslationToggled
-            ChatEventActionInviteLinkEdited
-            ChatEventActionInviteLinkRevoked
-            ChatEventActionInviteLinkDeleted
-            ChatEventActionVideoChatCreated
-            ChatEventActionVideoChatEnded
-            ChatEventActionVideoChatMuteNewParticipantsToggled
-            ChatEventActionVideoChatParticipantIsMutedToggled
-            ChatEventActionVideoChatParticipantVolumeLevelChanged
-            ChatEventActionIsForumToggled
-            ChatEventActionForumTopicCreated
-            ChatEventActionForumTopicEdited
-            ChatEventActionForumTopicToggleIsClosed
-            ChatEventActionForumTopicToggleIsHidden
-            ChatEventActionForumTopicDeleted
-            ChatEventActionForumTopicPinned
-        """,
-        "messages_media": """
-        Messages & Media
-            BusinessMessage
-            Message
-            MessageEntity
-            MessageOriginChannel
-            MessageOriginChat
-            MessageOriginHiddenUser
-            MessageOriginImport
-            MessageOriginUser
-            MessageOrigin
-            Photo
-            LivePhoto
-            PollOptionAdded
-            PollOptionDeleted
-            Thumbnail
-            StrippedThumbnail
-            Audio
-            AvailableEffect
-            Document
-            ExternalReplyInfo
-            FactCheck
-            File
-            FormattedText
-            ForumTopic
-            ForumTopicClosed
-            ForumTopicCreated
-            ForumTopicEdited
-            ForumTopicReopened
-            GeneralForumTopicHidden
-            GeneralForumTopicUnhidden
-            Animation
-            Video
-            Voice
-            VideoNote
-            Contact
-            StickerSet
-            CraftGiftResult
-            CraftGiftResultSuccess
-            CraftGiftResultFail
-            Location
-            ManagedBotCreated
-            MaskPosition
-            MediaArea
-            MessageContent
-            Venue
-            Sticker
-            Game
-            WebPage
-            Poll
-            ProximityAlertTriggered
-            PollOption
-            Dice
-            Reaction
-            RestrictionReason
-            RichBlock
-            RichBlockAnchor
-            RichBlockAnimation
-            RichBlockAudio
-            RichBlockBlockQuotation
-            RichBlockButtons
-            RichBlockCaption
-            RichBlockCollage
-            RichBlockDetails
-            RichBlockDivider
-            RichBlockDocument
-            RichBlockExpandableBlockQuotation
-            RichBlockFooter
-            RichBlockList
-            RichBlockListItem
-            RichBlockMap
-            RichBlockMathematicalExpression
-            RichBlockParagraph
-            RichBlockPhoto
-            RichBlockPreformatted
-            RichBlockPullQuotation
-            RichBlockSectionHeading
-            RichBlockSlideshow
-            RichBlockTable
-            RichBlockTableCell
-            RichBlockThinking
-            RichBlockVideo
-            RichBlockVoiceNote
-            RichBlockUnsupported
-            RichMessage
-            RichText
-            RichTextAnchor
-            RichTextAnchorLink
-            RichTextBankCardNumber
-            RichTextBold
-            RichTextTonAddress
-            RichTextBotCommand
-            RichTextButton
-            RichTextCashtag
-            RichTextCode
-            RichTextCustomEmoji
-            RichTextDateTime
-            RichTextEmailAddress
-            RichTextHashtag
-            RichTextItalic
-            RichTextMarked
-            RichTextMathematicalExpression
-            RichTextMention
-            RichTextPhoneNumber
-            RichTextReference
-            RichTextReferenceLink
-            RichTextSpoiler
-            RichTextStrikethrough
-            RichTextSubscript
-            RichTextSuperscript
-            RichTextTextMention
-            RichTextUnderline
-            RichTextUrl
-            Gift
-            VideoChatScheduled
-            VideoChatStarted
-            VideoChatEnded
-            VideoChatMembersInvited
-            PhoneCallStarted
-            PhoneCallEnded
-            WebAppData
-            MessageReactions
-            ChatReactions
-            Story
-            MyBoost
-            BoostsStatus
-            Giveaway
-            InputChecklistTask
-            GiveawayCreated
-            GiveawayPrizeStars
-            GiveawayCompleted
-            GiveawayWinners
-            Invoice
-            LinkPreviewOptions
-            GiftCollection
-            PremiumGiftCode
-            GiftPurchaseLimit
-            GiftResaleParameters
-            GiftResalePrice
-            GiftResalePriceStar
-            GiftResalePriceTon
-            GiftUpgradePreview
-            GiftUpgradePrice
-            GiftUpgradeVariants
-            CheckedGiftCode
-            ChecklistTask
-            ChecklistTasksAdded
-            ChecklistTasksDone
-            CommunityChatAdded
-            CommunityChatJoined
-            CommunityChatRemoved
-            TonWalletTransfer
-            TonConnectRequest
-            Checklist
-            RefundedPayment
-            ReplyParameters
-            SuccessfulPayment
-            SuggestedPostParameters
-            SuggestedPostInfo
-            SuggestedPostPaid
-            SuggestedPostPrice
-            SuggestedPostPriceStar
-            SuggestedPostPriceTon
-            SuggestedPostApprovalFailed
-            SuggestedPostApproved
-            SuggestedPostDeclined
-            SuggestedPostRefunded
-            TextQuote
-            PaidMediaInfo
-            PaidMediaPreview
-            PaidMessagesRefunded
-            PaidReactor
-            PaidMessagesPriceChanged
-            DirectMessagePriceChanged
-            DirectMessagesTopic
-            EphemeralMessageParameters
-            PaymentForm
-            PaymentOption
-            SavedCredentials
-            PaymentResult
-            ChatBoost
-            ChatOwnerChanged
-            ChatOwnerLeft
-            ChatHasProtectedContentToggled
-            ChatHasProtectedContentDisableRequested
-            ContactRegistered
-            ScreenshotTaken
-            StarAmount
-            WriteAccessAllowed
-            GiftAttribute
-            StoryView
-            GiftedPremium
-            ChatBackground
-            ChatTheme
-            GiftedStars
-            GiftedGrams
-            UpgradedGiftValueInfo
-            UpgradedGiftAttributeId
-            UpgradedGiftPurchaseOffer
-            UpgradedGiftPurchaseOfferRejected
-            UpgradedGiftAttributeIdModel
-            UpgradedGiftAttributeIdSymbol
-            UpgradedGiftAttributeIdBackdrop
-            UpgradedGiftAttributeRarity
-            UpgradedGiftAttributeRarityPerMille
-            UpgradedGiftAttributeRarityUncommon
-            UpgradedGiftAttributeRarityRare
-            UpgradedGiftAttributeRarityEpic
-            UpgradedGiftAttributeRarityLegendary
-            UpgradedGiftOriginalDetails
-            InputChatPhoto
-            InputChatPhotoPrevious
-            InputChatPhotoStatic
-            InputChatPhotoAnimation
-            AuctionBid
-            AuctionRound
-            AuctionState
-            AuctionStateActive
-            AuctionStateFinished
-            GiftAuctionState
-            GiftAuction
-        """,
-        "bot_keyboards": """
-        Bot keyboards
-            ReplyKeyboardMarkup
-            KeyboardButton
-            ReplyKeyboardRemove
-            RichMessageButton
-            SentGuestMessage
-            InlineKeyboardMarkup
-            InlineKeyboardButton
-            LoginUrl
-            ForceReply
-            CallbackQuery
-            GameHighScore
-            CallbackGame
-            WebAppInfo
-            MenuButton
-            MenuButtonCommands
-            MenuButtonWebApp
-            MenuButtonDefault
-            SentWebAppMessage
-            KeyboardButtonRequestChat
-            KeyboardButtonRequestManagedBot
-            KeyboardButtonRequestUsers
-            KeyboardButtonPollType
-            ManagedBotUpdated
-            OrderInfo
-            PreCheckoutQuery
-            ShippingAddress
-            ShippingQuery
-            SwitchInlineQueryChosenChat
-            MessageReactionUpdated
-            MessageReactionCountUpdated
-            ChatBoostUpdated
-            ShippingOption
-            PurchasedPaidMedia
-            ChatShared
-            DisabledButton
-            CopyTextButton
-            UsersShared
-        """,
-        "bot_commands": """
-        Bot commands
-            BotAccessSettings
-            BotCommand
-            BotCommandScope
-            BotCommandScopeDefault
-            BotCommandScopeAllPrivateChats
-            BotCommandScopeAllGroupChats
-            BotCommandScopeAllChatAdministrators
-            BotCommandScopeChat
-            BotCommandScopeChatAdministrators
-            BotCommandScopeChatMember
-        """,
-        "input_content": """
-        Input Content
-            InputChecklist
-            InputContactMessageContent
-            InputCredentials
-            InputCredentialsApplePay
-            InputCredentialsGooglePay
-            InputCredentialsNew
-            InputCredentialsSaved
-            InputInvoice
-            InputInvoiceMessage
-            InputSticker
-            InputInvoiceMessageContent
-            InputInvoiceName
-            InputLocationMessageContent
-            InputMedia
-            InputMediaAnimation
-            InputMediaAudio
-            InputMediaDocument
-            InputMediaLink
-            InputMediaLocation
-            InputMediaVenue
-            InputMediaPhoto
-            InputMediaLivePhoto
-            InputMediaVideo
-            InputMediaSticker
-            InputMediaVoiceNote
-            InputMessageContent
-            InputPhoneContact
-            InputPollOption
-            InputPollMedia
-            InputPollOptionMedia
-            InputRichBlock
-            InputRichBlockAnchor
-            InputRichBlockAnimation
-            InputRichBlockAudio
-            InputRichBlockBlockQuotation
-            InputRichBlockButtons
-            InputRichBlockCollage
-            InputRichBlockDetails
-            InputRichBlockDivider
-            InputRichBlockDocument
-            InputRichBlockExpandableBlockQuotation
-            InputRichBlockFooter
-            InputRichBlockList
-            InputRichBlockListItem
-            InputRichBlockMap
-            InputRichBlockMathematicalExpression
-            InputRichBlockParagraph
-            InputRichBlockPhoto
-            InputRichBlockPreformatted
-            InputRichBlockPullQuotation
-            InputRichBlockSectionHeading
-            InputRichBlockSlideshow
-            InputRichBlockTable
-            InputRichBlockThinking
-            InputRichBlockVideo
-            InputRichBlockVoiceNote
-            InputRichMessage
-            InputRichMessageMedia
-            InputPrivacyRule
-            InputPrivacyRuleAllowAll
-            InputPrivacyRuleAllowBots
-            InputPrivacyRuleAllowChats
-            InputPrivacyRuleAllowCloseFriends
-            InputPrivacyRuleAllowContacts
-            InputPrivacyRuleAllowPremium
-            InputPrivacyRuleAllowUsers
-            InputPrivacyRuleDisallowAll
-            InputPrivacyRuleDisallowBots
-            InputPrivacyRuleDisallowChats
-            InputPrivacyRuleDisallowContacts
-            InputPrivacyRuleDisallowUsers
-            InputTextMessageContent
-            InputRichMessageContent
-            InputVenueMessageContent
-        """,
-        "inline_mode": """
-        Inline Mode
-            InlineQuery
-            InlineQueryResult
-            InlineQueryResultCachedAudio
-            InlineQueryResultCachedDocument
-            InlineQueryResultCachedAnimation
-            InlineQueryResultCachedPhoto
-            InlineQueryResultCachedSticker
-            InlineQueryResultCachedVideo
-            InlineQueryResultCachedVoice
-            InlineQueryResultArticle
-            InlineQueryResultAudio
-            InlineQueryResultContact
-            InlineQueryResultDocument
-            InlineQueryResultAnimation
-            InlineQueryResultLocation
-            InlineQueryResultPhoto
-            InlineQueryResultVenue
-            InlineQueryResultVideo
-            InlineQueryResultVoice
-            ChosenInlineResult
-        """,
-        "authorization": """
-        Authorization
-            ActiveSession
-            ActiveSessions
-            FirebaseAuthenticationSettings
-            FirebaseAuthenticationSettingsAndroid
-            FirebaseAuthenticationSettingsIos
-            PhoneNumberAuthenticationSettings
-            SentCode
-            TermsOfService
-        """,
-    }
+    types = defaultdict(list)
+    public_types = {name: getattr(pyrogram.types, name) for name in sorted(pyrogram.types.__all__)}
+    for name, cls in public_types.items():
+        namespace = cls.__module__.split(".")[2]
+        if namespace == "bots_and_keyboards":
+            category = "bot_commands" if name.startswith("BotCommand") else "bot_keyboards"
+        else:
+            category = {
+                "user_and_chats": "users_chats",
+                "messages_and_media": "messages_media",
+                "inline_mode": "inline_mode",
+                "authorization": "authorization",
+                "input_content": "input_content",
+            }.get(namespace, "other")
+        types[category].append(name)
 
     root = PYROGRAM_API_DEST + "/types"
-
-    shutil.rmtree(root, ignore_errors=True)
-    os.mkdir(root)
 
     with open(HOME + "/template/types.rst", encoding="utf-8") as f:
         template = f.read()
 
-    with open(root + "/index.rst", "w", encoding="utf-8") as f:
-        fmt_keys = {}
-
-        for k, v in categories.items():
-            name, *types = get_title_list(v)
-
-            fmt_keys.update({k: "\n    ".join(types)})
-
-            # noinspection PyShadowingBuiltins
-            for type in types:
-                with open(root + f"/{type}.rst", "w", encoding="utf-8") as f2:
-                    title = type
-
-                    f2.write(title + "\n" + "=" * len(title) + "\n\n")
-                    f2.write(f".. autoclass:: pyrogram.types.{type}()\n")
+    with pages.open(root + "/index.rst") as f:
+        fmt_keys = {category: "\n    ".join(names) for category, names in types.items()}
+        for name in public_types:
+            write_api_page(pages, root, name, name, f".. autoclass:: pyrogram.types.{name}()\n")
 
         f.write(template.format(**fmt_keys))
 
-    # Bound Methods
-
-    categories = {
-        "message": """
-        Message
-            Message.reply_animation
-            Message.answer_animation
-            Message.reply_audio
-            Message.answer_audio
-            Message.reply_contact
-            Message.answer_contact
-            Message.reply_document
-            Message.answer_document
-            Message.reply_game
-            Message.answer_game
-            Message.reply_invoice
-            Message.answer_invoice
-            Message.reply_location
-            Message.answer_location
-            Message.reply_media_group
-            Message.answer_media_group
-            Message.reply
-            Message.reply_text
-            Message.answer
-            Message.reply_photo
-            Message.answer_photo
-            Message.reply_live_photo
-            Message.answer_live_photo
-            Message.reply_poll
-            Message.answer_poll
-            Message.reply_dice
-            Message.answer_dice
-            Message.reply_sticker
-            Message.answer_sticker
-            Message.reply_venue
-            Message.answer_venue
-            Message.reply_video
-            Message.answer_video
-            Message.reply_video_note
-            Message.answer_video_note
-            Message.reply_voice
-            Message.answer_voice
-            Message.reply_paid_media
-            Message.answer_paid_media
-            Message.reply_cached_media
-            Message.answer_cached_media
-            Message.get_media_group
-            Message.reply_chat_action
-            Message.reply_inline_bot_result
-            Message.answer_inline_bot_result
-            Message.reply_checklist
-            Message.answer_checklist
-            Message.reply_rich
-            Message.answer_rich
-            Message.edit_text
-            Message.edit
-            Message.edit_caption
-            Message.edit_media
-            Message.edit_checklist
-            Message.edit_reply_markup
-            Message.edit_live_location
-            Message.stop_live_location
-            Message.forward
-            Message.copy
-            Message.copy_media_group
-            Message.delete
-            Message.click
-            Message.react
-            Message.retract_vote
-            Message.download
-            Message.vote
-            Message.pin
-            Message.unpin
-            Message.read
-            Message.view
-            Message.pay
-            Message.accept_gift_purchase_offer
-            Message.reject_gift_purchase_offer
-            Message.summarize
-        """,
-        "chat": """
-        Chat
-            Chat.archive
-            Chat.unarchive
-            Chat.set_title
-            Chat.set_description
-            Chat.set_photo
-            Chat.set_ttl
-            Chat.ban_member
-            Chat.unban_member
-            Chat.restrict_member
-            Chat.promote_member
-            Chat.join
-            Chat.leave
-            Chat.export_invite_link
-            Chat.get_member
-            Chat.get_members
-            Chat.add_members
-            Chat.mark_unread
-            Chat.set_protected_content
-            Chat.unpin_all_messages
-            Chat.mute
-            Chat.unmute
-        """,
-        "user": """
-        User
-            User.archive
-            User.unarchive
-            User.block
-            User.unblock
-            User.get_common_chats
-        """,
-        "callback_query": """
-        Callback Query
-            CallbackQuery.answer
-            CallbackQuery.edit_message_text
-            CallbackQuery.edit_message_caption
-            CallbackQuery.edit_message_media
-            CallbackQuery.edit_message_reply_markup
-        """,
-        "inline_query": """
-        InlineQuery
-            InlineQuery.answer
-        """,
-        "pre_checkout_query": """
-        PreCheckoutQuery
-            PreCheckoutQuery.answer
-        """,
-        "shipping_query": """
-        ShippingQuery
-            ShippingQuery.answer
-        """,
-        "chat_join_request": """
-        ChatJoinRequest
-            ChatJoinRequest.approve
-            ChatJoinRequest.decline
-        """,
-        "story": """
-        Story
-            Story.reply
-            Story.reply_text
-            Story.reply_animation
-            Story.reply_audio
-            Story.reply_cached_media
-            Story.reply_media_group
-            Story.reply_photo
-            Story.reply_sticker
-            Story.reply_video
-            Story.reply_video_note
-            Story.reply_voice
-            Story.copy
-            Story.delete
-            Story.edit_media
-            Story.edit_caption
-            Story.edit_privacy
-            Story.react
-            Story.forward
-            Story.download
-            Story.read
-            Story.view
-        """,
-        "folder": """
-        Folder
-            Folder.delete
-            Folder.edit
-            Folder.include_chat
-            Folder.exclude_chat
-            Folder.update_color
-            Folder.pin_chat
-            Folder.remove_chat
-            Folder.create_invite_link
-        """,
-        "active_session": """
-        ActiveSession
-            ActiveSession.reset
-        """,
-        "gift": """
-        Gift
-            Gift.show
-            Gift.hide
-            Gift.convert
-            Gift.upgrade
-            Gift.transfer
-            Gift.wear
-            Gift.buy
-            Gift.send
-            Gift.get_auction_state
-            Gift.send_purchase_offer
-        """,
-        "animation": """
-        Animation
-            Animation.add_to_gifs
-        """,
-    }
+    bound_methods = {}
+    for name, cls in public_types.items():
+        members = [
+            member
+            for member, method in sorted(vars(cls).items())
+            if not member.startswith("_") and inspect.isfunction(method) and method.__doc__
+        ]
+        if members:
+            bound_methods[name] = members
 
     root = PYROGRAM_API_DEST + "/bound-methods"
-
-    shutil.rmtree(root, ignore_errors=True)
-    os.mkdir(root)
 
     with open(HOME + "/template/bound-methods.rst", encoding="utf-8") as f:
         template = f.read()
 
-    with open(root + "/index.rst", "w", encoding="utf-8") as f:
-        fmt_keys = {}
+    with pages.open(root + "/index.rst") as f:
+        sections = []
+        # Keep the established section order and column widths for existing types.
+        columns = {
+            "Message": 3,
+            "Chat": 4,
+            "User": 2,
+            "CallbackQuery": 3,
+            "InlineQuery": 2,
+            "PreCheckoutQuery": 2,
+            "ShippingQuery": 2,
+            "ChatJoinRequest": 2,
+            "Story": 3,
+            "Folder": 2,
+            "ActiveSession": 2,
+            "Gift": 2,
+            "Animation": 2,
+        }
+        for name in dict.fromkeys([*columns, *bound_methods]):
+            if name not in bound_methods:
+                continue
 
-        for k, v in categories.items():
-            name, *bound_methods = get_title_list(v)
-
-            fmt_keys.update(
-                {f"{k}_hlist": "\n    ".join(f"- :meth:`~{bm}`" for bm in bound_methods)}
+            members = bound_methods[name]
+            links = "\n    ".join(f"- :meth:`~{name}.{member}`" for member in members)
+            entries = "\n    ".join(f"{member} <{name}.{member}>" for member in members)
+            sections.append(
+                f"{name}\n{'-' * len(name)}\n\n"
+                f".. hlist::\n    :columns: {columns.get(name, 2)}\n\n    {links}\n\n"
+                f".. toctree::\n    :hidden:\n\n    {entries}\n"
             )
 
-            fmt_keys.update(
-                {
-                    f"{k}_toctree": "\n    ".join(
-                        "{} <{}>".format(bm.split(".")[1], bm) for bm in bound_methods
-                    )
-                }
-            )
+            for member in members:
+                target = f"{name}.{member}"
+                write_api_page(
+                    pages,
+                    root,
+                    target,
+                    f"{target}()",
+                    f".. automethod:: pyrogram.types.{target}()",
+                )
 
-            # noinspection PyShadowingBuiltins
-            for bm in bound_methods:
-                with open(root + f"/{bm}.rst", "w", encoding="utf-8") as f2:
-                    title = f"{bm}()"
+        f.write(template.format(sections="\n".join(sections)))
 
-                    f2.write(title + "\n" + "=" * len(title) + "\n\n")
-                    f2.write(f".. automethod:: pyrogram.types.{bm}()")
-
-        f.write(template.format(**fmt_keys))
-
-    # Enumerations
-
-    categories = {
-        "enums": """
-        Enumerations
-            BlockList
-            BusinessSchedule
-            ButtonStyle
-            ChatAction
-            ChatEventActionType
-            ChatJoinType
-            ChatMemberStatus
-            ChatMembersFilter
-            ChatPhotoStickerType
-            ChatType
-            ClientPlatform
-            FolderColor
-            MessageEntityType
-            MessageMediaType
-            MessageOriginType
-            MessageServiceType
-            MessagesFilter
-            NextCodeType
-            PaidReactionPrivacy
-            ParseMode
-            PhoneCallDiscardReason
-            PhoneNumberCodeType
-            PollType
-            PrivacyKey
-            ProfileTab
-            SentCodeType
-            StoriesPrivacyRules
-            UserStatus
-            UpgradedGiftOrigin
-            GiftAttributeType
-            MediaAreaType
-            PrivacyRuleType
-            GiftForResaleOrder
-            GiftPurchaseOfferState
-            GiftType
-            PaymentFormType
-            StickerType
-            MaskPointType
-            SuggestedPostRefundReason
-            SuggestedPostState
-            TopChatCategory
-        """,
-    }
+    enums = sorted(pyrogram.enums.__all__)
 
     root = PYROGRAM_API_DEST + "/enums"
-
-    shutil.rmtree(root, ignore_errors=True)
-    os.mkdir(root)
 
     with open(HOME + "/template/enums.rst", encoding="utf-8") as f:
         template = f.read()
 
-    with open(root + "/cleanup.html", "w", encoding="utf-8") as f:
-        f.write("""<script>
-  document
-    .querySelectorAll("em.property")
-    .forEach((elem, i) => i !== 0 ? elem.remove() : true)
+    with pages.open(root + "/index.rst") as f:
+        entries = "\n    ".join(enums)
+        for name in enums:
+            write_api_page(
+                pages,
+                root,
+                name,
+                name,
+                f".. autoclass:: pyrogram.enums.{name}()\n    :members:\n",
+            )
 
-  document
-    .querySelectorAll("a.headerlink")
-    .forEach((elem, i) => [0, 1].includes(i) ? true : elem.remove())
-</script>""")
+        f.write(template.format(enums_hlist=entries, enums_toctree=entries))
 
-    with open(root + "/index.rst", "w", encoding="utf-8") as f:
-        fmt_keys = {}
 
-        for k, v in categories.items():
-            name, *enums = get_title_list(v)
-
-            fmt_keys.update({f"{k}_hlist": "\n    ".join(enums)})
-
-            fmt_keys.update({f"{k}_toctree": "\n    ".join(enums)})
-
-            # noinspection PyShadowingBuiltins
-            for enum in enums:
-                with open(root + f"/{enum}.rst", "w", encoding="utf-8") as f2:
-                    title = enum
-
-                    f2.write(title + "\n" + "=" * len(title) + "\n\n")
-                    f2.write(f".. autoclass:: pyrogram.enums.{enum}()")
-                    f2.write("\n    :members:\n")
-
-                    f2.write("\n.. raw:: html\n    :file: ./cleanup.html\n")
-
-        f.write(template.format(**fmt_keys))
+def write_api_page(pages, root: str, name: str, title: str, directive: str) -> None:
+    with pages.open(f"{root}/{name}.rst") as page:
+        page.write(f"{title}\n{'=' * len(title)}\n\n{directive}")
 
 
 def start():
-    shutil.rmtree(DESTINATION, ignore_errors=True)
+    pages = GeneratedPages()
 
     with open(HOME + "/template/page.txt", encoding="utf-8") as f:
         page_template = f.read()
@@ -1612,25 +424,31 @@ def start():
     generate(
         TYPES_PATH,
         base=TYPES_BASE,
+        pages=pages,
         page_template=page_template,
         toctree=toctree,
     )
     generate(
         FUNCTIONS_PATH,
         base=FUNCTIONS_BASE,
+        pages=pages,
         page_template=page_template,
         toctree=toctree,
     )
     generate(
         BASE_PATH,
         base=BASE_BASE,
+        pages=pages,
         page_template=page_template,
         toctree=toctree,
     )
-    pyrogram_api()
+    pyrogram_api(pages)
+    pages.save()
 
 
 if "__main__" == __name__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
     FUNCTIONS_PATH = "../../pyrogram/raw/functions"
     TYPES_PATH = "../../pyrogram/raw/types"
     BASE_PATH = "../../pyrogram/raw/base"

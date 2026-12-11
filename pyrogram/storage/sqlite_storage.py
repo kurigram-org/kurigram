@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -56,7 +58,7 @@ CREATE TABLE peers
 (
     id             INTEGER PRIMARY KEY,
     access_hash    INTEGER,
-    type           INTEGER NOT NULL,
+    type           TEXT NOT NULL,
     phone_number   TEXT,
     last_update_on INTEGER NOT NULL DEFAULT (CAST(STRFTIME('%s', 'now') AS INTEGER))
 );
@@ -158,6 +160,7 @@ class SQLiteStorage(Storage):
         session_string: str | None = None,
         in_memory: bool = False,
         use_wal: bool = False,
+        do_vacuum: bool = True,
     ):
         self.name = name
         self._conn: sqlite3.Connection | None = None
@@ -165,6 +168,7 @@ class SQLiteStorage(Storage):
         self.session_string = session_string
         self.in_memory = in_memory
         self.use_wal = use_wal
+        self.do_vacuum = do_vacuum
 
         if self.in_memory:
             self.database = ":memory:"
@@ -323,11 +327,15 @@ class SQLiteStorage(Storage):
         else:
             await self.create()
 
-        with self.conn:
-            self.conn.execute("VACUUM")
+        if self.do_vacuum:
+            with self.conn:
+                self.conn.execute("VACUUM")
 
     async def save(self):
-        await self.date(int(time.time()))
+        # Not `self.date()`: its `with self.conn:` rolls back every pending write when the
+        #  commit fails, while a bare `commit()` keeps them for the next save to retry.
+        #  https://www.sqlite.org/lang_transaction.html
+        self.conn.execute("UPDATE sessions SET date = ?", (int(time.time()),))
         self.conn.commit()
 
     async def close(self):
