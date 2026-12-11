@@ -18,14 +18,25 @@
 #  You should have received a copy of the GNU Lesser General Public License
 #  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
-from ..object import Object
+from __future__ import annotations as _annotations
+
+import pyrogram
+from pyrogram import raw, types
 
 
-class UnpaidMessagesAllowedByLink(Object):
-    """A service message about the sender of the message used a link of the other user, which allows sending unpaid messages to the user.
+class GetTonWalletStakingInfo:
+    async def get_ton_wallet_staking_info(
+        self: pyrogram.Client,
+    ) -> types.TonWalletStakingInfo:
+        """Get staking information for the current user's TON wallet.
 
-    Currently holds no information.
-    """
+        The information may be up to two minutes old. Request it again 3 to 5 seconds after
+        sending a staking transaction.
 
-    def __init__(self):
-        super().__init__()
+        .. include:: /_includes/usable-by/users.rst
+
+        Returns:
+            :obj:`~pyrogram.types.TonWalletStakingInfo`: The current staking information.
+        """
+        r = await self.invoke(raw.functions.wallet.GetStakingInfo())
+        return types.TonWalletStakingInfo._parse(r)
