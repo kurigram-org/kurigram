@@ -37,6 +37,24 @@ if TYPE_CHECKING:
     from pyrogram.raw.core import TLObject
 
 
+INLINE_MESSAGE_DC_ID: Final[int] = 4
+
+# The Bot API packs `inline_message_id` as unpadded url-safe base64 of `<iqq`: DC, message id,
+#  access hash. Packed here from that layout rather than by the code under test.
+INLINE_MESSAGE_ID: Final[str] = (
+    base64.urlsafe_b64encode(struct.pack("<iqq", INLINE_MESSAGE_DC_ID, 42, 7)).decode().rstrip("=")
+)
+
+RAW_INLINE_MESSAGE_ID: Final[raw.types.InputBotInlineMessageID] = raw.types.InputBotInlineMessageID(
+    dc_id=INLINE_MESSAGE_DC_ID,
+    id=42,
+    access_hash=7,
+)
+
+# Not the `Session.SLEEP_THRESHOLD` default, so a query sent without the client's own value shows.
+CLIENT_SLEEP_THRESHOLD: Final[float] = 42
+
+
 class _InvokeReached(Exception):
     """Raised by the patched `invoke`, carrying the request it was handed."""
 
@@ -86,24 +104,6 @@ def capture() -> Capture:
     return run
 
 
-INLINE_MESSAGE_DC_ID: Final[int] = 4
-
-# The Bot API packs `inline_message_id` as unpadded url-safe base64 of `<iqq`: DC, message id,
-#  access hash. Packed here from that layout rather than by the code under test.
-INLINE_MESSAGE_ID: Final[str] = (
-    base64.urlsafe_b64encode(struct.pack("<iqq", INLINE_MESSAGE_DC_ID, 42, 7)).decode().rstrip("=")
-)
-
-RAW_INLINE_MESSAGE_ID: Final[raw.types.InputBotInlineMessageID] = raw.types.InputBotInlineMessageID(
-    dc_id=INLINE_MESSAGE_DC_ID,
-    id=42,
-    access_hash=7,
-)
-
-# Not the `Session.SLEEP_THRESHOLD` default, so a query sent without the client's own value shows.
-CLIENT_SLEEP_THRESHOLD: Final[float] = 42
-
-
 class FakeSession:
     """Records the wire bytes and flood wait threshold of every query sent through it.
 
@@ -122,6 +122,7 @@ class FakeSession:
     async def invoke(
         self,
         query: raw.core.TLObject,
+        *,
         sleep_threshold: float | None = None,
     ) -> raw.core.TLObject | bool:
         self._sent.append((query.write(), sleep_threshold))
@@ -149,7 +150,12 @@ class GameClient(SetGameScore, GetGameHighScores):
     def requested_sessions(self) -> list[tuple[int, bool]]:
         return self._requested_sessions
 
-    async def get_session(self, dc_id: int, *, is_media: bool) -> FakeSession:
+    async def get_session(
+        self,
+        dc_id: int,
+        *,
+        is_media: bool,
+    ) -> FakeSession:
         self._requested_sessions.append((dc_id, is_media))
 
         return self._session
