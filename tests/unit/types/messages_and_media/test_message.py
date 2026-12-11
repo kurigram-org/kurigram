@@ -52,14 +52,23 @@ def monoforum_chat():
     )
 
 
-def message(*, id=1, saved_peer_id=None, reply_to_msg_id=None):
+def message(
+    *,
+    id: int = 1,
+    saved_peer_id: raw.base.Peer | None = None,
+    reply_to_msg_id: int | None = None,
+    forum_topic: bool = False,
+) -> raw.types.Message:
     return raw.types.Message(
         id=id,
         peer_id=raw.types.PeerChannel(channel_id=CHANNEL_ID),
         from_id=raw.types.PeerUser(user_id=USER_ID),
         saved_peer_id=saved_peer_id,
         reply_to=(
-            raw.types.MessageReplyHeader(reply_to_msg_id=reply_to_msg_id)
+            raw.types.MessageReplyHeader(
+                reply_to_msg_id=reply_to_msg_id,
+                forum_topic=forum_topic,
+            )
             if reply_to_msg_id is not None
             else None
         ),
@@ -132,6 +141,103 @@ async def test_a_service_reply_whose_chat_is_missing_parses():
     assert parsed.chat is None
     assert parsed.service == enums.MessageServiceType.PINNED_MESSAGE
     assert parsed.reply_to_message_id == 1
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        pytest.param(
+            raw.types.MessageActionChannelCreate(title="t"),
+            enums.MessageServiceType.CHANNEL_CHAT_CREATED,
+            id="channel-create",
+        ),
+        pytest.param(
+            raw.types.MessageActionPaidMessagesPrice(stars=5),
+            enums.MessageServiceType.PAID_MESSAGES_PRICE_CHANGED,
+            id="paid-messages-price",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_service_action_reading_the_chat_type_falls_back_without_a_chat(
+    action: raw.base.MessageAction,
+    *,
+    expected: enums.MessageServiceType,
+) -> None:
+    service = raw.types.MessageService(
+        id=2,
+        peer_id=raw.types.PeerChannel(channel_id=CHANNEL_ID),
+        date=DATE,
+        action=action,
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        service,
+        users={},
+        chats={},
+    )
+
+    assert parsed.chat is None
+    assert parsed.service == expected
+
+
+@pytest.mark.asyncio
+async def test_an_ephemeral_message_whose_chat_is_missing_parses_without_a_chat() -> None:
+    ephemeral = raw.types.EphemeralMessage(
+        id=3,
+        from_id=raw.types.PeerUser(user_id=USER_ID),
+        receiver_id=1,
+        date=DATE,
+        message="hi",
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        ephemeral,
+        users={},
+        chats={},
+    )
+
+    assert parsed.chat is None
+    assert parsed.text == "hi"
+
+
+@pytest.mark.asyncio
+async def test_a_topic_message_whose_chat_is_missing_keeps_its_topic() -> None:
+    topic_id: int = 5
+    topic = raw.types.ForumTopic(
+        id=topic_id,
+        date=DATE,
+        peer=raw.types.PeerChannel(channel_id=CHANNEL_ID),
+        title="t",
+        icon_color=0,
+        top_message=topic_id,
+        read_inbox_max_id=0,
+        read_outbox_max_id=0,
+        unread_count=0,
+        unread_mentions_count=0,
+        unread_reactions_count=0,
+        unread_poll_votes_count=0,
+        from_id=raw.types.PeerUser(user_id=USER_ID),
+        notify_settings=raw.types.PeerNotifySettings(),
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        message(
+            id=6,
+            reply_to_msg_id=topic_id,
+            forum_topic=True,
+        ),
+        users={},
+        chats={},
+        topics={topic_id: topic},
+    )
+
+    assert parsed.chat is None
+    assert parsed.topic is not None
+    assert parsed.topic.id == topic_id
 
 
 @pytest.mark.asyncio
