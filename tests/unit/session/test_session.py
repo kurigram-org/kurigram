@@ -57,6 +57,9 @@ _PACKET: Final[bytes] = b"one packet"
 _STALE_SALT: Final[int] = 111
 _NEW_SALT: Final[int] = 999
 
+# A TL constructor no layer defines.
+_UNKNOWN_CONSTRUCTOR: Final[int] = 0x12345678
+
 # The two salts of a pool: the one in use, and the one that takes over from it.
 _CURRENT_SALT: Final[int] = 222
 _NEXT_SALT: Final[int] = 333
@@ -160,11 +163,24 @@ def _started_session() -> Session:
 
 
 def _pack_as_server(message: Message, *, session_id: bytes, auth_key: bytes) -> bytes:
+    return _seal_as_server(
+        message.write(),
+        session_id=session_id,
+        auth_key=auth_key,
+    )
+
+
+def _seal_as_server(
+    written_message: bytes,
+    *,
+    session_id: bytes,
+    auth_key: bytes,
+) -> bytes:
     """`pyrogram.crypto.mtproto.pack`, in the direction the server writes.
 
     The outer salt is the sender's own and `unpack` skips it, so it is left at zero.
     """
-    data: bytes = Long(0) + session_id + message.write()
+    data: bytes = Long(0) + session_id + written_message
     padding = urandom(-(len(data) + 12) % 16 + 12)
 
     # 96 = 88 + 8, the offset an incoming message keys on.
@@ -967,93 +983,64 @@ async def test_invoke_on_a_session_that_is_not_running_raises(
     assert str(session) in message
 
 
-async def test_unknown_constructor_drops_packet_without_triggering_restart(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_packet_with_an_unknown_constructor_is_dropped_and_the_session_kept(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Ensure unmapped constructor ValueErrors drop the packet without restarting the session."""
     session = _started_session()
-    restarted: bool = False
-
-    async def fake_restart() -> None:
-        nonlocal restarted
-        restarted = True
-
-    session.restart = fake_restart  # type: ignore[method-assign]
-
-    def faulty_unpack(*_args: object, **_kwargs: object) -> object:
-        msg = "The server sent an unknown constructor: 0xdeadbeef"
-        raise ValueError(msg)
-
-    monkeypatch.setattr(mtproto, "unpack", faulty_unpack)
-
-    with caplog.at_level(logging.WARNING, logger="pyrogram.session.session"):
-        await session.handle_packet(b"mock_unknown_constructor_packet")
-
-    assert not restarted
-    assert session.state is SessionState.STARTED
-    assert "Dropped packet with unknown constructor" in caplog.text
-    assert "0xdeadbeef" in caplog.text
-
-
-async def test_corrupted_payload_without_unknown_constructor_triggers_restart(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure genuine structural/cryptographic corruptions still trigger session restart."""
-    session = _started_session()
-    restarted = asyncio.Event()
-
-    async def fake_restart() -> None:
-        restarted.set()
-
-    session.restart = fake_restart  # type: ignore[method-assign]
-
-    def corrupted_unpack(*_args: object, **_kwargs: object) -> object:
-        msg = "Corrupted MTProto payload checksum mismatch"
-        raise ValueError(msg)
-
-    monkeypatch.setattr(mtproto, "unpack", corrupted_unpack)
-
-    await session.handle_packet(b"corrupted_packet")
-    await asyncio.sleep(0)
-
-    assert restarted.is_set()
-
-
-async def test_subsequent_valid_packets_processed_after_unknown_constructor_drop(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure the state machine remains functional after dropping an unknown constructor."""
-    session = _started_session()
+    session.restart = RestartCounter()
     session.salt = _STALE_SALT
 
-    call_count = 0
-    orig_unpack = mtproto.unpack
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+    written_pong = Message(
+        pong,
+        await session.msg_factory.allocate_message_identity() + 1,
+        1,
+        len(pong),
+    ).write()
 
-    def selective_unpack(*args: object, **kwargs: object) -> object:
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            msg = "The server sent an unknown constructor: 0x12345678"
-            raise ValueError(msg)
-        return orig_unpack(*args, **kwargs)
+    # The body's constructor follows `msg_id` (8 bytes), `seqno` (4) and `bytes` (4).
+    written_unknown: bytes = (
+        written_pong[:16] + Int(_UNKNOWN_CONSTRUCTOR, False) + written_pong[20:]
+    )
 
-    monkeypatch.setattr(mtproto, "unpack", selective_unpack)
+    # Before: the decoder's `ValueError` restarted the session.
+    await session.handle_packet(
+        _seal_as_server(
+            written_unknown,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
 
-    # First packet: unmapped constructor -> dropped gracefully
-    await session.handle_packet(b"unmapped_tl_packet")
-    assert session.salt == _STALE_SALT
-
-    # Second packet: legitimate BadServerSalt packet -> successfully handled
     ping_msg_id = await session.msg_factory.allocate_message_identity()
     await session.handle_packet(
         await _bad_server_salt_packet(
             session=session,
             bad_msg_id=ping_msg_id,
-        )
+        ),
     )
 
+    assert session.restart.count == 0
     assert session.salt == _NEW_SALT
+
+    # The rest of the message is the packet's random padding, dumped in hex.
+    first_lines = [
+        (record.name, record.levelno, record.getMessage().partition("\n")[0])
+        for record in caplog.records
+    ]
+    assert first_lines == [
+        (
+            "pyrogram.session.session",
+            logging.WARNING,
+            (
+                f"[{_DC_ID}] Dropped a packet: "
+                f"The server sent an unknown constructor: {hex(_UNKNOWN_CONSTRUCTOR)}"
+            ),
+        ),
+    ]
 
 
 async def test_a_bad_msg_notification_answer_is_raised_not_returned() -> None:
