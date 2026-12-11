@@ -42,11 +42,6 @@ _CHANNEL: Final[raw.types.Channel] = raw.types.Channel(
     photo=raw.types.ChatPhotoEmpty(),
     date=0,
     broadcast=True,
-    # Deserialization fills an absent vector with `[]` (`compiler/api/compiler.py:604`), the
-    #  constructor leaves `None`, and `Chat._parse_channel_chat` iterates both unguarded:
-    #  `TypeError: 'NoneType' object is not iterable`.
-    restriction_reason=[],
-    usernames=[],
 )
 
 # A channel's `Chat.id` is the `-100`-prefixed form, so the id alone tells which raw peer was parsed.
