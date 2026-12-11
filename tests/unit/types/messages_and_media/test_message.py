@@ -28,22 +28,28 @@ import pyrogram
 from pyrogram import enums, raw, types
 from pyrogram.types.messages_and_media.message import Str
 
-CHANNEL_ID = 1000000000
-USER_ID = 777000
-DATE = 1755100000
+_CHANNEL_ID: Final[int] = 1000000000
+_USER_ID: Final[int] = 777000
+_DATE: Final[int] = 1755100000
 _BUTTON_URL: Final[str] = "https://example.com"
+_EMOJI_TEXT: Final[str] = "😀 250"
 
 
-def client():
-    return pyrogram.Client("test", api_id=1, api_hash="0" * 32, in_memory=True)
+def client() -> pyrogram.Client:
+    return pyrogram.Client(
+        "test",
+        api_id=1,
+        api_hash="0" * 32,
+        in_memory=True,
+    )
 
 
-def monoforum_chat():
+def monoforum_chat() -> raw.types.Channel:
     return raw.types.Channel(
-        id=CHANNEL_ID,
+        id=_CHANNEL_ID,
         title="Direct messages",
         photo=raw.types.ChatPhotoEmpty(),
-        date=DATE,
+        date=_DATE,
         broadcast=True,
         monoforum=True,
         access_hash=0,
@@ -52,13 +58,27 @@ def monoforum_chat():
     )
 
 
-def message(*, saved_peer_id=None):
+def message(
+    *,
+    id: int = 1,
+    saved_peer_id: raw.base.Peer | None = None,
+    reply_to_msg_id: int | None = None,
+    forum_topic: bool = False,
+) -> raw.types.Message:
     return raw.types.Message(
-        id=1,
-        peer_id=raw.types.PeerChannel(channel_id=CHANNEL_ID),
-        from_id=raw.types.PeerUser(user_id=USER_ID),
+        id=id,
+        peer_id=raw.types.PeerChannel(channel_id=_CHANNEL_ID),
+        from_id=raw.types.PeerUser(user_id=_USER_ID),
         saved_peer_id=saved_peer_id,
-        date=DATE,
+        reply_to=(
+            raw.types.MessageReplyHeader(
+                reply_to_msg_id=reply_to_msg_id,
+                forum_topic=forum_topic,
+            )
+            if reply_to_msg_id is not None
+            else None
+        ),
+        date=_DATE,
         message="hi",
         entities=[],
         restriction_reason=[],
@@ -66,9 +86,12 @@ def message(*, saved_peer_id=None):
 
 
 @pytest.mark.asyncio
-async def test_a_direct_message_without_a_topic_parses():
+async def test_a_direct_message_without_a_topic_parses() -> None:
     parsed = await types.Message._parse(
-        client(), message(), users={}, chats={CHANNEL_ID: monoforum_chat()}
+        client(),
+        message(),
+        users={},
+        chats={_CHANNEL_ID: monoforum_chat()},
     )
 
     assert parsed.chat.type == enums.ChatType.DIRECT
@@ -77,15 +100,194 @@ async def test_a_direct_message_without_a_topic_parses():
 
 
 @pytest.mark.asyncio
-async def test_a_direct_message_with_a_topic_keeps_its_id():
+async def test_a_direct_message_with_a_topic_keeps_its_id() -> None:
     parsed = await types.Message._parse(
         client(),
-        message(saved_peer_id=raw.types.PeerUser(user_id=USER_ID)),
+        message(saved_peer_id=raw.types.PeerUser(user_id=_USER_ID)),
         users={},
-        chats={CHANNEL_ID: monoforum_chat()},
+        chats={_CHANNEL_ID: monoforum_chat()},
     )
 
-    assert parsed.direct_messages_topic_id == USER_ID
+    assert parsed.direct_messages_topic_id == _USER_ID
+
+
+# The chat is missing from `chats` when Telegram sends an update without the peer it
+#  happened in (a "min" or otherwise unresolved peer), so `Message.chat` comes out None.
+#  Parsing must still produce a message instead of raising `AttributeError`.
+
+
+@pytest.mark.asyncio
+async def test_a_message_whose_chat_is_missing_parses_without_a_chat() -> None:
+    parsed = await types.Message._parse(
+        client(),
+        message(),
+        users={},
+        chats={},
+    )
+
+    assert parsed.chat is None
+    assert parsed.text == "hi"
+
+
+@pytest.mark.asyncio
+async def test_a_reply_whose_chat_is_missing_keeps_the_reply_id() -> None:
+    parsed = await types.Message._parse(
+        client(),
+        message(
+            id=2,
+            reply_to_msg_id=1,
+        ),
+        users={},
+        chats={},
+    )
+
+    assert parsed.chat is None
+    assert parsed.reply_to_message_id == 1
+    assert parsed.reply_to_message is None
+
+
+@pytest.mark.asyncio
+async def test_a_service_reply_whose_chat_is_missing_parses() -> None:
+    service = raw.types.MessageService(
+        id=2,
+        peer_id=raw.types.PeerChannel(channel_id=_CHANNEL_ID),
+        date=_DATE,
+        action=raw.types.MessageActionPinMessage(),
+        reply_to=raw.types.MessageReplyHeader(reply_to_msg_id=1),
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        service,
+        users={},
+        chats={},
+    )
+
+    assert parsed.chat is None
+    assert parsed.service == enums.MessageServiceType.PINNED_MESSAGE
+    assert parsed.reply_to_message_id == 1
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        pytest.param(
+            raw.types.MessageActionChannelCreate(title="t"),
+            enums.MessageServiceType.CHANNEL_CHAT_CREATED,
+            id="channel-create",
+        ),
+        pytest.param(
+            raw.types.MessageActionPaidMessagesPrice(stars=5),
+            enums.MessageServiceType.PAID_MESSAGES_PRICE_CHANGED,
+            id="paid-messages-price",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_service_action_reading_the_chat_type_falls_back_without_a_chat(
+    action: raw.base.MessageAction,
+    *,
+    expected: enums.MessageServiceType,
+) -> None:
+    service = raw.types.MessageService(
+        id=2,
+        peer_id=raw.types.PeerChannel(channel_id=_CHANNEL_ID),
+        date=_DATE,
+        action=action,
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        service,
+        users={},
+        chats={},
+    )
+
+    assert parsed.chat is None
+    assert parsed.service == expected
+
+
+@pytest.mark.asyncio
+async def test_an_ephemeral_message_whose_chat_is_missing_parses_without_a_chat() -> None:
+    ephemeral = raw.types.EphemeralMessage(
+        id=3,
+        from_id=raw.types.PeerUser(user_id=_USER_ID),
+        receiver_id=1,
+        date=_DATE,
+        message="hi",
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        ephemeral,
+        users={},
+        chats={},
+    )
+
+    assert parsed.chat is None
+    assert parsed.text == "hi"
+
+
+@pytest.mark.asyncio
+async def test_a_topic_message_whose_chat_is_missing_keeps_its_topic() -> None:
+    topic_id: int = 5
+    topic = raw.types.ForumTopic(
+        id=topic_id,
+        date=_DATE,
+        peer=raw.types.PeerChannel(channel_id=_CHANNEL_ID),
+        title="t",
+        icon_color=0,
+        top_message=topic_id,
+        read_inbox_max_id=0,
+        read_outbox_max_id=0,
+        unread_count=0,
+        unread_mentions_count=0,
+        unread_reactions_count=0,
+        unread_poll_votes_count=0,
+        from_id=raw.types.PeerUser(user_id=_USER_ID),
+        notify_settings=raw.types.PeerNotifySettings(),
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        message(
+            id=6,
+            reply_to_msg_id=topic_id,
+            forum_topic=True,
+        ),
+        users={},
+        chats={},
+        topics={topic_id: topic},
+    )
+
+    assert parsed.chat is None
+    assert parsed.topic is not None
+    assert parsed.topic.id == topic_id
+
+
+@pytest.mark.asyncio
+async def test_a_reply_in_a_known_chat_is_still_taken_from_the_message_cache() -> None:
+    shared_client = client()
+    chats = {_CHANNEL_ID: monoforum_chat()}
+
+    await types.Message._parse(
+        shared_client,
+        message(id=1),
+        users={},
+        chats=chats,
+    )
+    parsed = await types.Message._parse(
+        shared_client,
+        message(
+            id=2,
+            reply_to_msg_id=1,
+        ),
+        users={},
+        chats=chats,
+    )
+
+    assert parsed.reply_to_message is not None
+    assert parsed.reply_to_message.id == 1
 
 
 def message_with_url_button(label: str) -> types.Message:
@@ -120,9 +322,6 @@ async def test_an_unknown_button_index_names_the_index() -> None:
 
     with pytest.raises(ValueError, match="The button at index 9 doesn't exist"):
         await keyboard_message.click(9)
-
-
-_EMOJI_TEXT: Final[str] = "😀 250"
 
 
 @pytest.mark.parametrize(
