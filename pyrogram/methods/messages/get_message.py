@@ -34,7 +34,7 @@ class GetMessage:
         message_id: int | str | None = None,
         replies: int = 1,
     ) -> types.Message:
-        """Get one message from a chat, or fail saying which one is missing.
+        """Get one message from a chat, or raise if there is no such message.
 
         .. include:: /_includes/usable-by/users-bots.rst
 

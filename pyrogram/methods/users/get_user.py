@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 class GetUser:
     async def get_user(self: pyrogram.Client, user_id: int | str) -> types.User:
-        """Get information about one user, or fail saying which one is missing.
+        """Get information about one user, or raise if there is no such user.
 
         .. include:: /_includes/usable-by/users-bots.rst
 
