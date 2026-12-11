@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -80,9 +82,9 @@ class InlineKeyboardButton(Object):
             the bot's username and the specified inline query in the input field.
             Not supported for messages sent in channel direct messages chats and on behalf of a business account.
 
-        copy_text (:obj:`~pyrogram.types.CopyTextButton`, *optional*):
+        copy_text (:obj:`~pyrogram.types.CopyTextButton` | ``str``, *optional*):
             A button that copies specified text to clipboard.
-            Limited to 256 character.
+            Limited to 256 characters.
 
         callback_game (:obj:`~pyrogram.types.CallbackGame`, *optional*):
             Description of the game that will be launched when the user presses the button.
@@ -113,10 +115,10 @@ class InlineKeyboardButton(Object):
         switch_inline_query: str | None = None,
         switch_inline_query_current_chat: str | None = None,
         switch_inline_query_chosen_chat: types.SwitchInlineQueryChosenChat | None = None,
-        copy_text: types.CopyTextButton | None = None,
+        copy_text: types.CopyTextButton | str | None = None,
         callback_game: types.CallbackGame | None = None,
         pay: bool | None = None,
-        disabled: bool | None = None,
+        disabled: types.DisabledButton | None = None,
     ):
         super().__init__()
 
@@ -132,6 +134,10 @@ class InlineKeyboardButton(Object):
         self.switch_inline_query = switch_inline_query
         self.switch_inline_query_current_chat = switch_inline_query_current_chat
         self.switch_inline_query_chosen_chat = switch_inline_query_chosen_chat
+
+        if isinstance(copy_text, str):
+            copy_text = types.CopyTextButton(text=copy_text)
+
         self.copy_text = copy_text
         self.callback_game = callback_game
         self.pay = pay
@@ -263,6 +269,11 @@ class InlineKeyboardButton(Object):
             )
 
     async def write(self, client: pyrogram.Client) -> raw.types.KeyboardInlineButton:
+        if self.style is enums.ButtonStyle.LINK:
+            # `keyboardButtonStyle` carries no `link` flag, so the style would go out empty.
+            #  `compiler/api/source/main_api.tl:2188`
+            raise ValueError("`ButtonStyle.LINK` is only available on `RichMessageButton`")
+
         style = (
             raw.types.KeyboardButtonStyle(
                 bg_primary=self.style == enums.ButtonStyle.PRIMARY,
@@ -324,7 +335,8 @@ class InlineKeyboardButton(Object):
                 peer_types.append(raw.types.InlineQueryPeerTypeBroadcast())
 
             button_type = raw.types.InlineButtonTypeSwitchInline(
-                query=self.switch_inline_query_current_chat, peer_types=peer_types
+                query=self.switch_inline_query_chosen_chat.query,
+                peer_types=peer_types,
             )
 
         if self.switch_inline_query_current_chat is not None:
@@ -340,9 +352,9 @@ class InlineKeyboardButton(Object):
 
         if self.login_url is not None:
             button_type = raw.types.InputInlineButtonTypeUrlAuth(
-                url=self.url,
-                request_write_access=self.request_write_access,
-                fwd_text=self.forward_text,
+                url=self.login_url.url,
+                request_write_access=self.login_url.request_write_access,
+                fwd_text=self.login_url.forward_text,
                 bot=await client.resolve_peer(self.login_url.bot_username or "self"),
             )
 

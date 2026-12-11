@@ -1,25 +1,27 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from .add_chat_members import AddChatMembers
 from .archive_chats import ArchiveChats
 from .ban_chat_member import BanChatMember
-from .close_forum_topic import CloseForumTopic
+from .close_forum_topic import CloseForumTopic, CloseGeneralForumTopic
 from .create_channel import CreateChannel
 from .create_folder import CreateFolder
 from .create_folder_invite_link import CreateFolderInviteLink
@@ -36,7 +38,8 @@ from .delete_message_reaction import DeleteMessageReaction
 from .delete_supergroup import DeleteSupergroup
 from .delete_user_history import DeleteUserHistory
 from .edit_folder import EditFolder
-from .edit_forum_topic import EditForumTopic
+from .edit_folder_invite_link import EditFolderInviteLink
+from .edit_forum_topic import EditForumTopic, EditGeneralForumTopic
 from .get_chat import GetChat
 from .get_chat_event_log import GetChatEventLog
 from .get_chat_member import GetChatMember
@@ -44,6 +47,7 @@ from .get_chat_members import GetChatMembers
 from .get_chat_members_count import GetChatMembersCount
 from .get_chat_online_count import GetChatOnlineCount
 from .get_chat_settings import GetChatSettings
+from .get_chat_share_theme_backdrops import GetChatShareThemeBackdrops
 from .get_chats_for_folder_invite_link import GetChatsForFolderInviteLink
 from .get_dialogs import GetDialogs
 from .get_dialogs_count import GetDialogsCount
@@ -90,7 +94,11 @@ from .set_slow_mode import SetSlowMode
 from .set_upgraded_gift_colors import SetUpgradedGiftColors
 from .toggle_folder_tags import ToggleFolderTags
 from .toggle_forum_topics import ToggleForumTopics
+from .reopen_forum_topic import ReopenForumTopic, ReopenGeneralForumTopic
+from .reorder_active_usernames import ReorderActiveUsernames
 from .toggle_join_to_send import ToggleJoinToSend
+from .unhide_general_forum_topic import UnhideGeneralForumTopic
+from .hide_general_forum_topic import HideGeneralForumTopic
 from .transfer_chat_ownership import TransferChatOwnership
 from .unarchive_chats import UnarchiveChats
 from .unban_chat_member import UnbanChatMember
@@ -98,24 +106,36 @@ from .unpin_all_chat_messages import UnpinAllChatMessages
 from .unpin_chat_message import UnpinChatMessage
 from .unpin_forum_topic import UnpinForumTopic
 from .update_chat_notifications import UpdateChatNotifications
+from .unpin_all_forum_topic_messages import (
+    UnpinAllForumTopicMessages,
+    UnpinAllGeneralForumTopicMessages,
+)
 
 
 class Chats(
     GetChat,
     GetChatsForFolderInviteLink,
+    ReopenGeneralForumTopic,
+    UnhideGeneralForumTopic,
+    HideGeneralForumTopic,
+    CloseGeneralForumTopic,
+    UnpinAllGeneralForumTopicMessages,
     LeaveChat,
     LeaveFolder,
     JoinChat,
     JoinFolder,
     BanChatMember,
     UnbanChatMember,
+    EditGeneralForumTopic,
     RestrictChatMember,
     PromoteChatMember,
     GetChatMembers,
     GetChatMember,
     SetChatPhoto,
     DeleteChatPhoto,
+    UnpinAllForumTopicMessages,
     DeleteAllMessageReactions,
+    ReopenForumTopic,
     DeleteFolder,
     SetChatTitle,
     SetChatTTL,
@@ -130,6 +150,7 @@ class Chats(
     SetChatAccentColor,
     SetChatProfileAccentColor,
     EditFolder,
+    EditFolderInviteLink,
     GetDialogs,
     GetDirectMessagesTopicsByID,
     GetDirectMessagesTopics,
@@ -175,11 +196,13 @@ class Chats(
     GetFolderInviteLinks,
     GetChatOnlineCount,
     GetChatSettings,
+    GetChatShareThemeBackdrops,
     GetSimilarChannels,
     GetSuitableDiscussionChats,
     GetTopChats,
     GetSendAsChats,
     SetSendAsChat,
     SetChatProtectedContent,
+    ReorderActiveUsernames,
 ):
     pass

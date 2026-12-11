@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from .input_chat_photo import (
     InputChatPhoto,
@@ -30,6 +32,7 @@ from .input_credentials_google_pay import InputCredentialsGooglePay
 from .input_credentials_new import InputCredentialsNew
 from .input_credentials_saved import InputCredentialsSaved
 from .input_invoice import InputInvoice
+from .input_sticker import InputSticker
 from .input_invoice_message import InputInvoiceMessage
 from .input_invoice_message_content import InputInvoiceMessageContent
 from .input_invoice_name import InputInvoiceName
@@ -70,9 +73,12 @@ from .input_rich_block import (
     InputRichBlockAnimation,
     InputRichBlockAudio,
     InputRichBlockBlockQuotation,
+    InputRichBlockButtons,
     InputRichBlockCollage,
     InputRichBlockDetails,
     InputRichBlockDivider,
+    InputRichBlockDocument,
+    InputRichBlockExpandableBlockQuotation,
     InputRichBlockFooter,
     InputRichBlockList,
     InputRichBlockListItem,
@@ -94,6 +100,8 @@ from .input_rich_message_content import InputRichMessageContent
 from .input_rich_message_media import InputRichMessageMedia
 from .input_text_message_content import InputTextMessageContent
 from .input_venue_message_content import InputVenueMessageContent
+from .input_shared_widget_message_content import InputSharedWidgetMessageContent
+from .input_widget_message_content import InputWidgetMessageContent
 
 __all__ = [
     "InputChatPhoto",
@@ -101,6 +109,7 @@ __all__ = [
     "InputChatPhotoPrevious",
     "InputChatPhotoStatic",
     "InputChecklist",
+    "InputSticker",
     "InputContactMessageContent",
     "InputCredentials",
     "InputCredentialsApplePay",
@@ -147,9 +156,12 @@ __all__ = [
     "InputRichBlockAnimation",
     "InputRichBlockAudio",
     "InputRichBlockBlockQuotation",
+    "InputRichBlockButtons",
     "InputRichBlockCollage",
     "InputRichBlockDetails",
     "InputRichBlockDivider",
+    "InputRichBlockDocument",
+    "InputRichBlockExpandableBlockQuotation",
     "InputRichBlockFooter",
     "InputRichBlockList",
     "InputRichBlockListItem",
@@ -170,4 +182,6 @@ __all__ = [
     "InputRichMessageMedia",
     "InputTextMessageContent",
     "InputVenueMessageContent",
+    "InputWidgetMessageContent",
+    "InputSharedWidgetMessageContent",
 ]

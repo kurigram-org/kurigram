@@ -1,24 +1,26 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from datetime import datetime
+from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import enums, raw, types, utils
@@ -26,6 +28,9 @@ from pyrogram.errors import StickersetInvalid
 from pyrogram.file_id import FileId, FileType, FileUniqueId, FileUniqueType
 
 from ..object import Object
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 class Sticker(Object):
@@ -138,21 +143,19 @@ class Sticker(Object):
         self.thumbs = thumbs
         self.raw = raw
 
-    cache = {}
-
     @staticmethod
-    async def _get_sticker_set_name(invoke, input_sticker_set_id):
+    async def _get_sticker_set_name(client: pyrogram.Client, input_sticker_set_id: tuple[int, int]):
         try:
             set_id = input_sticker_set_id[0]
             set_access_hash = input_sticker_set_id[1]
 
-            name = Sticker.cache.get((set_id, set_access_hash), None)
+            name = await client.sticker_set_name_cache.get((set_id, set_access_hash))
 
             if name is not None:
                 return name
 
             name = (
-                await invoke(
+                await client.invoke(
                     raw.functions.messages.GetStickerSet(
                         stickerset=raw.types.InputStickerSetID(
                             id=set_id, access_hash=set_access_hash
@@ -162,11 +165,7 @@ class Sticker(Object):
                 )
             ).set.short_name
 
-            Sticker.cache[(set_id, set_access_hash)] = name
-
-            if len(Sticker.cache) > 250:
-                for _ in range(50):
-                    Sticker.cache.pop(next(iter(Sticker.cache)))
+            await client.sticker_set_name_cache.set((set_id, set_access_hash), name)
 
             return name
         except StickersetInvalid:
@@ -212,7 +211,7 @@ class Sticker(Object):
 
             if isinstance(sticker_set, raw.types.InputStickerSetID):
                 input_sticker_set_id = (sticker_set.id, sticker_set.access_hash)
-                set_name = await Sticker._get_sticker_set_name(client.invoke, input_sticker_set_id)
+                set_name = await Sticker._get_sticker_set_name(client, input_sticker_set_id)
 
         if sticker.video_thumbs:
             videos: list[raw.types.VideoSize] = []

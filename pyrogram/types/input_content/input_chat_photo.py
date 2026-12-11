@@ -1,31 +1,35 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from pathlib import Path
-from typing import BinaryIO, cast
+from typing import TYPE_CHECKING, BinaryIO, cast
 
 import pyrogram
 from pyrogram import raw, utils
 from pyrogram.file_id import FileType
 
 from ..object import Object
+
+if TYPE_CHECKING:
+    from pyrogram._typing import PathType
 
 
 class InputChatPhoto(Object):
@@ -74,11 +78,11 @@ class InputChatPhotoStatic(InputChatPhoto):
     """A static photo in JPEG format.
 
     Parameters:
-        photo (``str`` | ``pathlib.Path`` | ``BinaryIO``):
+        photo (``str`` | ``os.PathLike`` | ``BinaryIO``):
             Photo to be set as profile photo.
     """
 
-    def __init__(self, photo: str | Path | BinaryIO):
+    def __init__(self, photo: PathType | BinaryIO):
         super().__init__()
 
         self.photo = photo
@@ -95,14 +99,14 @@ class InputChatPhotoAnimation(InputChatPhoto):
         Must be square, at most 10 seconds long, have width between 160 and 1280 and be at most 2MB in size
 
     Parameters:
-        animation (``str`` | ``pathlib.Path`` | ``BinaryIO``):
+        animation (``str`` | ``os.PathLike`` | ``BinaryIO``):
             Animation to be set as profile photo.
 
         main_frame_timestamp (``float``):
             Timestamp of the frame, which will be used as static chat photo.
     """
 
-    def __init__(self, animation: str | Path | BinaryIO, main_frame_timestamp: float | None = None):
+    def __init__(self, animation: PathType | BinaryIO, main_frame_timestamp: float | None = None):
         super().__init__()
 
         self.animation = animation

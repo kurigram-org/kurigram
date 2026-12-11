@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -22,8 +24,8 @@ import base64
 import ipaddress
 import re
 from dataclasses import dataclass
-from typing import ClassVar, Final, Literal, NamedTuple, TypedDict
 from re import Pattern
+from typing import ClassVar, Final, Literal, TypedDict
 from urllib.parse import parse_qs, urlsplit
 
 from pyrogram.enums import ProxyScheme
@@ -100,7 +102,8 @@ class WebProxy:
 Proxy = SOCKS4Proxy | SOCKS5Proxy | HTTPProxy | MTProxy | WebProxy
 
 
-class ProxyAddress(NamedTuple):
+@dataclass(frozen=True)
+class ProxyAddress:
     hostname: str
     port: int
 
@@ -136,7 +139,13 @@ def uses_random_padding(proxy: Proxy | None) -> bool:
     return len(proxy.secret) == MARKED_SECRET_SIZE
 
 
-_PROXY_TYPES: Final[tuple[type, ...]] = (SOCKS4Proxy, SOCKS5Proxy, HTTPProxy, MTProxy, WebProxy)
+_PROXY_TYPES: Final[tuple[type[Proxy], ...]] = (
+    SOCKS4Proxy,
+    SOCKS5Proxy,
+    HTTPProxy,
+    MTProxy,
+    WebProxy,
+)
 
 # Schemes python_socks dials for us; the rest need a transport of their own.
 _DIALED_PROXY_TYPES: Final[dict[ProxyScheme, type[SOCKS4Proxy | SOCKS5Proxy | HTTPProxy]]] = {
@@ -258,7 +267,8 @@ _WEB_FAKE_TLS_REJECTION: Final[str] = (
 )
 
 
-class _DecodedSecret(NamedTuple):
+@dataclass(frozen=True)
+class _DecodedSecret:
     secret: bytes  # bare 16 bytes, or 17 with the dd marker kept
     sni_hostname: str | None  # the domain an ee secret appends, else None
 

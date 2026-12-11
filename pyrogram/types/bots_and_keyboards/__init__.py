@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from .bot_access_settings import BotAccessSettings
 from .bot_command import BotCommand
@@ -28,6 +30,19 @@ from .bot_command_scope_chat_member import BotCommandScopeChatMember
 from .bot_command_scope_default import BotCommandScopeDefault
 from .callback_game import CallbackGame
 from .callback_query import CallbackQuery
+from .area_position import AreaPosition
+from .ton_nft import TonNft
+from .ton_nft_attribute import TonNftAttribute
+from .ton_wallet_card import TonWalletCard
+from .ton_wallet_card_sticker import TonWalletCardSticker
+from .widget_query import SharedWidgetQuery, WidgetQuery
+from .widget_query_type import (
+    WidgetQueryType,
+    WidgetQueryTypeData,
+    WidgetQueryTypeSentTransaction,
+    WidgetQueryTypeSignData,
+    WidgetQueryWallet,
+)
 from .chat_boost_updated import ChatBoostUpdated
 from .chat_shared import ChatShared
 from .copy_text_button import CopyTextButton
@@ -56,6 +71,7 @@ from .pre_checkout_query import PreCheckoutQuery
 from .purchased_paid_media import PurchasedPaidMedia
 from .reply_keyboard_markup import ReplyKeyboardMarkup
 from .reply_keyboard_remove import ReplyKeyboardRemove
+from .rich_message_button import RichMessageButton
 from .sent_guest_message import SentGuestMessage
 from .sent_web_app_message import SentWebAppMessage
 from .shipping_address import ShippingAddress
@@ -64,8 +80,12 @@ from .shipping_query import ShippingQuery
 from .switch_inline_query_chosen_chat import SwitchInlineQueryChosenChat
 from .users_shared import UsersShared
 from .web_app_info import WebAppInfo
+from .widget_public_data import (
+    WidgetPublicData,
+)
 
 __all__ = [
+    "WidgetPublicData",
     "BotAccessSettings",
     "BotCommand",
     "BotCommandScope",
@@ -78,6 +98,18 @@ __all__ = [
     "BotCommandScopeDefault",
     "CallbackGame",
     "CallbackQuery",
+    "AreaPosition",
+    "SharedWidgetQuery",
+    "TonNft",
+    "TonNftAttribute",
+    "TonWalletCard",
+    "TonWalletCardSticker",
+    "WidgetQuery",
+    "WidgetQueryType",
+    "WidgetQueryTypeData",
+    "WidgetQueryTypeSentTransaction",
+    "WidgetQueryTypeSignData",
+    "WidgetQueryWallet",
     "ChatBoostUpdated",
     "ChatShared",
     "CopyTextButton",
@@ -106,6 +138,7 @@ __all__ = [
     "PurchasedPaidMedia",
     "ReplyKeyboardMarkup",
     "ReplyKeyboardRemove",
+    "RichMessageButton",
     "SentGuestMessage",
     "SentWebAppMessage",
     "ShippingAddress",

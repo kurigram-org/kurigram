@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -26,16 +28,15 @@ import logging
 import math
 import os
 from hashlib import md5
-from tempfile import SpooledTemporaryFile
-from typing import BinaryIO, overload
-from collections.abc import Callable
-
-import aiofiles
-from aiofiles.threadpool.binary import AsyncBufferedIOBase
+from typing import TYPE_CHECKING, BinaryIO, overload
 
 import pyrogram
-from pyrogram import StopTransmission
-from pyrogram import raw
+from pyrogram import StopTransmission, raw
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pyrogram._typing import PathType
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ class SaveFile:
     @overload
     async def save_file(
         self: pyrogram.Client,
-        path: str | os.PathLike[str] | BinaryIO,
+        path: PathType | BinaryIO,
         file_id: int,
         file_part: int = 0,
         progress: Callable | None = None,
@@ -70,7 +71,7 @@ class SaveFile:
     @overload
     async def save_file(
         self: pyrogram.Client,
-        path: str | os.PathLike[str] | BinaryIO,
+        path: PathType | BinaryIO,
         file_id: None = None,
         file_part: int = 0,
         progress: Callable | None = None,
@@ -79,7 +80,7 @@ class SaveFile:
 
     async def save_file(
         self: pyrogram.Client,
-        path: str | os.PathLike[str] | BinaryIO | None,
+        path: PathType | BinaryIO | None,
         file_id: int | None = None,
         file_part: int = 0,
         progress: Callable | None = None,
@@ -162,14 +163,9 @@ class SaveFile:
             part_size = 512 * 1024
 
             if isinstance(path, (str, os.PathLike)):
-                fp = await aiofiles.open(path, "rb")
-            elif isinstance(path, (io.IOBase, SpooledTemporaryFile)):
-                # `SpooledTemporaryFile` only became an `io.IOBase` in Python 3.11 (the floor
-                #  here is 3.10), so it needs naming on its own to keep accepting it below that.
-                # `aiofiles.threadpool.wrap()` only recognizes stdlib file types (a
-                #  `SpooledTemporaryFile` or custom `io.IOBase` raises there), though both are
-                #  accepted here.
-                fp = AsyncBufferedIOBase(path, loop=None, executor=None)
+                fp = open(path, "rb")
+            elif isinstance(path, io.IOBase):
+                fp = path
             else:
                 raise ValueError(
                     "Invalid file. Expected a file path as string or a binary (not text) file pointer"
@@ -177,9 +173,9 @@ class SaveFile:
 
             file_name = getattr(fp, "name", "file.jpg")
 
-            await fp.seek(0, os.SEEK_END)
-            file_size = await fp.tell()
-            await fp.seek(0)
+            fp.seek(0, os.SEEK_END)
+            file_size = fp.tell()
+            fp.seek(0)
 
             if file_size == 0:
                 raise ValueError("File size equals to 0 B")
@@ -202,14 +198,14 @@ class SaveFile:
 
             session = await self.get_session(dc_id, is_media=True)
 
-            workers = [self.loop.create_task(worker(session)) for _ in range(workers_count)]
+            workers = [asyncio.create_task(worker(session)) for _ in range(workers_count)]
             queue = asyncio.Queue(1)
 
             try:
-                await fp.seek(part_size * file_part)
+                fp.seek(part_size * file_part)
 
                 while True:
-                    chunk = await fp.read(part_size)
+                    chunk = fp.read(part_size)
 
                     if not chunk:
                         if not is_big and not is_missing_part:
@@ -249,7 +245,7 @@ class SaveFile:
                         if inspect.iscoroutinefunction(progress):
                             await func()
                         else:
-                            await self.loop.run_in_executor(self.executor, func)
+                            await asyncio.get_running_loop().run_in_executor(self.executor, func)
             except StopTransmission:
                 raise
             except Exception as e:
@@ -261,10 +257,8 @@ class SaveFile:
 
                 await asyncio.gather(*workers)
 
-                # Only what this method opened: a file the caller handed over stays open,
-                #  the same way it did before the upload.
                 if isinstance(path, (str, os.PathLike)):
-                    await fp.close()
+                    fp.close()
 
             # Outside the `finally` on purpose: a worker only reports a failed part once it has been
             #  woken up and drained above, so a check any earlier can miss it.

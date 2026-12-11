@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -24,13 +26,9 @@ import os
 import re
 from pathlib import Path
 
-import aiofiles.os
-
 import pyrogram
-from pyrogram import raw
-from pyrogram import types
-from pyrogram import utils
-from pyrogram.errors import RPCError, MediaEmpty
+from pyrogram import raw, types, utils
+from pyrogram.errors import MediaEmpty, RPCError
 from pyrogram.file_id import FileType
 
 
@@ -65,7 +63,7 @@ class EditInlineMedia:
             ``bool``: On success, True is returned.
 
         Raises:
-            FileNotFoundError: In case a local ``pathlib.Path`` doesn't point to an existing file.
+            FileNotFoundError: In case a local ``os.PathLike`` doesn't point to an existing file.
 
         Example:
             .. code-block:: python
@@ -88,12 +86,17 @@ class EditInlineMedia:
         caption_entities = media.caption_entities
 
         is_bytes_io = isinstance(media.media, io.BytesIO)
-        is_uploaded_file = is_bytes_io or await aiofiles.os.path.isfile(media.media)
+        is_uploaded_file = is_bytes_io or os.path.isfile(media.media)
 
         if isinstance(media.media, os.PathLike) and not is_uploaded_file:
             raise FileNotFoundError(f"No such file or directory: {media.media}")
 
-        is_external_url = not is_uploaded_file and re.match("^https?://", media.media)
+        # Only a `str` can name an external URL.
+        is_external_url = bool(
+            not is_uploaded_file
+            and isinstance(media.media, str)
+            and re.match("^https?://", media.media)
+        )
 
         if is_bytes_io and not hasattr(media.media, "name"):
             media.media.name = "media"
@@ -129,7 +132,7 @@ class EditInlineMedia:
                     spoiler=media.has_spoiler,
                     attributes=[
                         raw.types.DocumentAttributeVideo(
-                            supports_streaming=media.supports_streaming or None,
+                            supports_streaming=media.supports_streaming,
                             duration=media.duration,
                             w=media.width,
                             h=media.height,
@@ -255,3 +258,6 @@ class EditInlineMedia:
                 if isinstance(e, MediaEmpty):
                     # Must wait due to a server race condition
                     await asyncio.sleep(1)
+
+        # Unreachable: the final retry either returns or re-raises above.
+        raise MediaEmpty

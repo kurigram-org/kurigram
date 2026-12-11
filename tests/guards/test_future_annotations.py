@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 """Every module that writes an annotation defers it.
 
@@ -34,7 +36,12 @@ from __future__ import annotations as _annotations
 import ast
 from itertools import chain
 
-from tests.guards.name_resolution import REPOSITORY_ROOT, hand_written_files, tooling_files
+from tests.guards.name_resolution import (
+    REPOSITORY_ROOT,
+    hand_written_files,
+    source_of,
+    tooling_files,
+)
 
 
 def writes_an_annotation(tree: ast.Module) -> bool:
@@ -65,7 +72,7 @@ def modules_that_do_not_defer() -> list[str]:
     found: list[str] = []
 
     for path in chain(hand_written_files(), tooling_files()):
-        tree = ast.parse(path.read_text(), filename=path.name)
+        tree = ast.parse(source_of(path), filename=path.name)
 
         if writes_an_annotation(tree) and not defers_its_annotations(tree):
             found.append(path.relative_to(REPOSITORY_ROOT).as_posix())
@@ -81,7 +88,7 @@ def test_the_sweep_reads_the_modules_it_claims_to() -> None:
     annotated = [
         path.relative_to(REPOSITORY_ROOT).as_posix()
         for path in chain(hand_written_files(), tooling_files())
-        if writes_an_annotation(ast.parse(path.read_text(), filename=path.name))
+        if writes_an_annotation(ast.parse(source_of(path), filename=path.name))
     ]
 
     assert len(annotated) > 700

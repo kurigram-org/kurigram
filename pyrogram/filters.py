@@ -1,28 +1,30 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
+import asyncio
 import inspect
 import re
-from typing import Final
 from re import Pattern
-from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, Final, cast
 
 import pyrogram
 from pyrogram import enums
@@ -44,84 +46,84 @@ from pyrogram.types import (
     PreCheckoutQuery,
     PurchasedPaidMedia,
     ReplyKeyboardMarkup,
+    SharedWidgetQuery,
     ShippingQuery,
     Story,
     Update,
     User,
+    WidgetQuery,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
+    from pyrogram.raw.base import Update as RawUpdate
+
+
+# A filter is handed a raw update as well as a parsed one: `Dispatcher.handler_worker`
+#  checks a `RawUpdateHandler` against the `raw.base.Update` it was dispatched on, never
+#  against a `pyrogram.types` one.
 class Filter:
-    async def __call__(self, client: pyrogram.Client, update: Update):
+    async def __call__(self, client: pyrogram.Client, update: Update | RawUpdate) -> bool:
         raise NotImplementedError
 
-    def __invert__(self):
+    def __invert__(self) -> InvertFilter:
         return InvertFilter(self)
 
-    def __and__(self, other):
+    def __and__(self, other: Filter) -> AndFilter:
         return AndFilter(self, other)
 
-    def __or__(self, other):
+    def __or__(self, other: Filter) -> OrFilter:
         return OrFilter(self, other)
 
 
+async def _resolve_filter(
+    flt: Filter,
+    client: pyrogram.Client,
+    update: Update | RawUpdate,
+) -> bool:
+    if inspect.iscoroutinefunction(flt.__call__):
+        return await flt(client, update)
+
+    # A sync custom filter returns `bool` directly; the executor cannot say so.
+    return cast(
+        "bool",
+        await asyncio.get_running_loop().run_in_executor(client.executor, flt, client, update),
+    )
+
+
 class InvertFilter(Filter):
-    def __init__(self, base):
+    def __init__(self, base: Filter) -> None:
         self.base = base
 
-    async def __call__(self, client: pyrogram.Client, update: Update):
-        if inspect.iscoroutinefunction(self.base.__call__):
-            x = await self.base(client, update)
-        else:
-            x = await client.loop.run_in_executor(client.executor, self.base, client, update)
-
-        return not x
+    async def __call__(self, client: pyrogram.Client, update: Update | RawUpdate) -> bool:
+        return not await _resolve_filter(self.base, client, update)
 
 
 class AndFilter(Filter):
-    def __init__(self, base, other):
+    def __init__(self, base: Filter, other: Filter) -> None:
         self.base = base
         self.other = other
 
-    async def __call__(self, client: pyrogram.Client, update: Update):
-        if inspect.iscoroutinefunction(self.base.__call__):
-            x = await self.base(client, update)
-        else:
-            x = await client.loop.run_in_executor(client.executor, self.base, client, update)
-
+    async def __call__(self, client: pyrogram.Client, update: Update | RawUpdate) -> bool:
         # short circuit
-        if not x:
+        if not await _resolve_filter(self.base, client, update):
             return False
 
-        if inspect.iscoroutinefunction(self.other.__call__):
-            y = await self.other(client, update)
-        else:
-            y = await client.loop.run_in_executor(client.executor, self.other, client, update)
-
-        return x and y
+        return await _resolve_filter(self.other, client, update)
 
 
 class OrFilter(Filter):
-    def __init__(self, base, other):
+    def __init__(self, base: Filter, other: Filter) -> None:
         self.base = base
         self.other = other
 
-    async def __call__(self, client: pyrogram.Client, update: Update):
-        if inspect.iscoroutinefunction(self.base.__call__):
-            x = await self.base(client, update)
-        else:
-            x = await client.loop.run_in_executor(client.executor, self.base, client, update)
-
+    async def __call__(self, client: pyrogram.Client, update: Update | RawUpdate) -> bool:
         # short circuit
-        if x:
+        if await _resolve_filter(self.base, client, update):
             return True
 
-        if inspect.iscoroutinefunction(self.other.__call__):
-            y = await self.other(client, update)
-        else:
-            y = await client.loop.run_in_executor(client.executor, self.other, client, update)
-
-        return x or y
+        return await _resolve_filter(self.other, client, update)
 
 
 CUSTOM_FILTER_NAME: Final[str] = "CustomFilter"
@@ -146,8 +148,10 @@ _WITH_A_SENDER: Final[tuple[type[Update], ...]] = (
     Message,
     PreCheckoutQuery,
     PurchasedPaidMedia,
+    SharedWidgetQuery,
     ShippingQuery,
     Story,
+    WidgetQuery,
 )
 
 _WITH_A_CHAT: Final[tuple[type[Update], ...]] = (
@@ -160,6 +164,7 @@ _WITH_A_CHAT: Final[tuple[type[Update], ...]] = (
     MessageReactionCountUpdated,
     MessageReactionUpdated,
     Story,
+    WidgetQuery,
 )
 
 _WITH_A_SENDER_CHAT: Final[tuple[type[Update], ...]] = (Message, Story)
@@ -176,7 +181,7 @@ _CAN_BE_OUTGOING: Final[tuple[type[Update], ...]] = (Message, Story)
 #  down, in `boost.from_user`.
 #
 #  Reading them here rather than renaming the attributes leaves the public API untouched.
-_IS_ITS_OWN_SENDER: Final[tuple[type[Update], ...]] = (User,)
+_IS_ITS_OWN_SENDER: Final[tuple[type[User], ...]] = (User,)
 
 _WITH_A_SENDER_NAMED_USER: Final[tuple[type[Update], ...]] = (
     BusinessConnection,
@@ -189,7 +194,7 @@ _WITH_A_SENDER_CHAT_NAMED_ACTOR_CHAT: Final[tuple[type[Update], ...]] = (Message
 _WITH_A_BOOSTER: Final[tuple[type[Update], ...]] = (ChatBoostUpdated,)
 
 
-def _sender_of(update: Update) -> User | None:
+def _sender_of(update: Update | RawUpdate) -> User | None:
     if isinstance(update, _IS_ITS_OWN_SENDER):
         return update
 
@@ -202,11 +207,11 @@ def _sender_of(update: Update) -> User | None:
     return update.from_user if isinstance(update, _WITH_A_SENDER) else None
 
 
-def _chat_of(update: Update) -> Chat | None:
+def _chat_of(update: Update | RawUpdate) -> Chat | None:
     return update.chat if isinstance(update, _WITH_A_CHAT) else None
 
 
-def _sender_chat_of(update: Update) -> Chat | None:
+def _sender_chat_of(update: Update | RawUpdate) -> Chat | None:
     if isinstance(update, _WITH_A_SENDER_CHAT):
         return update.sender_chat
 
@@ -230,14 +235,17 @@ def _is_outgoing(update: Update) -> bool:
 _WITH_A_MESSAGE: Final[tuple[type[Update], ...]] = (CallbackQuery,)
 
 
-def _message_of(update: Update) -> Message | None:
+def _message_of(update: Update | RawUpdate) -> Message | None:
     if isinstance(update, Message):
         return update
 
     return update.message if isinstance(update, _WITH_A_MESSAGE) else None
 
 
-def create(func: Callable, name: str | None = None, **kwargs) -> Filter:
+# `func` becomes the generated class's `__call__`, and every filter narrows its third
+#  parameter to the update it handles (`Message` for `text_filter`, `Update` for
+#  `private_filter`), so no one signature describes them all.
+def create(func: Callable[..., Any], name: str | None = None, **kwargs: Any) -> Filter:
     """Easily create a custom filter.
 
     Custom filters give you extra control over which updates are allowed or not to be processed by your handlers.
@@ -1195,7 +1203,7 @@ ephemeral = create(lambda _, __, message: message.ephemeral_message_id is not No
 # region command_filter
 def command(
     commands: str | list[str], prefixes: str | list[str] | None = "/", case_sensitive: bool = False
-):
+) -> Filter:
     """Filter commands, i.e.: text messages starting with "/" or any other custom prefix.
 
     Parameters:
@@ -1276,7 +1284,7 @@ def command(
 # endregion
 
 
-def regex(pattern: str | Pattern, flags: int = 0):
+def regex(pattern: str | Pattern, flags: int = 0) -> Filter:
     """Filter updates that match a given regular expression pattern.
 
     Can be applied to handlers that receive one of the following updates:
@@ -1322,8 +1330,10 @@ def regex(pattern: str | Pattern, flags: int = 0):
     )
 
 
+# `Filter.__and__`/`__or__` intentionally shadow the `set` operators here and in `chat` and
+#  `topic`: `&`/`|` must keep combining filters even though the ids live in a `set` base.
 # noinspection PyPep8Naming
-class user(Filter, set):
+class user(Filter, set):  # ty: ignore[invalid-method-override]
     """Filter updates coming from one or more users.
 
     You can use `set bound methods <https://docs.python.org/3/library/stdtypes.html#set>`_ to manipulate the
@@ -1336,7 +1346,7 @@ class user(Filter, set):
             Defaults to None (no users).
     """
 
-    def __init__(self, users: int | str | list[int | str] | None = None):
+    def __init__(self, users: int | str | list[int | str] | None = None) -> None:
         users = [] if users is None else users if isinstance(users, list) else [users]
 
         super().__init__(
@@ -1344,7 +1354,7 @@ class user(Filter, set):
             for u in users
         )
 
-    async def __call__(self, _, update: Update):
+    async def __call__(self, client: pyrogram.Client, update: Update | RawUpdate) -> bool:
         sender = _sender_of(update)
         if not sender:
             return False
@@ -1354,7 +1364,7 @@ class user(Filter, set):
 
 
 # noinspection PyPep8Naming
-class chat(Filter, set):
+class chat(Filter, set):  # ty: ignore[invalid-method-override]
     """Filter updates coming from one or more chats.
 
     You can use `set bound methods <https://docs.python.org/3/library/stdtypes.html#set>`_ to manipulate the
@@ -1367,7 +1377,7 @@ class chat(Filter, set):
             Defaults to None (no chats).
     """
 
-    def __init__(self, chats: int | str | list[int | str] | None = None):
+    def __init__(self, chats: int | str | list[int | str] | None = None) -> None:
         chats = [] if chats is None else chats if isinstance(chats, list) else [chats]
 
         super().__init__(
@@ -1375,7 +1385,7 @@ class chat(Filter, set):
             for c in chats
         )
 
-    async def __call__(self, _, update: Update):
+    async def __call__(self, client: pyrogram.Client, update: Update | RawUpdate) -> bool:
         chat_of_update = _chat_of(update)
         if not chat_of_update:
             return False
@@ -1396,7 +1406,7 @@ class chat(Filter, set):
 
 
 # noinspection PyPep8Naming
-class topic(Filter, set):
+class topic(Filter, set):  # ty: ignore[invalid-method-override]
     """Filter updates coming from one or more topics.
 
     You can use `set bound methods <https://docs.python.org/3/library/stdtypes.html#set>`_ to manipulate the
@@ -1408,12 +1418,12 @@ class topic(Filter, set):
             Defaults to None (no topics).
     """
 
-    def __init__(self, topics: int | list[int] | None = None):
+    def __init__(self, topics: int | list[int] | None = None) -> None:
         topics = [] if topics is None else topics if isinstance(topics, list) else [topics]
 
         super().__init__(t for t in topics)
 
-    async def __call__(self, _, update: Update):
+    async def __call__(self, client: pyrogram.Client, update: Update | RawUpdate) -> bool:
         message = _message_of(update)
 
         return bool(message and message.topic and message.topic.id in self)

@@ -1,29 +1,38 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
 import ast
 import pathlib
-from typing import Final
-from collections.abc import Iterator
+from typing import TYPE_CHECKING, Final
 
-from tests.guards.name_resolution import REPOSITORY_ROOT, hand_written_files, is_generated
+from tests.guards.name_resolution import (
+    REPOSITORY_ROOT,
+    hand_written_files,
+    is_generated,
+    source_of,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 # A parameter annotated `Optional` and defaulting to something else says two things at once:
 #  the caller may pass `None`, and the caller who passes nothing does not get `None`. Almost
@@ -43,6 +52,14 @@ _EXEMPTIONS: Final[dict[tuple[str, str], str]] = {
         "pyrogram/types/messages_and_media/message.py",
         "reply_markup",
     ): "`object` is the not-specified sentinel, so `None` is free to mean remove the markup.",
+    (
+        "pyrogram/storage/storage.py",
+        "value",
+    ): "`object` is the not-specified sentinel, so `None` is free to mean clear the stored value.",
+    (
+        "pyrogram/storage/sqlite_storage.py",
+        "value",
+    ): "`object` is the not-specified sentinel, so `None` is free to mean clear the stored value.",
 }
 
 
@@ -101,7 +118,7 @@ def optional_parameters_that_do_not_default_to_none() -> list[tuple[str, int, st
 
     for path in hand_written_files():
         relative = path.relative_to(REPOSITORY_ROOT).as_posix()
-        tree = ast.parse(path.read_text(), filename=relative)
+        tree = ast.parse(source_of(path), filename=relative)
 
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):

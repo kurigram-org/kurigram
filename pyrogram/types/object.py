@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -23,21 +25,35 @@ from datetime import datetime
 from enum import Enum
 from json import dumps
 
+if typing.TYPE_CHECKING:
+    import pyrogram
 
-import pyrogram
+
+def _public_attributes(instance: Object) -> dict[str, typing.Any]:
+    return {
+        attribute: value
+        for attribute, value in instance.__dict__.items()
+        if not attribute.startswith("_")
+    }
 
 
 class Object:
+    """Base class for types such as messages, chats, and users.
+
+    It provides text representations of public attributes and stores the
+    :obj:`~pyrogram.Client` instance used by bound methods.
+    """
+
     def __init__(self, client: pyrogram.Client | None = None):
         self._client = client
 
     def bind(self, client: pyrogram.Client):
-        """Bind a Client instance to this and to all nested Pyrogram objects.
+        """Bind a Client instance to this and to all nested Kurigram objects.
 
         Parameters:
             client (:obj:`~pyrogram.Client`):
                 The Client instance to bind this object with. Useful to re-enable bound methods after serializing and
-                deserializing Pyrogram objects with ``repr`` and ``eval``.
+                deserializing Kurigram objects with ``repr`` and ``eval``.
         """
         self._client = client
 
@@ -93,17 +109,12 @@ class Object:
         )
 
     def __eq__(self, other: object) -> bool:
-        for attr in self.__dict__:
-            try:
-                if attr.startswith("_"):
-                    continue
+        # Comparing attribute values alone makes an attribute-less type equal to anything,
+        #  `None` and `42` included; `NotImplemented` leaves the verdict to the other operand.
+        if type(other) is not type(self):
+            return NotImplemented
 
-                if getattr(self, attr) != getattr(other, attr):
-                    return False
-            except AttributeError:
-                return False
-
-        return True
+        return _public_attributes(self) == _public_attributes(other)
 
     # Equality is by mutable attribute value (see `__eq__` above), so a stable hash across
     #  the object's lifetime cannot be guaranteed. Declared explicitly rather than relying on

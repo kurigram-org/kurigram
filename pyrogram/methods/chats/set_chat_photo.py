@@ -1,34 +1,34 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
 import os
-from pathlib import Path
-from typing import BinaryIO
-
-import aiofiles.os
+from typing import TYPE_CHECKING, BinaryIO
 
 import pyrogram
-from pyrogram import raw
-from pyrogram import utils
-from pyrogram import types
+from pyrogram import raw, types, utils
 from pyrogram.file_id import FileType
+
+if TYPE_CHECKING:
+    from pyrogram._typing import PathType
 
 
 class SetChatPhoto:
@@ -36,8 +36,8 @@ class SetChatPhoto:
         self: pyrogram.Client,
         chat_id: int | str,
         *,
-        photo: str | Path | BinaryIO | None = None,
-        video: str | Path | BinaryIO | None = None,
+        photo: PathType | BinaryIO | None = None,
+        video: PathType | BinaryIO | None = None,
         video_start_ts: float | None = None,
     ) -> types.Message | None:
         """Set a new chat photo or video (H.264/MPEG-4 AVC video, max 5 seconds).
@@ -53,12 +53,12 @@ class SetChatPhoto:
             chat_id (``int`` | ``str``):
                 Unique identifier (int) or username (str) of the target chat.
 
-            photo (``str`` | ``pathlib.Path`` | ``BinaryIO``, *optional*):
+            photo (``str`` | ``os.PathLike`` | ``BinaryIO``, *optional*):
                 New chat photo. You can pass a :obj:`~pyrogram.types.Photo` file_id, a file path to upload a new photo
                 from your local machine or a binary file-like object with its attribute
                 ".name" set for in-memory uploads.
 
-            video (``str`` | ``pathlib.Path`` | ``BinaryIO``, *optional*):
+            video (``str`` | ``os.PathLike`` | ``BinaryIO``, *optional*):
                 New chat video. You can pass a :obj:`~pyrogram.types.Video` file_id, a file path to upload a new video
                 from your local machine or a binary file-like object with its attribute
                 ".name" set for in-memory uploads.
@@ -72,7 +72,7 @@ class SetChatPhoto:
 
         Raises:
             ValueError: if a chat_id belongs to user.
-            FileNotFoundError: In case a local ``pathlib.Path`` doesn't point to an existing file.
+            FileNotFoundError: In case a local ``os.PathLike`` doesn't point to an existing file.
 
         Example:
             .. code-block:: python
@@ -93,7 +93,7 @@ class SetChatPhoto:
         peer = await self.resolve_peer(chat_id)
 
         if isinstance(photo, (str, os.PathLike)):
-            if await aiofiles.os.path.isfile(photo):
+            if os.path.isfile(photo):
                 photo = raw.types.InputChatUploadedPhoto(
                     file=await self.save_file(photo),
                     video=await self.save_file(video),

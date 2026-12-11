@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -22,7 +24,6 @@ import asyncio
 import logging
 from typing import Final
 
-from pyrogram import utils
 from pyrogram.connection.proxy import Proxy, uses_random_padding
 from pyrogram.connection.transport import TCP, TCPAbridged, TCPIntermediatePadded
 
@@ -71,7 +72,6 @@ class Connection:
         media: bool = False,
         protocol_factory: type[TCP] = TCPAbridged,
         crypto_executor_workers: int = 1,
-        loop: asyncio.AbstractEventLoop | None = None,
     ) -> None:
         self.dc_id = dc_id
         self.server_address = server_address
@@ -95,18 +95,12 @@ class Connection:
         self.protocol: TCP | None = None
         self._protocol_dc_id = _protocol_dc_id(dc_id, test_mode=test_mode, media=media)
 
-        if isinstance(loop, asyncio.AbstractEventLoop):
-            self.loop = loop
-        else:
-            self.loop = utils.get_event_loop()
-
     async def connect(self) -> None:
         for _ in range(Connection.MAX_CONNECTION_ATTEMPTS):
             self.protocol = self.protocol_factory(
                 ipv6=self.ipv6,
                 proxy=self.proxy,
                 crypto_executor_workers=self.crypto_executor_workers,
-                loop=self.loop,
                 dc_id=self._protocol_dc_id,
             )
 

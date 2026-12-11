@@ -1,7 +1,7 @@
 Available Methods
 =================
 
-This page is about Pyrogram methods. All the methods listed here are bound to a :class:`~pyrogram.Client` instance,
+This page is about Kurigram methods. All the methods listed here are bound to a :class:`~pyrogram.Client` instance,
 except for :meth:`~pyrogram.idle()` and :meth:`~pyrogram.compose()`, which are special functions that can be found in
 the main package directly.
 
@@ -36,14 +36,12 @@ Utilities
 .. autosummary::
     :nosignatures:
 
-    idle
-    compose
+    {functions}
 
 .. toctree::
     :hidden:
 
-    idle
-    compose
+    {functions}
 
 .. currentmodule:: pyrogram.Client
 
@@ -59,6 +57,19 @@ Messages
     :hidden:
 
     {messages}
+
+Stickers
+--------
+
+.. autosummary::
+    :nosignatures:
+
+    {stickers}
+
+.. toctree::
+    :hidden:
+
+    {stickers}
 
 Folders
 -------
@@ -241,6 +252,32 @@ Account
     :hidden:
 
     {account}
+
+Newsfeed
+--------
+
+.. autosummary::
+    :nosignatures:
+
+    {newsfeed}
+
+.. toctree::
+    :hidden:
+
+    {newsfeed}
+
+Wallet
+------
+
+.. autosummary::
+    :nosignatures:
+
+    {wallet}
+
+.. toctree::
+    :hidden:
+
+    {wallet}
 
 Advanced
 --------

@@ -1,25 +1,26 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
@@ -36,6 +37,9 @@ from pyrogram.errors import (
     UnknownError,
 )
 from tests.unit.errors import RPC_NAME, raise_it
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 ATTRIBUTES: Final[tuple[str, ...]] = ("ID", "CODE", "NAME", "MESSAGE")
 
@@ -143,6 +147,129 @@ def test_a_known_error_records_nothing(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 @pytest.mark.parametrize(
+    ("code", "message", "error_type", "expected_parameter", "expected_raw_text"),
+    [
+        pytest.param(
+            420,
+            "FLOOD_WAIT_42",
+            FloodWait,
+            42,
+            "[420 FLOOD_WAIT_42]",
+            id="a-known-id-with-a-number",
+        ),
+        pytest.param(
+            403,
+            "RECAPTCHA_CHECK_signup",
+            RecaptchaCheck,
+            "signup",
+            "[403 RECAPTCHA_CHECK_signup]",
+            id="a-known-id-with-text",
+        ),
+        pytest.param(
+            400,
+            "PEER_ID_INVALID",
+            PeerIdInvalid,
+            None,
+            "[400 PEER_ID_INVALID]",
+            id="a-known-id-with-nothing",
+        ),
+        pytest.param(
+            400,
+            "SOMETHING_THE_SCHEMA_DOES_NOT_KNOW",
+            BadRequest,
+            None,
+            "[400 SOMETHING_THE_SCHEMA_DOES_NOT_KNOW]",
+            id="a-known-code-with-an-unknown-id",
+        ),
+        pytest.param(
+            999,
+            "A_CODE_THAT_IS_NOT_IN_THE_SCHEMA",
+            UnknownError,
+            None,
+            "[999 A_CODE_THAT_IS_NOT_IN_THE_SCHEMA]",
+            id="an-unknown-code",
+        ),
+    ],
+)
+def test_every_error_keeps_the_raw_error_beside_its_parameter(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    code: int,
+    message: str,
+    error_type: type[RPCError],
+    expected_parameter: int | str | None,
+    expected_raw_text: str,
+) -> None:
+    # Two of the rows are unknown errors, which append to `unknown_errors.txt` in the working
+    #  directory.
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(error_type) as raised:
+        raise_it(code, message=message)
+
+    error = raised.value
+
+    # The raw error is what a known id blanks out: `FLOOD_WAIT_X` says nothing about the 42.
+    assert error.parameter == expected_parameter
+    assert (error.raw.error_code, error.raw.error_message) == (code, message)
+    assert error.raw_text == expected_raw_text
+
+
+def test_the_raw_error_keeps_the_sign_and_its_text_drops_it() -> None:
+    with pytest.raises(FloodWait) as raised:
+        raise_it(-420, message="FLOOD_WAIT_42")
+
+    error = raised.value
+
+    # The sign is the transport's, not the error's, and `CODE` drops it too. The object is what
+    #  came off the wire, so it is the one place the sign survives.
+    assert error.raw.error_code == -420
+    assert error.raw_text == "[420 FLOOD_WAIT_42]"
+
+
+def test_an_error_built_by_hand_has_no_raw_error() -> None:
+    error = FloodWait(42)
+
+    assert (error.raw, error.raw_text) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("code", "message", "error_type", "is_unknown"),
+    [
+        pytest.param(420, "FLOOD_WAIT_42", FloodWait, False, id="a-known-id"),
+        pytest.param(
+            400,
+            "SOMETHING_THE_SCHEMA_DOES_NOT_KNOW",
+            BadRequest,
+            True,
+            id="a-known-code-with-an-unknown-id",
+        ),
+        pytest.param(
+            999,
+            "A_CODE_THAT_IS_NOT_IN_THE_SCHEMA",
+            UnknownError,
+            True,
+            id="an-unknown-code",
+        ),
+    ],
+)
+def test_an_error_says_whether_anything_could_name_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    code: int,
+    message: str,
+    error_type: type[RPCError],
+    is_unknown: bool,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(error_type) as raised:
+        raise_it(code, message=message)
+
+    assert raised.value.is_unknown is is_unknown
+
+
+@pytest.mark.parametrize(
     ("value", "expected"),
     [
         pytest.param("42", 42, id="digits-become-a-number"),
@@ -160,10 +287,30 @@ def test_value_keeps_whatever_is_not_a_number(
     assert type(error.value) is type(expected)
 
 
-def test_value_can_also_hold_the_raw_error_object() -> None:
-    rpc_error = raw.types.RpcError(error_code=400, error_message="PEER_ID_INVALID")
+def test_the_raw_error_can_also_arrive_as_the_value(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
 
-    assert RPCError(rpc_error).value is rpc_error
+    rpc_error = raw.types.RpcError(error_code=400, error_message="PEER_ID_INVALID")
+    error = RPCError(rpc_error)
+
+    # The whole error is no parameter of a message, so it lands on the raw side wherever it was
+    #  passed, and `value` reads it there as it does for an error nothing could name.
+    assert (error.parameter, error.raw, error.is_unknown) == (None, rpc_error, True)
+    assert error.value == "[400 PEER_ID_INVALID]"
+
+    # Only what `raise_it()` could not name is recorded; a caller handing the object over is
+    #  reporting no gap in the tables.
+    assert not (tmp_path / "unknown_errors.txt").exists()
+
+
+def test_value_cannot_be_written_to() -> None:
+    error = FloodWait(42)
+
+    with pytest.raises(AttributeError):
+        error.value = 43
 
 
 @pytest.mark.parametrize(

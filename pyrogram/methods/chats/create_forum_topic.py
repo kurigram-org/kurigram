@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -26,11 +28,12 @@ class CreateForumTopic:
     async def create_forum_topic(
         self: pyrogram.Client,
         chat_id: int | str,
-        title: str,
+        name: str,
         icon_color: int | None = None,
-        icon_emoji_id: int | None = None,
-    ) -> types.ForumTopicCreated:
-        """Create a new forum topic.
+        icon_custom_emoji_id: str | None = None,
+    ) -> types.ForumTopic:
+        """Use this method to create a topic in a forum supergroup chat or a private chat with a user.
+        In the case of a supergroup chat the bot must be an administrator in the chat for this to work and must have the `can_manage_topics` administrator right.
 
         .. include:: /_includes/usable-by/users-bots.rst
 
@@ -38,31 +41,44 @@ class CreateForumTopic:
             chat_id (``int`` | ``str``):
                 Unique identifier (int) or username (str) of the target chat.
 
-            title (``str``):
-                The forum topic title.
+            name (``str``):
+                Topic name, 1-128 characters.
 
             icon_color (``int``, *optional*):
-                The color of forum topic icon.
+                Color of the topic icon in RGB format.
+                Currently, must be one of 7322096 (0x6FB9F0), 16766590 (0xFFD67E), 13338331 (0xCB86DB), 9367192 (0x8EEE98), 16749490 (0xFF93B2), or 16478047 (0xFB6F5F).
 
-            icon_emoji_id (``int``, *optional*):
-                Unique identifier of the custom emoji shown as the topic icon
+            icon_custom_emoji_id (``str``, *optional*):
+                Unique identifier of the custom emoji shown as the topic icon.
 
         Returns:
-            :obj:`~pyrogram.types.ForumTopicCreated`: On success, a forum_topic_created object is returned.
+            :obj:`~pyrogram.types.ForumTopic`: On success, information about the created topic is returned.
 
         Example:
             .. code-block:: python
 
-                await app.create_forum_topic(chat_id=chat_id, title="Topic Title")
+                await app.create_forum_topic(chat_id=chat_id, name="Topic Name")
         """
         r = await self.invoke(
             raw.functions.messages.CreateForumTopic(
                 peer=await self.resolve_peer(chat_id),
-                title=title,
+                title=name,
                 random_id=self.rnd_id(),
                 icon_color=icon_color,
-                icon_emoji_id=icon_emoji_id,
+                icon_emoji_id=int(icon_custom_emoji_id)
+                if icon_custom_emoji_id is not None
+                else None,
             )
         )
 
-        return types.ForumTopicCreated._parse(r.updates[1].message)
+        users = {i.id: i for i in r.users}
+        chats = {i.id: i for i in r.chats}
+
+        topic = await types.ForumTopic._parse_message(
+            client=self, message=r.updates[1].message, users=users, chats=chats
+        )
+        # The reply always carries the `MessageActionTopicCreate` service message.
+        if topic is None:
+            raise ValueError("The server answered without a topic creation message")
+
+        return topic

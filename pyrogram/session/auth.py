@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -24,13 +26,16 @@ import time
 from hashlib import sha1
 from io import BytesIO
 from os import urandom
+from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import raw
-from pyrogram.connection import Connection
-from pyrogram.crypto import aes, rsa, prime
+from pyrogram import raw, utils
+from pyrogram.crypto import aes, prime, rsa
 from pyrogram.errors import SecurityCheckMismatch
-from pyrogram.raw.core import TLObject, Long, Int
+from pyrogram.raw.core import Int, Long, TLObject
+
+if TYPE_CHECKING:
+    from pyrogram.connection import Connection
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +55,6 @@ class Auth:
         self.proxy = client.proxy
         self.connection_factory = client.connection_factory
         self.protocol_factory = client.protocol_factory
-        self.loop = client.loop
 
         self.connection: Connection | None = None
 
@@ -93,7 +97,6 @@ class Auth:
                 proxy=self.proxy,
                 media=False,
                 protocol_factory=self.protocol_factory,
-                loop=self.loop,
             )
 
             try:
@@ -280,7 +283,7 @@ class Auth:
                 log.debug("Nonce fields check: OK")
 
                 # Step 9
-                server_salt = aes.xor(new_nonce[:8], server_nonce[:8])
+                server_salt = utils.xor(new_nonce[:8], server_nonce[:8])
 
                 log.debug("Server salt: %s", int.from_bytes(server_salt, "little"))
 

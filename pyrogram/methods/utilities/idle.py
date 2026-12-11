@@ -1,33 +1,30 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 import asyncio
 import logging
 import signal
-from signal import signal as signal_fn, SIGINT, SIGTERM, SIGABRT
-from pyrogram.utils import get_event_loop
+from contextlib import suppress
+from signal import getsignal, signal as set_signal
 
 log = logging.getLogger(__name__)
-
-# Signal number to name
-signals = {
-    k: v for v, k in signal.__dict__.items() if v.startswith("SIG") and not v.startswith("SIG_")
-}
 
 
 async def idle():
@@ -69,19 +66,27 @@ async def idle():
 
             asyncio.run(main())
     """
-    task = None
+    loop = asyncio.get_running_loop()
+    stopped = asyncio.Event()
 
     def signal_handler(signum, __):
-        log.info(f"Stop signal received ({signals[signum]}). Exiting...")
-        get_event_loop().call_soon_threadsafe(task.cancel)
+        log.info("Stop signal received (%s). Exiting...", signal.Signals(signum).name)
+        loop.call_soon_threadsafe(stopped.set)
 
-    for s in (SIGINT, SIGTERM, SIGABRT):
-        signal_fn(s, signal_handler)
+    replaced = {}
+    try:
+        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGABRT):
+            previous = getsignal(signum)
+            if previous is None:
+                # Python cannot restore a handler installed by native code.
+                continue
+            set_signal(signum, signal_handler)
+            replaced[signum] = previous
 
-    while True:
-        task = asyncio.create_task(asyncio.sleep(600))
-
-        try:
-            await task
-        except asyncio.CancelledError:
-            break
+        with suppress(asyncio.CancelledError):
+            await stopped.wait()
+    finally:
+        # Restore the previous handlers before the caller can close the loop.
+        # Otherwise a later signal would schedule a callback on a closed loop.
+        for signum, handler in replaced.items():
+            set_signal(signum, handler)

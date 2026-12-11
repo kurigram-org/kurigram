@@ -1,29 +1,34 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from datetime import datetime
+from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw, utils
 
 from ..object import Object
+
+if TYPE_CHECKING:
+    from datetime import datetime, timedelta
 
 
 class EmojiStatus(Object):
@@ -33,8 +38,9 @@ class EmojiStatus(Object):
         custom_emoji_id (``str``, *optional*):
             Custom emoji id.
 
-        until_date (:py:obj:`~datetime.datetime`, *optional*):
+        until_date (:py:obj:`~datetime.datetime` | :py:obj:`~datetime.timedelta`, *optional*):
             Valid until date.
+            A :py:obj:`~datetime.timedelta` is counted from now.
 
         title (``str``, *optional*):
             Title of the collectible.
@@ -67,7 +73,7 @@ class EmojiStatus(Object):
         client: pyrogram.Client | None = None,
         custom_emoji_id: str | None = None,
         gift_id: int | None = None,
-        until_date: datetime | None = None,
+        until_date: datetime | timedelta | None = None,
         title: str | None = None,
         name: str | None = None,
         pattern_custom_emoji_id: str | None = None,

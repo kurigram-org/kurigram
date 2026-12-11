@@ -1,29 +1,33 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
 import json
 import re
 import shutil
-from functools import partial
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, Final, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 # from autoflake import fix_code
 # from black import format_str, FileMode
@@ -43,6 +47,16 @@ INT_RE = re.compile(r"int(\d+)")
 
 CORE_TYPES = ["int", "long", "int128", "int256", "double", "bytes", "string", "Bool", "true"]
 
+# The TL core return types have no module under `raw.base`: `Bool`, `int` and `long` decode
+#  to Python builtins, and `future_salts` is hand-written in `pyrogram/raw/core` because its
+#  constructor is parsed manually (see `source/sys_msgs.tl`).
+CORE_RETURN_TYPE_HINTS: Final[Mapping[str, str]] = {
+    "Bool": "bool",
+    "int": "int",
+    "long": "int",
+    "FutureSalts": "raw.core.FutureSalts",
+}
+
 WARNING = """
 # # # # # # # # # # # # # # # # # # # # # # # #
 #               !!! WARNING !!!               #
@@ -51,21 +65,12 @@ WARNING = """
 # # # # # # # # # # # # # # # # # # # # # # # #
 """.strip()
 
-# noinspection PyShadowingBuiltins
-open = partial(open, encoding="utf-8")
-
 types_to_constructors = {}
 types_to_functions = {}
 constructors_to_functions = {}
 namespaces_to_types = {}
 namespaces_to_constructors = {}
 namespaces_to_functions = {}
-
-try:
-    with open("docs.json") as f:
-        docs = json.load(f)
-except FileNotFoundError:
-    docs = {"type": {}, "constructor": {}, "method": {}}
 
 
 class Combinator(NamedTuple):
@@ -103,14 +108,24 @@ def qualified_name(qualtype: str) -> str:
     return ".".join([namespace, name]).strip(".")
 
 
+def resolved_return_type(name: str) -> str:
+    """`raw.base.<Type>` for a schema type, the real Python type for a TL core one"""
+    return CORE_RETURN_TYPE_HINTS.get(name, f"raw.base.{qualified_name(name)}")
+
+
 # noinspection PyShadowingBuiltins, PyShadowingNames
 def get_return_type_hint(qualtype: str) -> str:
     """Get return type hint for generic TLObject"""
+    # `X` is the schema's own type variable, declared `{X:Type}` and bound by the `!X` argument:
+    #  the function returns whatever the query it wraps returns. `ReturnType` names a real object
+    #  the generated module imports, so unlike the branches below it is not quoted.
+    if qualtype == "X":
+        return "ReturnType"
+
     if qualtype.startswith("Vector"):
-        element = qualified_name(vector_element(qualtype))
-        hint = f"list[raw.base.{element}]"
+        hint = f"list[{resolved_return_type(vector_element(qualtype))}]"
     else:
-        hint = f"raw.base.{qualified_name(qualtype)}"
+        hint = resolved_return_type(qualtype)
 
     # This goes in `class X(TLObject[...])`, a base-class subscript, not an annotation, so
     #  the future import does not defer it: unquoted, `raw` is `TYPE_CHECKING`-only and it
@@ -140,8 +155,13 @@ def get_type_hint(type: str) -> str:
         else:  # bytes and object
             type = "bytes"
 
-    if type in ["Object", "!X"]:
+    if type == "Object":
         return "TLObject"
+
+    # The query a schema-generic function wraps. Carrying the variable here is what binds it,
+    #  so `InvokeWithoutUpdates(query=GetHistory(...))` is a `TLObject` of the query's own type.
+    if type == "!X":
+        return "TLObject[ReturnType]"
 
     if re.match("^vector", type, re.I):
         is_core = True
@@ -235,20 +255,26 @@ def indent_desc(desc: str, indent: str = "    ") -> str:
 
 # noinspection PyShadowingBuiltins
 def start(format: bool = False):
+    try:
+        with (HOME_PATH / "docs.json").open(encoding="utf-8") as f:
+            docs = json.load(f)
+    except FileNotFoundError:
+        docs = {"type": {}, "constructor": {}, "method": {}}
+
     shutil.rmtree(DESTINATION_PATH / "types", ignore_errors=True)
     shutil.rmtree(DESTINATION_PATH / "functions", ignore_errors=True)
     shutil.rmtree(DESTINATION_PATH / "base", ignore_errors=True)
 
     with (
-        open(HOME_PATH / "source/auth_key.tl") as f1,
-        open(HOME_PATH / "source/sys_msgs.tl") as f2,
-        open(HOME_PATH / "source/main_api.tl") as f3,
+        open(HOME_PATH / "source/auth_key.tl", encoding="utf-8") as f1,
+        open(HOME_PATH / "source/sys_msgs.tl", encoding="utf-8") as f2,
+        open(HOME_PATH / "source/main_api.tl", encoding="utf-8") as f3,
     ):
         schema = (f1.read() + f2.read() + f3.read()).splitlines()
 
     with (
-        open(HOME_PATH / "template/type.txt") as f1,
-        open(HOME_PATH / "template/combinator.txt") as f2,
+        open(HOME_PATH / "template/type.txt", encoding="utf-8") as f1,
+        open(HOME_PATH / "template/combinator.txt", encoding="utf-8") as f2,
     ):
         type_tmpl = f1.read()
         combinator_tmpl = f2.read()
@@ -396,7 +422,7 @@ def start(format: bool = False):
                 f"            " + references
             )
 
-        with open(dir_path / f"{snake(module)}.py", "w") as f:
+        with open(dir_path / f"{snake(module)}.py", "w", encoding="utf-8") as f:
             f.write(
                 type_tmpl.format(
                     notice=notice,
@@ -428,23 +454,18 @@ def start(format: bool = False):
         docstring_args = []
 
         if c.section == "functions":
-            combinator_docs = docs["method"]
+            combinator_doc = docs["method"].get(c.qualname, {})
         else:
-            combinator_docs = docs["constructor"]
+            combinator_doc = docs["constructor"].get(c.qualname, {})
 
         for arg in sorted_args:
             arg_name, arg_type = arg
             is_optional = FLAGS_RE.match(arg_type)
             arg_type = arg_type.split("?")[-1]
 
-            arg_docs = combinator_docs.get(c.qualname, None)
-
-            if arg_docs:
-                arg_docs = indent_desc(
-                    arg_docs["params"].get(arg_name, "N/A"), indent="            "
-                )
-            else:
-                arg_docs = "N/A"
+            arg_docs = indent_desc(
+                combinator_doc.get("params", {}).get(arg_name, "N/A"), indent="            "
+            )
 
             docstring_args.append(
                 "{} ({}{}):\n            {}\n".format(
@@ -456,17 +477,11 @@ def start(format: bool = False):
             )
 
         if c.section == "types":
-            constructor_docs = docs["constructor"].get(c.qualname, None)
-
-            if constructor_docs:
-                constructor_docs = constructor_docs["desc"]
-            else:
-                constructor_docs = "Telegram API type."
-
+            constructor_docs = combinator_doc.get("desc", "Telegram API type.")
             docstring += indent_desc(constructor_docs) + "\n"
             docstring += f"\n    Constructor of :obj:`~pyrogram.raw.base.{c.qualtype}`."
         else:
-            function_docs = docs["method"].get(c.qualname, None)
+            function_docs = combinator_doc
 
             if function_docs:
                 docstring += indent_desc(function_docs.get("desc", "").strip()) + "\n"
@@ -498,6 +513,16 @@ def start(format: bool = False):
         )
 
         if c.section == "functions":
+            if errors := combinator_doc.get("errors"):
+                docstring += "\n    Raises:\n"
+                for error in errors:
+                    description = (
+                        error["description"].replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+                    )
+                    docstring += (
+                        f"        :obj:`~pyrogram.errors.{error['exception']}`: {description}\n"
+                    )
+
             docstring += "\n    Returns:\n        " + get_docstring_arg_type(c.qualtype)
         else:
             references, count = get_references(c.qualname, "constructors")
@@ -519,6 +544,7 @@ def start(format: bool = False):
 
             if re.match(r"flags\d?", arg_name) and arg_type == "#":
                 write_flags = []
+                flag_fields: dict[str, list[tuple[str, str]]] = {}
 
                 for i in c.args:
                     flag = FLAGS_RE_2.match(i[1])
@@ -527,7 +553,9 @@ def start(format: bool = False):
                         if arg_name != f"flags{flag.group(1)}":
                             continue
 
-                        if flag.group(3) == "true" or flag.group(3).startswith("Vector"):
+                        flag_fields.setdefault(flag.group(2), []).append((i[0], flag.group(3)))
+
+                        if flag.group(3) == "true":
                             write_flags.append(
                                 f"{arg_name} |= (1 << {flag.group(2)}) if self.{i[0]} else 0"
                             )
@@ -535,6 +563,24 @@ def start(format: bool = False):
                             write_flags.append(
                                 f"{arg_name} |= (1 << {flag.group(2)}) if self.{i[0]} is not None else 0"
                             )
+
+                for bit, members in flag_fields.items():
+                    if len(members) < 2:
+                        continue
+
+                    # Flag-only fields have no payload. Setting the bit requires every payload field.
+                    payload_fields = [name for name, field_type in members if field_type != "true"]
+                    if not payload_fields:
+                        continue
+
+                    missing = " or ".join(f"self.{name} is None" for name in payload_fields)
+                    required = ", ".join(payload_fields)
+                    write_flags.extend(
+                        [
+                            f"if {arg_name} & (1 << {bit}) and ({missing}):",
+                            f'    raise ValueError("{c.name} requires all of: {required}")',
+                        ]
+                    )
 
                 write_flags = "\n        ".join(
                     [
@@ -566,16 +612,16 @@ def start(format: bool = False):
                     sub_type = arg_type.split("<")[1][:-1]
 
                     write_types += "\n        "
-                    write_types += f"if self.{arg_name}:\n            "
+                    write_types += f"if self.{arg_name} is not None:\n            "
                     write_types += "b.write(Vector(self.{}{}))\n        ".format(
                         arg_name, f", {sub_type.title()}" if sub_type in CORE_TYPES else ""
                     )
 
                     read_types += "\n        "
                     read_types += (
-                        "{} = TLObject.read(b{}) if flags{} & (1 << {}) else []\n        ".format(
+                        "{} = TLObject.read(b{}) if flags{} & (1 << {}) else None\n        ".format(
                             arg_name,
-                            f", {sub_type.title()}" if sub_type in CORE_TYPES else "",
+                            f", {sub_type.title()}" if sub_type in CORE_TYPES else ", TLObject",
                             number,
                             index,
                         )
@@ -604,7 +650,8 @@ def start(format: bool = False):
 
                     read_types += "\n        "
                     read_types += "{} = TLObject.read(b{})\n        ".format(
-                        arg_name, f", {sub_type.title()}" if sub_type in CORE_TYPES else ""
+                        arg_name,
+                        f", {sub_type.title()}" if sub_type in CORE_TYPES else ", TLObject",
                     )
                 else:
                     write_types += "\n        "
@@ -622,6 +669,9 @@ def start(format: bool = False):
         else:
             generic_type = ""
 
+        # Only a schema-generic function writes `ReturnType`, so only its module imports it.
+        return_type_import = ", ReturnType" if c.qualtype == "X" else ""
+
         compiled_combinator = combinator_tmpl.format(
             notice=notice,
             warning=WARNING,
@@ -636,6 +686,7 @@ def start(format: bool = False):
             write_types=write_types,
             return_arguments=return_arguments,
             generic_type=generic_type,
+            return_type_import=return_type_import,
         )
 
         directory = "types" if c.section == "types" else c.section
@@ -649,7 +700,7 @@ def start(format: bool = False):
         if module == "Updates":
             module = "UpdatesT"
 
-        with open(dir_path / f"{snake(module)}.py", "w") as f:
+        with open(dir_path / f"{snake(module)}.py", "w", encoding="utf-8") as f:
             f.write(compiled_combinator)
 
         d = namespaces_to_constructors if c.section == "types" else namespaces_to_functions
@@ -660,7 +711,9 @@ def start(format: bool = False):
         d[c.namespace].append(c.name)
 
     for namespace, types in namespaces_to_types.items():
-        with open(DESTINATION_PATH / "base" / namespace / "__init__.py", "w") as f:
+        with open(
+            DESTINATION_PATH / "base" / namespace / "__init__.py", "w", encoding="utf-8"
+        ) as f:
             f.write(f"{notice}\n\n")
             f.write(f"{WARNING}\n\n")
 
@@ -676,7 +729,9 @@ def start(format: bool = False):
                 f.write(f"from . import {', '.join(filter(bool, namespaces_to_types))}")
 
     for namespace, types in namespaces_to_constructors.items():
-        with open(DESTINATION_PATH / "types" / namespace / "__init__.py", "w") as f:
+        with open(
+            DESTINATION_PATH / "types" / namespace / "__init__.py", "w", encoding="utf-8"
+        ) as f:
             f.write(f"{notice}\n\n")
             f.write(f"{WARNING}\n\n")
 
@@ -692,7 +747,9 @@ def start(format: bool = False):
                 f.write(f"from . import {', '.join(filter(bool, namespaces_to_constructors))}\n")
 
     for namespace, types in namespaces_to_functions.items():
-        with open(DESTINATION_PATH / "functions" / namespace / "__init__.py", "w") as f:
+        with open(
+            DESTINATION_PATH / "functions" / namespace / "__init__.py", "w", encoding="utf-8"
+        ) as f:
             f.write(f"{notice}\n\n")
             f.write(f"{WARNING}\n\n")
 
