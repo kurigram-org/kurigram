@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 
 """Nothing that binds to an event loop is built once and kept.
@@ -30,10 +32,12 @@ from __future__ import annotations as _annotations
 
 import ast
 from dataclasses import dataclass
-from typing import Final
-from collections.abc import Iterator
+from typing import TYPE_CHECKING, Final
 
-from tests.guards.name_resolution import REPOSITORY_ROOT
+from tests.guards.name_resolution import REPOSITORY_ROOT, source_of
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 _SWEPT: Final[tuple[str, ...]] = (
     "pyrogram/client.py",
@@ -133,7 +137,7 @@ def primitives_never_rebuilt(tree: ast.Module, *, file: str) -> list[Attribute]:
 
 def swept() -> Iterator[tuple[str, ast.Module]]:
     for file in _SWEPT:
-        yield file, ast.parse((REPOSITORY_ROOT / file).read_text(), filename=file)
+        yield file, ast.parse(source_of(REPOSITORY_ROOT / file), filename=file)
 
 
 def test_every_loop_bound_primitive_is_rebuilt_somewhere() -> None:

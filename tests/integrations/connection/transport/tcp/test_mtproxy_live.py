@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 
 """End-to-end smoke test for the classic MTProxy scheme against a real,
@@ -36,18 +38,19 @@ Skipped unless the environment carries a proxy to run against. Fill in
 
 from __future__ import annotations as _annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from pyrogram import Client
-from pyrogram.connection.proxy import MTProxy
-from pyrogram.connection.transport.tcp import TCP
 from pyrogram.session.auth import Auth
-
 from tests.integrations.connection.transport.tcp.conftest import (
     AUTH_KEY_SIZE,
     MTPROTO_PORT,
     round_trip_req_pq_multi,
 )
+
+if TYPE_CHECKING:
+    from pyrogram import Client
+    from pyrogram.connection.proxy import MTProxy
+    from pyrogram.connection.transport.tcp import TCP
 
 # `Auth` dials the proxy rather than this address, but the signature still
 #  requires both halves.

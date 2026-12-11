@@ -1,28 +1,34 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
+
+from typing import TYPE_CHECKING
 
 from collections.abc import AsyncGenerator
 
 import pyrogram
-from pyrogram import raw
-from pyrogram import types
+from pyrogram import raw, types
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
 
 
 class GetChatEventLog:
@@ -32,7 +38,7 @@ class GetChatEventLog:
         query: str = "",
         offset_id: int = 0,
         limit: int = 0,
-        filters: types.ChatEventFilter | None = None,
+        filters: types.ChatEventLogFilters | None = None,
         user_ids: list[int | str] | None = None,
     ) -> AsyncGenerator[types.ChatEvent, None]:
         """Get the actions taken by chat members and administrators in the last 48h.
@@ -58,7 +64,7 @@ class GetChatEventLog:
                 Maximum amount of events to be returned.
                 By default, all events will be returned.
 
-            filters (:obj:`~pyrogram.types.ChatEventFilter`, *optional*):
+            filters (:obj:`~pyrogram.types.ChatEventLogFilters`, *optional*):
                 The types of events to return.
                 By default, all types will be returned.
 
@@ -72,7 +78,18 @@ class GetChatEventLog:
         Example:
             .. code-block:: python
 
+                # Get all events
                 async for event in app.get_chat_event_log(chat_id):
+                    print(event)
+
+                # Return only member join and leave events
+                async for event in app.get_chat_event_log(
+                    chat_id,
+                    filters=types.ChatEventLogFilters(
+                        member_joins=True,
+                        member_leaves=True
+                    )
+                ):
                     print(event)
         """
         current = 0
@@ -102,8 +119,11 @@ class GetChatEventLog:
             last = r.events[-1]
             offset_id = last.id
 
+            users = {i.id: i for i in r.users}
+            chats = {i.id: i for i in r.chats}
+
             for event in r.events:
-                yield await types.ChatEvent._parse(self, event, r.users, r.chats)
+                yield await types.ChatEvent._parse(self, event, users, chats)
 
                 current += 1
 

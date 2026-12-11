@@ -1,27 +1,33 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from datetime import datetime
+from typing import TYPE_CHECKING
+
 import pyrogram
 from pyrogram import raw
 from pyrogram import utils
+
+if TYPE_CHECKING:
+    from datetime import datetime, timedelta
 
 
 class ApproveSuggestedPost:
@@ -29,7 +35,7 @@ class ApproveSuggestedPost:
         self: pyrogram.Client,
         chat_id: int | str,
         message_id: int,
-        send_date: datetime | None = None,
+        send_date: datetime | timedelta | None = None,
     ) -> bool:
         """Use this method to approve a suggested post in a direct messages chat.
 
@@ -42,10 +48,11 @@ class ApproveSuggestedPost:
             message_id (``int``):
                 Identifier of a suggested post message to approve.
 
-            send_date (:py:obj:`~datetime.datetime`, *optional*):
+            send_date (:py:obj:`~datetime.datetime` | :py:obj:`~datetime.timedelta`, *optional*):
                 Date when the post is expected to be published.
                 Omit if the date has already been specified when the suggested post was created.
                 If specified, then the date must be not more than 2678400 seconds (30 days) in the future.
+                A :py:obj:`~datetime.timedelta` is counted from now.
 
         Returns:
             ``bool``: True on success.

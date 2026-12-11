@@ -1,27 +1,32 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from datetime import datetime
+from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw, utils
+
+if TYPE_CHECKING:
+    from datetime import datetime, timedelta
 
 
 class UpdateChatNotifications:
@@ -29,12 +34,14 @@ class UpdateChatNotifications:
         self: pyrogram.Client,
         chat_id: int | str,
         mute: bool | None = None,
-        mute_until: datetime | None = None,
+        mute_until: datetime | timedelta | None = None,
         stories_muted: bool | None = None,
         stories_hide_sender: bool | None = None,
         show_previews: bool | None = None,
     ) -> bool:
         """Update the notification settings for the selected chat
+
+        .. include:: /_includes/usable-by/users.rst
 
         Parameters:
             chat_id (``int`` | ``str``):
@@ -43,14 +50,17 @@ class UpdateChatNotifications:
             mute (``bool``, *optional*):
                 Pass True if you want to mute chat.
 
-            until_date (:py:obj:`~datetime.datetime`, *optional*):
-                Date when the user will be unmuted. Works only if the mute parameter is set to True. Defaults to forever.
+            mute_until (:py:obj:`~datetime.datetime` | :py:obj:`~datetime.timedelta`, *optional*):
+                Date until which the chat stays muted.
+                Defaults to forever when mute is True, and to the epoch (not muted) otherwise.
+                A :py:obj:`~datetime.timedelta` is counted from now.
 
             stories_muted (``bool``, *optional*):
-                N/A
+                Pass True to stop being notified about new stories posted by this chat.
+                Independent of mute, which covers messages only.
 
             stories_hide_sender (``bool``, *optional*):
-                N/A
+                Pass True to hide the poster's name in story notifications from this chat.
 
             show_previews (``bool``, *optional*):
                 If the text of the message shall be displayed in notification.
@@ -61,14 +71,16 @@ class UpdateChatNotifications:
         Example:
             .. code-block:: python
 
+                from datetime import timedelta
+
                 # Mute a chat permanently
                 await app.update_chat_notifications(chat_id, mute=True)
 
                 # Mute a chat for 10 minutes
                 await app.update_chat_notifications(
                     chat_id,
-                    mute=True
-                    mute_until=datetime.timedelta(minutes=10)
+                    mute=True,
+                    mute_until=timedelta(minutes=10)
                 )
 
                 # Unmute a chat

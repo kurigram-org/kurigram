@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -72,7 +74,10 @@ class Location(Object):
 
     @staticmethod
     def _parse(
-        geo_point: raw.base.GeoPoint | raw.base.BusinessLocation | raw.base.MessageMedia,
+        geo_point: raw.base.GeoPoint
+        | raw.base.BusinessLocation
+        | raw.base.MessageMedia
+        | raw.base.ChannelLocation,
     ) -> Location | None:
         if isinstance(geo_point, raw.types.GeoPoint):
             return Location._parse_geo_point(geo_point)
@@ -82,6 +87,9 @@ class Location(Object):
 
         if isinstance(geo_point, raw.types.MessageMediaGeoLive):
             return Location._parse_media(geo_point)
+
+        if isinstance(geo_point, raw.types.ChannelLocation):
+            return Location._parse_chat(geo_point)
 
     @staticmethod
     def _parse_geo_point(geo_point: raw.types.GeoPoint) -> Location | None:
@@ -130,6 +138,16 @@ class Location(Object):
                 live_period=media.period,
                 heading=media.heading,
                 proximity_alert_radius=media.proximity_notification_radius,
+            )
+
+    @staticmethod
+    def _parse_chat(location: raw.types.ChannelLocation) -> Location | None:
+        if isinstance(location, raw.types.ChannelLocation):
+            return Location(
+                longitude=location.geo_point.long,
+                latitude=location.geo_point.lat,
+                accuracy_radius=location.geo_point.accuracy_radius,
+                address=location.address,
             )
 
     async def write(self, **kwargs) -> raw.types.InputMediaGeoPoint | raw.types.InputMediaGeoLive:

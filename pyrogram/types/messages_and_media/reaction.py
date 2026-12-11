@@ -1,25 +1,28 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
 import pyrogram
 from pyrogram import raw
+
 from ..object import Object
 
 
@@ -62,8 +65,10 @@ class Reaction(Object):
         self.chosen_order = chosen_order
         self.is_paid = is_paid
 
+    # `None` input and `ReactionEmpty` both mean "no reaction", so the optional
+    #  contract is the real one: `StoryView` already passes a maybe-missing value.
     @staticmethod
-    def _parse(client: pyrogram.Client, reaction: raw.base.Reaction) -> Reaction:
+    def _parse(client: pyrogram.Client, reaction: raw.base.Reaction | None) -> Reaction | None:
         if isinstance(reaction, raw.types.ReactionEmoji):
             return Reaction(client=client, emoji=reaction.emoticon)
 
@@ -73,9 +78,16 @@ class Reaction(Object):
         if isinstance(reaction, raw.types.ReactionPaid):
             return Reaction(client=client, is_paid=True)
 
+        return None
+
     @staticmethod
     def _parse_count(client: pyrogram.Client, reaction_count: raw.base.ReactionCount) -> Reaction:
         reaction = Reaction._parse(client, reaction_count.reaction)
+
+        # A `ReactionCount` always carries a concrete reaction, never an empty one.
+        if reaction is None:
+            raise ValueError("The reaction count carries no reaction")
+
         reaction.count = reaction_count.count
         reaction.chosen_order = reaction_count.chosen_order
 

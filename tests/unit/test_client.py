@@ -1,38 +1,55 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
-"""`Client.load_plugins()` reads a plugin package without tripping over what else lives in it.
+"""What `Client` does without a network: plugin loading, the download path and proxy assignment.
 
+`load_plugins()` reads a plugin package without tripping over what else lives in it.
 A plugin module is ordinary user code, so anything at all can sit beside the decorated
 functions: a database handle, a client object, a lazily built proxy.
+
+`handle_download` and `get_file` run their real chunk loop against a stubbed media
+session, so what a progress callback raises provably ends the transfer.
 """
 
 from __future__ import annotations as _annotations
 
+import asyncio
+import errno
 import logging
+from contextlib import aclosing
 from pathlib import Path
-from typing import Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
 import pytest
 
-from pyrogram import Client, filters, raw
+import pyrogram.client
+from pyrogram import Client, StopTransmission, filters, raw
 from pyrogram.client import _plugin_handlers
+from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
+from pyrogram.file_id import FileId, FileType
 from pyrogram.handlers import MessageHandler
+
+if TYPE_CHECKING:
+    from concurrent.futures import Executor
+
+    from pyrogram.connection.proxy import Proxy, ProxyDict
 
 _PLUGIN_SOURCE: Final[str] = """
 from pyrogram import Client
@@ -85,7 +102,7 @@ def write_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> PluginWrite
     def _write(package: str, *, source: str) -> str:
         root: Path = tmp_path / package
         root.mkdir()
-        (root / "handlers.py").write_text(source)
+        (root / "handlers.py").write_text(source, encoding="utf-8")
 
         return package
 
@@ -180,6 +197,8 @@ async def test_handle_updates_survives_channel_difference_timeout(
 
     monkeypatch.setattr(client, "invoke", timeout_invoke)
     monkeypatch.setattr(client, "resolve_peer", resolve_peer_mock)
+    # `Dispatcher.start()` opens this gate; without it `enqueue()` drops every update.
+    monkeypatch.setattr(client.dispatcher, "_accepting_updates", True)
 
     dummy_update = raw.types.UpdateShort(
         update=raw.types.UpdateUserTyping(user_id=1, action=raw.types.SendMessageTypingAction()),
@@ -207,3 +226,238 @@ async def test_handle_updates_survives_channel_difference_timeout(
 
     # Both updates must reach the dispatcher queue despite GetChannelDifference timeout
     assert client.dispatcher.updates_queue.qsize() == 2
+
+
+def _proxy_client(*, proxy: str | ProxyDict | Proxy | None = None) -> Client:
+    return Client(
+        name="proxy_probe",
+        in_memory=True,
+        proxy=proxy,
+    )
+
+
+@pytest.mark.parametrize(
+    ("proxy", "expected"),
+    [
+        pytest.param(
+            "socks5://username:changeme@11.22.33.44:1234",
+            SOCKS5Proxy(
+                hostname="11.22.33.44",
+                port=1234,
+                username="username",
+                password="changeme",
+            ),
+            id="url",
+        ),
+        pytest.param(
+            {"scheme": "socks5", "hostname": "11.22.33.44", "port": 1234},
+            SOCKS5Proxy(
+                hostname="11.22.33.44",
+                port=1234,
+            ),
+            id="dict",
+        ),
+        pytest.param(
+            HTTPProxy(
+                hostname="11.22.33.44",
+                port=8080,
+            ),
+            HTTPProxy(
+                hostname="11.22.33.44",
+                port=8080,
+            ),
+            id="dataclass",
+        ),
+        pytest.param(None, None, id="none"),
+    ],
+)
+def test_a_proxy_assigned_after_construction_is_normalized_like_the_constructor_argument(
+    proxy: str | ProxyDict | Proxy | None,
+    *,
+    expected: Proxy | None,
+) -> None:
+    assigned = _proxy_client()
+    assigned.proxy = proxy
+
+    constructed = _proxy_client(proxy=proxy)
+
+    assert assigned.proxy == expected
+    assert constructed.proxy == expected
+
+
+def test_an_invalid_proxy_is_refused_at_the_assignment() -> None:
+    client = _proxy_client()
+
+    with pytest.raises(ValueError, match="unknown proxy scheme"):
+        client.proxy = {"scheme": "quic", "hostname": "11.22.33.44", "port": 443}
+
+
+_CHUNK_SIZE: Final[int] = 1024 * 1024
+
+# Three full chunks and a half, so the loop only ends early if something ends it.
+_PAYLOAD_SIZE: Final[int] = 3 * _CHUNK_SIZE + _CHUNK_SIZE // 2
+
+
+class MediaSession:
+    """A media session serving one fixed payload in 1 MiB chunks."""
+
+    def __init__(self, payload: bytes) -> None:
+        self.payload = payload
+
+    async def invoke(
+        self,
+        query: raw.functions.upload.GetFile,
+        *,
+        sleep_threshold: int = 0,
+    ) -> raw.types.upload.File:
+        chunk = self.payload[query.offset : query.offset + query.limit]
+
+        return raw.types.upload.File(
+            type=raw.types.storage.FileUnknown(),
+            mtime=0,
+            bytes=chunk,
+        )
+
+
+class Downloader:
+    """A client cut down to the download path: the real loop over a stubbed network."""
+
+    handle_download = Client.handle_download
+    get_file = Client.get_file
+
+    def __init__(self, payload: bytes) -> None:
+        self.payload = payload
+        self.get_file_semaphore = asyncio.Semaphore(1)
+        self.executor: Executor | None = None
+
+    @property
+    def loop(self) -> asyncio.AbstractEventLoop:
+        return asyncio.get_event_loop()
+
+    async def get_session(self, dc_id: int, *, is_media: bool = False) -> MediaSession:
+        return MediaSession(self.payload)
+
+
+def _document_file_id() -> FileId:
+    return FileId(
+        file_type=FileType.DOCUMENT,
+        dc_id=2,
+        media_id=1,
+        access_hash=1,
+        file_reference=b"ref",
+    )
+
+
+async def test_a_download_reports_progress_in_bytes_and_lands_on_disk(tmp_path: Path) -> None:
+    payload: bytes = b"x" * _PAYLOAD_SIZE
+    reported: list[int] = []
+
+    async def progress(current: int, total: int) -> None:
+        reported.append(current)
+
+    packet = (_document_file_id(), str(tmp_path), "whole.bin", False, _PAYLOAD_SIZE, progress, ())
+
+    file_path = await Downloader(payload).handle_download(packet)
+
+    assert file_path is not None
+    assert Path(file_path).read_bytes() == payload
+    assert reported == [_CHUNK_SIZE, 2 * _CHUNK_SIZE, 3 * _CHUNK_SIZE, _PAYLOAD_SIZE]
+
+
+@pytest.mark.parametrize(
+    "asynchronous",
+    [
+        pytest.param(True, id="async-callback"),
+        pytest.param(False, id="sync-callback-via-executor"),
+    ],
+)
+async def test_stop_transmission_from_a_progress_callback_ends_a_download(
+    tmp_path: Path,
+    *,
+    asynchronous: bool,
+) -> None:
+    calls: list[int] = []
+
+    def cancel_on_second_chunk(current: int, total: int) -> None:
+        calls.append(current)
+
+        if len(calls) == 2:
+            raise StopTransmission
+
+    async def asynchronous_cancel(current: int, total: int) -> None:
+        cancel_on_second_chunk(current, total)
+
+    progress = asynchronous_cancel if asynchronous else cancel_on_second_chunk
+    packet = (_document_file_id(), str(tmp_path), "stopped.bin", False, _PAYLOAD_SIZE, progress, ())
+
+    result = await Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet)
+
+    assert result is None
+    assert calls == [_CHUNK_SIZE, 2 * _CHUNK_SIZE]
+
+    # The `.temp` file is deleted with the abort, so nothing at all is left behind.
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("close_early", [False, True])
+async def test_download_prefetches_in_parallel_and_yields_in_order(
+    monkeypatch: pytest.MonkeyPatch, *, close_early: bool
+) -> None:
+    first = b"a" * _CHUNK_SIZE
+    second = b"b" * _CHUNK_SIZE
+    third = b"c"
+    payload = first + second + third
+    release_second = asyncio.Event()
+    second_started = asyncio.Event()
+    second_cancelled = asyncio.Event()
+    third_received = asyncio.Event()
+    invoke = MediaSession.invoke
+
+    async def delayed_invoke(self, query, *, sleep_threshold):
+        if query.offset == _CHUNK_SIZE:
+            second_started.set()
+            try:
+                await release_second.wait()
+            except asyncio.CancelledError:
+                second_cancelled.set()
+                raise
+
+        result = await invoke(self, query, sleep_threshold=sleep_threshold)
+        if query.offset == 2 * _CHUNK_SIZE:
+            third_received.set()
+        return result
+
+    monkeypatch.setattr(MediaSession, "invoke", delayed_invoke)
+    downloader = Downloader(payload)
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+        assert await anext(chunks) == first
+        await asyncio.wait_for(third_received.wait(), timeout=1)
+        assert second_started.is_set()
+
+        if not close_early:
+            release_second.set()
+            assert [chunk async for chunk in chunks] == [second, third]
+
+    assert second_cancelled.is_set() == close_early
+    assert not downloader.get_file_semaphore.locked()
+
+
+class FullDisk:
+    """An in-memory download buffer that refuses every write."""
+
+    def write(self, data: bytes) -> int:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+
+async def test_a_failed_write_releases_the_download_slot_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(pyrogram.client, "BytesIO", FullDisk)
+    downloader = Downloader(b"x" * _PAYLOAD_SIZE)
+    packet = (_document_file_id(), "", "file", True, _PAYLOAD_SIZE, None, ())
+
+    with pytest.raises(OSError, match="No space left"):
+        await downloader.handle_download(packet)
+
+    assert not downloader.get_file_semaphore.locked()

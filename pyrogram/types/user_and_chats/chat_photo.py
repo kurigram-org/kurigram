@@ -1,30 +1,35 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from datetime import datetime
+from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw, types, utils
 from pyrogram.file_id import FileId, FileType, FileUniqueId, FileUniqueType, ThumbnailSource
 
 from ..object import Object
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 class ChatPhoto(Object):
@@ -126,40 +131,48 @@ class ChatPhoto(Object):
         ).encode()
 
         if isinstance(chat_photo, raw.types.Photo):
-            sizes: list[raw.types.PhotoSize] = sorted(
-                [size for size in chat_photo.sizes if isinstance(size, raw.types.PhotoSize)],
+            sizes: list[raw.types.PhotoSize | raw.types.PhotoSizeProgressive] = sorted(
+                [
+                    size
+                    for size in chat_photo.sizes
+                    if isinstance(size, (raw.types.PhotoSize, raw.types.PhotoSizeProgressive))
+                ],
                 key=lambda size: size.w * size.h,
             )
 
-            small_file_id = FileId(
-                file_type=FileType.PHOTO,
-                dc_id=chat_photo.dc_id,
-                media_id=chat_photo.id,
-                access_hash=chat_photo.access_hash,
-                file_reference=chat_photo.file_reference,
-                thumbnail_source=ThumbnailSource.THUMBNAIL,
-                thumbnail_file_type=FileType.PHOTO,
-                thumbnail_size=sizes[0].type,
-                volume_id=0,
-                local_id=0,
-                chat_id=peer_id,
-                chat_access_hash=peer_access_hash,
-            )
+            # No concrete size, same case as in `Photo._parse()`, so the `CHAT_PHOTO_*` ids above
+            #  stay. They download the peer's current photo; for an older one `upload.getFile`
+            #  answers `400 FILE_ID_INVALID`.
+            if sizes:
+                small_file_id = FileId(
+                    file_type=FileType.PHOTO,
+                    dc_id=chat_photo.dc_id,
+                    media_id=chat_photo.id,
+                    access_hash=chat_photo.access_hash,
+                    file_reference=chat_photo.file_reference,
+                    thumbnail_source=ThumbnailSource.THUMBNAIL,
+                    thumbnail_file_type=FileType.PHOTO,
+                    thumbnail_size=sizes[0].type,
+                    volume_id=0,
+                    local_id=0,
+                    chat_id=peer_id,
+                    chat_access_hash=peer_access_hash,
+                )
 
-            big_file_id = FileId(
-                file_type=FileType.PHOTO,
-                dc_id=chat_photo.dc_id,
-                media_id=chat_photo.id,
-                access_hash=chat_photo.access_hash,
-                file_reference=chat_photo.file_reference,
-                thumbnail_source=ThumbnailSource.THUMBNAIL,
-                thumbnail_file_type=FileType.PHOTO,
-                thumbnail_size=sizes[-1].type,
-                volume_id=0,
-                local_id=0,
-                chat_id=peer_id,
-                chat_access_hash=peer_access_hash,
-            )
+                big_file_id = FileId(
+                    file_type=FileType.PHOTO,
+                    dc_id=chat_photo.dc_id,
+                    media_id=chat_photo.id,
+                    access_hash=chat_photo.access_hash,
+                    file_reference=chat_photo.file_reference,
+                    thumbnail_source=ThumbnailSource.THUMBNAIL,
+                    thumbnail_file_type=FileType.PHOTO,
+                    thumbnail_size=sizes[-1].type,
+                    volume_id=0,
+                    local_id=0,
+                    chat_id=peer_id,
+                    chat_access_hash=peer_access_hash,
+                )
 
         return ChatPhoto(
             small_file_id=small_file_id.encode(),

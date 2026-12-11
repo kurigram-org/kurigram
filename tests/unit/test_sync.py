@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 """The sync bridge sends a call to the loop the object it was made on runs on.
 
@@ -35,16 +37,18 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import AsyncGenerator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
 import pytest
 
 import pyrogram
 from pyrogram import Client, sync, types
 from pyrogram.sync import _bridge_loop, async_to_sync
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Iterator
 
 _HANDLED_SIGNALS: Final[tuple[signal.Signals, ...]] = (
     signal.SIGINT,
@@ -69,8 +73,9 @@ class Api:
         for _ in range(count):
             yield asyncio.get_running_loop()
 
-    # `shout` and `spell` reach their own loop the way `Session.send` does
-    #  (`pyrogram/session/session.py:349`), so running them anywhere else raises.
+    # `shout` and `spell` await through the stored `_loop`, so running them on any other
+    #  loop raises. A real client's coroutines are loop-bound the same way, through the
+    #  `asyncio` primitives that `Client._rebuild_loop_bound_state` rebuilds.
     async def shout(self, text: str) -> str:
         return await self._loop.run_in_executor(self.executor, str.upper, text)
 

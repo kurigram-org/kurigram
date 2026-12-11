@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 """Every Sphinx cross-reference in a docstring points at something that exists.
 
@@ -25,13 +27,21 @@ and carries on, so a dead reference looks almost right and nothing reports it.
 from __future__ import annotations as _annotations
 
 import ast
-import pathlib
 import re
-from typing import Final, NamedTuple
+from dataclasses import dataclass
 from re import Pattern
-from collections.abc import Iterator
+from typing import TYPE_CHECKING, Final
 
-from tests.guards.name_resolution import REPOSITORY_ROOT, hand_written_files, resolves
+from tests.guards.name_resolution import (
+    REPOSITORY_ROOT,
+    hand_written_files,
+    resolves,
+    source_of,
+)
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Iterator
 
 # `:obj:`Message`` and `:py:obj:`Message`` are the same role, the second one naming the
 #  domain the first one inherits.
@@ -52,7 +62,8 @@ _DOCUMENTED_NODES: Final[tuple[type, ...]] = (
 _LABEL_THAT_IS_A_PATH: Final[Pattern[str]] = re.compile(r"^[\w.]+(?:\(\))?$")
 
 
-class Reference(NamedTuple):
+@dataclass(frozen=True)
+class Reference:
     target: str
     path: pathlib.Path
     line: int
@@ -104,7 +115,7 @@ def label_agrees_with_target(label: str, *, target: str) -> bool:
 
 
 def docstrings_of(path: pathlib.Path) -> Iterator[tuple[str, int]]:
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = source_of(path).splitlines()
 
     for node in ast.walk(ast.parse("\n".join(lines))):
         if not isinstance(node, _DOCUMENTED_NODES) or not ast.get_docstring(node):
@@ -121,7 +132,13 @@ def hand_written_references() -> list[Reference]:
         for docstring, first_line in docstrings_of(path):
             for offset, line in enumerate(docstring.splitlines()):
                 for label, target in references_in(line):
-                    references.append(Reference(target, path, first_line + offset, label))
+                    reference = Reference(
+                        target=target,
+                        path=path,
+                        line=first_line + offset,
+                        label=label,
+                    )
+                    references.append(reference)
 
     return references
 

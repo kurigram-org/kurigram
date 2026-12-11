@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 """Every handler names the type it is handed, and that type is an `Update`.
 
@@ -29,12 +31,13 @@ import inspect
 import re
 import sys
 import typing
-from typing import Final
+from collections.abc import Callable, Iterator
 from re import Pattern
-from collections.abc import Iterator
+from typing import Final
 
 import pyrogram
 from pyrogram import handlers, types
+from pyrogram.filters import Filter
 from pyrogram.types import Update
 
 # The `Other parameters:` block of a handler docstring names the type the callback is
@@ -81,12 +84,13 @@ def handed_to(handler: type[handlers.Handler]) -> str | None:
     nor `stop_propagation()`: a separate shape, and a separate decision.
     """
     # Every module carries `from __future__ import annotations`, so the signature is a set
-    #  of strings until something evaluates them. A handler module imports `types` under
-    #  `TYPE_CHECKING` only, so its own globals cannot resolve that name: hand it in.
+    #  of strings until something evaluates them. A handler module imports `pyrogram`/`types`
+    #  and, where the callback signature names it, `Callable`/`Filter`, under `TYPE_CHECKING`
+    #  only, so its own globals cannot resolve those names: hand them in.
     signature = inspect.signature(
         handler.__init__,
         globals=vars(sys.modules[handler.__module__]),
-        locals={"pyrogram": pyrogram, "types": types},
+        locals={"pyrogram": pyrogram, "types": types, "Callable": Callable, "Filter": Filter},
         eval_str=True,
     )
 
@@ -112,11 +116,22 @@ def documented_by(handler: type[handlers.Handler]) -> set[str]:
 
 
 def handlers_with_an_update() -> list[tuple[str, str]]:
-    return [
-        (handler.__name__, handed_to(handler))
-        for handler in handler_classes()
-        if handler.__name__ not in _TAKES_NO_PARSED_UPDATE
-    ]
+    pairs: list[tuple[str, str]] = []
+
+    for handler in handler_classes():
+        if handler.__name__ in _TAKES_NO_PARSED_UPDATE:
+            continue
+
+        handed = handed_to(handler)
+
+        # `_TAKES_NO_PARSED_UPDATE` lists exactly the handlers `handed_to` has nothing for.
+        if handed is None:
+            msg = f"{handler.__name__} hands its callback no update"
+            raise ValueError(msg)
+
+        pairs.append((handler.__name__, handed))
+
+    return pairs
 
 
 def test_every_handler_is_handed_an_update() -> None:

@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 """Every `Message.reply_*` and `Message.answer_*` shortcut accepts what its target accepts.
 
@@ -30,16 +32,20 @@ import inspect
 import re
 import sys
 import textwrap
-from types import ModuleType
-from typing import Final, NamedTuple
-from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
 from pyrogram import Client, types
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from types import ModuleType
 
-class Shortcut(NamedTuple):
+
+@dataclass(frozen=True)
+class Shortcut:
     """A bound method on `Message` and the client method its docstring says it wraps."""
 
     name: str
@@ -67,7 +73,10 @@ def shortcuts() -> Iterator[Shortcut]:
         match = _TARGET.search(inspect.getdoc(vars(types.Message)[name]) or "")
 
         if match is not None:
-            yield Shortcut(name, match.group(1))
+            yield Shortcut(
+                name=name,
+                target_name=match.group(1),
+            )
 
 
 _SHORTCUTS: Final[list[Shortcut]] = list(shortcuts())
@@ -85,17 +94,27 @@ def deprecated_in(module: ModuleType) -> set[str]:
 
 # Read the call rather than the source text: `ruff format` joins a call that fits on one line,
 #  and a regex looking for `name=name` on a line of its own then reports the name as dropped.
-def forwarded_by(shortcut: Shortcut) -> set[str]:
-    """Every name the shortcut hands straight on, written `name=name` in a call it makes."""
+def keywords_of(shortcut: Shortcut) -> Iterator[ast.keyword]:
+    """Every keyword argument of every call the shortcut makes."""
     source = textwrap.dedent(inspect.getsource(getattr(types.Message, shortcut.name)))
 
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call):
+            yield from node.keywords
+
+
+def forwarded_by(shortcut: Shortcut) -> set[str]:
+    """Every name the shortcut hands straight on, written `name=name` in a call it makes."""
     return {
         keyword.arg
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        for keyword in node.keywords
+        for keyword in keywords_of(shortcut)
         if isinstance(keyword.value, ast.Name) and keyword.arg == keyword.value.id
     }
+
+
+def passed_by(shortcut: Shortcut) -> set[str]:
+    """Every keyword the shortcut passes on, whatever the value is built from."""
+    return {keyword.arg for keyword in keywords_of(shortcut) if keyword.arg is not None}
 
 
 def parameters_the_caller_must_supply(shortcut: Shortcut) -> list[str]:
@@ -139,3 +158,18 @@ def test_a_shortcut_forwards_everything_it_accepts(shortcut: Shortcut) -> None:
     dropped = [name for name in accepted if name in wanted and name not in forwarded]
 
     assert not dropped
+
+
+@pytest.mark.parametrize("shortcut", _SHORTCUTS, ids=[shortcut.name for shortcut in _SHORTCUTS])
+def test_a_shortcut_fills_everything_its_docstring_claims_it_fills(shortcut: Shortcut) -> None:
+    # A bullet is what excuses a name from both checks above, so a bullet the call never passes
+    #  hides the gap rather than reporting it. `reply_rich` and `answer_rich` both listed
+    #  `business_connection_id` while neither passed it, and the suite stayed green.
+    accepted = set(inspect.signature(getattr(Client, shortcut.target_name)).parameters)
+    passed = passed_by(shortcut)
+
+    unfilled = sorted(
+        name for name in filled_from_self(shortcut) if name in accepted and name not in passed
+    )
+
+    assert not unfilled

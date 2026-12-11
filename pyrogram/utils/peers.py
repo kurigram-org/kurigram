@@ -1,25 +1,28 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from pyrogram import raw
+from typing import Final
 
+from pyrogram import raw
 
 ZERO_SECRET_CHAT_ID = -2000000000000
 ZERO_CHANNEL_ID = -1000000000000
@@ -30,9 +33,31 @@ MAX_MONOFORUM_CHANNEL_ID = 3000000000000
 MAX_USER_ID = (1 << 40) - 1
 MAX_CHAT_ID = 999999999999
 
+# The constructors of `Peer`/`InputPeer`/`RequestedPeer` that carry each id attribute;
+#  `isinstance` over them is what lets a type checker narrow the attribute type.
+PEERS_WITH_A_USER_ID: Final = (
+    raw.types.PeerUser,
+    raw.types.InputPeerUser,
+    raw.types.InputPeerUserFromMessage,
+    raw.types.RequestedPeerUser,
+)
+
+PEERS_WITH_A_CHAT_ID: Final = (
+    raw.types.PeerChat,
+    raw.types.InputPeerChat,
+    raw.types.RequestedPeerChat,
+)
+
+PEERS_WITH_A_CHANNEL_ID: Final = (
+    raw.types.PeerChannel,
+    raw.types.InputPeerChannel,
+    raw.types.InputPeerChannelFromMessage,
+    raw.types.RequestedPeerChannel,
+)
+
 
 def get_raw_peer_id(
-    peer: int | raw.base.Peer | raw.base.InputPeer | raw.base.RequestedPeer,
+    peer: int | raw.base.Peer | raw.base.InputPeer | raw.base.RequestedPeer | None,
 ) -> int | None:
     """Get the raw peer id from a Peer object or high-lvl id"""
 
@@ -50,13 +75,13 @@ def get_raw_peer_id(
         elif 0 < peer <= MAX_USER_ID:
             return peer
     else:
-        if hasattr(peer, "user_id"):
+        if isinstance(peer, PEERS_WITH_A_USER_ID):
             return peer.user_id
 
-        if hasattr(peer, "chat_id"):
+        if isinstance(peer, PEERS_WITH_A_CHAT_ID):
             return peer.chat_id
 
-        if hasattr(peer, "channel_id"):
+        if isinstance(peer, PEERS_WITH_A_CHANNEL_ID):
             return peer.channel_id
 
     return None
@@ -64,21 +89,13 @@ def get_raw_peer_id(
 
 def get_peer_id(peer: raw.base.Peer | raw.base.InputPeer | raw.base.RequestedPeer) -> int:
     """Get the non-raw peer id from a Peer object"""
-    if hasattr(peer, "user_id"):
+    if isinstance(peer, PEERS_WITH_A_USER_ID):
         return peer.user_id
 
-    if isinstance(peer, (raw.types.PeerChat, raw.types.InputPeerChat, raw.types.RequestedPeerChat)):
+    if isinstance(peer, PEERS_WITH_A_CHAT_ID):
         return -peer.chat_id
 
-    if isinstance(
-        peer,
-        (
-            raw.types.PeerChannel,
-            raw.types.InputPeerChannel,
-            raw.types.InputPeerChannelFromMessage,
-            raw.types.RequestedPeerChannel,
-        ),
-    ):
+    if isinstance(peer, PEERS_WITH_A_CHANNEL_ID):
         return ZERO_CHANNEL_ID - peer.channel_id
 
     raise ValueError(f"Peer type invalid: {peer}")

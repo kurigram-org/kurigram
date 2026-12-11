@@ -1,32 +1,38 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
 import asyncio
 import functools
 import inspect
-from collections.abc import AsyncIterator, Coroutine, Generator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pyrogram import types
 from pyrogram.methods import Methods
-from pyrogram.methods.utilities import idle as idle_module, compose as compose_module
+from pyrogram.methods.utilities import compose as compose_module
+from pyrogram.methods.utilities import idle as idle_module
+from pyrogram.utils import loops
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Coroutine, Generator
 
 # The loop driven on behalf of a caller that is inside none. It outlives the call it was
 #  built for, because `app.start()` from a plain script has to leave behind a client that
@@ -67,7 +73,7 @@ def _loop_for_sync_callers() -> asyncio.AbstractEventLoop:
     global _sync_caller_loop  # noqa: PLW0603
 
     if _sync_caller_loop is None or _sync_caller_loop.is_closed():
-        _sync_caller_loop = asyncio.new_event_loop()
+        _sync_caller_loop = loops.new_event_loop()
         asyncio.set_event_loop(_sync_caller_loop)
 
     return _sync_caller_loop

@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -23,10 +25,14 @@ import struct
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from collections.abc import Iterable
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from pyrogram import raw
+
+
+MISSING = object
 
 
 @dataclass(frozen=True)
@@ -173,8 +179,10 @@ class Storage(ABC):
         """
         raise NotImplementedError
 
+    # `MISSING` is the not-specified sentinel: `None` is a real value both stored
+    #  (`user_id(None)` on logout) and returned (a fresh session has no row yet).
     @abstractmethod
-    async def dc_id(self, value: int | None = None) -> int:
+    async def dc_id(self, value: int | None | type[object] = MISSING) -> int | None:
         """Get or set the DC ID of the current session.
 
         Parameters:
@@ -184,7 +192,7 @@ class Storage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def api_id(self, value: int | None = None) -> int:
+    async def api_id(self, value: int | None | type[object] = MISSING) -> int | None:
         """Get or set the API ID of the current session.
 
         Parameters:
@@ -194,7 +202,7 @@ class Storage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def server_address(self, value: str | None = None) -> str:
+    async def server_address(self, value: str | None | type[object] = MISSING) -> str | None:
         """Get or set the server address of the current session.
 
         Parameters:
@@ -204,7 +212,7 @@ class Storage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def port(self, value: int | None = None) -> int:
+    async def port(self, value: int | None | type[object] = MISSING) -> int | None:
         """Get or set the server port of the current session.
 
         Parameters:
@@ -214,7 +222,7 @@ class Storage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def test_mode(self, value: bool | None = None) -> bool:
+    async def test_mode(self, value: bool | None | type[object] = MISSING) -> bool | None:
         """Get or set the test mode of the current session.
 
         Parameters:
@@ -224,7 +232,7 @@ class Storage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def auth_key(self, value: bytes | None = None) -> bytes:
+    async def auth_key(self, value: bytes | None | type[object] = MISSING) -> bytes | None:
         """Get or set the authorization key of the current session.
 
         Parameters:
@@ -234,7 +242,7 @@ class Storage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def date(self, value: int | None = None) -> int:
+    async def date(self, value: int | None | type[object] = MISSING) -> int | None:
         """Get or set the date of the current session.
 
         Parameters:
@@ -244,7 +252,7 @@ class Storage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def user_id(self, value: int | None = None) -> int:
+    async def user_id(self, value: int | None | type[object] = MISSING) -> int | None:
         """Get or set the user ID of the current session.
 
         Parameters:
@@ -254,7 +262,7 @@ class Storage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def is_bot(self, value: bool | None = None) -> bool:
+    async def is_bot(self, value: bool | None | type[object] = MISSING) -> bool | None:
         """Get or set the bot flag of the current session.
 
         Parameters:

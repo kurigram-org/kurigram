@@ -1,7 +1,10 @@
-name: Pyrogram
+name: Kurigram
 
 on:
+  # Branches live in this repository and are tested through their pull request, so an
+  #  unfiltered `push` ran the whole workflow a second time for the same commit.
   push:
+    branches: [main]
   pull_request:
   # Every job above installs from `uv.lock`, so a dependency release published after the last
   #  `uv lock` is exercised by nothing until somebody happens to relock. `test-ceil` resolves
@@ -17,7 +20,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
 
     steps:
       - uses: actions/checkout@v5
@@ -54,16 +57,34 @@ jobs:
       - name: Set up uv and Python
         uses: astral-sh/setup-uv@v10.0.1
         with:
-          python-version: "3.14"
+          python-version: "3.15"
 
       - name: Install dependencies
         run: |
           make sync
 
-      # `ruff` excludes the generated packages, so this step alone needs no `make api`.
+      # `ruff` excludes the generated packages, so this job needs no `make api`.
       - name: Run ruff
         run: |
           make lint
+
+  # Its own job rather than a tail step of `lint`: a `ruff` failure would otherwise
+  #  hide the `ty` verdict until the next push.
+  typecheck:
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v10.0.1
+        with:
+          python-version: "3.15"
+
+      - name: Install dependencies
+        run: |
+          make sync
 
       # Unlike `ruff`, `ty` resolves `pyrogram.raw.*`, so it needs the generated tree.
       - name: Generate API

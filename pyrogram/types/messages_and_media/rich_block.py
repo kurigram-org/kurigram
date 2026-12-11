@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -114,7 +116,6 @@ class RichBlock(Object):
         rich_block: raw.base.PageBlock,
         photos: dict[int, raw.base.Photo] | None = None,
         documents: dict[int, raw.base.Document] | None = None,
-        part: bool | None = None,
         users: dict[int, raw.base.User] | None = None,
         chats: dict[int, raw.base.Chat] | None = None,
     ) -> RichBlock:
@@ -170,10 +171,10 @@ class RichBlock(Object):
             return RichBlockList(
                 items=types.List(
                     [
-                        await types.RichBlockListItem._parse(
-                            client, i, photos, documents, part, users, chats
+                        await types.RichBlockListItem._parse_list_item(
+                            client, list_item, photos, documents, users, chats
                         )
-                        for i in rich_block.items
+                        for list_item in rich_block.items
                     ]
                 )
             )
@@ -181,10 +182,10 @@ class RichBlock(Object):
             return RichBlockList(
                 items=types.List(
                     [
-                        await types.RichBlockListItem._parse(
-                            client, i, photos, documents, part, users, chats
+                        await types.RichBlockListItem._parse_list_item(
+                            client, list_item, photos, documents, users, chats
                         )
-                        for i in rich_block.items
+                        for list_item in rich_block.items
                     ]
                 )
             )
@@ -193,9 +194,9 @@ class RichBlock(Object):
                 blocks=types.List(
                     [
                         await types.RichBlock._parse(
-                            client, i, photos, documents, part, users, chats
+                            client, nested_block, photos, documents, users, chats
                         )
-                        for i in rich_block.blocks
+                        for nested_block in rich_block.blocks
                     ]
                 ),
                 credit=await types.RichText._parse(client, rich_block.caption),
@@ -223,36 +224,36 @@ class RichBlock(Object):
                 blocks=types.List(
                     [
                         await types.RichBlock._parse(
-                            client, i, photos, documents, part, users, chats
+                            client, nested_block, photos, documents, users, chats
                         )
-                        for i in rich_block.items
+                        for nested_block in rich_block.items
                     ]
                 ),
-                caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                caption=await types.RichBlockCaption._parse_caption(client, rich_block.caption),
             )
         if isinstance(rich_block, raw.types.PageBlockSlideshow):
             return RichBlockSlideshow(
                 blocks=types.List(
                     [
                         await types.RichBlock._parse(
-                            client, i, photos, documents, part, users, chats
+                            client, nested_block, photos, documents, users, chats
                         )
-                        for i in rich_block.items
+                        for nested_block in rich_block.items
                     ]
                 ),
-                caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                caption=await types.RichBlockCaption._parse_caption(client, rich_block.caption),
             )
         if isinstance(rich_block, raw.types.PageBlockTable):
-            return await RichBlockTable._parse(client, rich_block)
+            return await RichBlockTable._parse_table(client, rich_block)
         if isinstance(rich_block, raw.types.PageBlockDetails):
             return RichBlockDetails(
                 summary=await types.RichText._parse(client, rich_block.title),
                 blocks=types.List(
                     [
                         await types.RichBlock._parse(
-                            client, i, photos, documents, part, users, chats
+                            client, nested_block, photos, documents, users, chats
                         )
-                        for i in rich_block.blocks
+                        for nested_block in rich_block.blocks
                     ]
                 ),
                 is_open=rich_block.open,
@@ -263,7 +264,7 @@ class RichBlock(Object):
                 zoom=rich_block.zoom,
                 width=rich_block.w,
                 height=rich_block.h,
-                caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                caption=await types.RichBlockCaption._parse_caption(client, rich_block.caption),
             )
         if isinstance(rich_block, raw.types.PageBlockButtonRow):
             align = None
@@ -302,7 +303,7 @@ class RichBlock(Object):
                 return RichBlockAnimation(
                     animation=types.Animation._parse(client, doc, video_attributes, file_name),
                     has_spoiler=rich_block.spoiler,
-                    caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                    caption=await types.RichBlockCaption._parse_caption(client, rich_block.caption),
                 )
             elif raw.types.DocumentAttributeVideo in attributes:
                 video_attributes = attributes[raw.types.DocumentAttributeVideo]
@@ -310,7 +311,7 @@ class RichBlock(Object):
                 return RichBlockVideo(
                     video=types.Video._parse(client, doc, video_attributes, file_name),
                     has_spoiler=rich_block.spoiler,
-                    caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                    caption=await types.RichBlockCaption._parse_caption(client, rich_block.caption),
                 )
             elif raw.types.DocumentAttributeAudio in attributes:
                 audio_attributes = attributes[raw.types.DocumentAttributeAudio]
@@ -318,12 +319,16 @@ class RichBlock(Object):
                 if audio_attributes.voice:
                     return RichBlockVoiceNote(
                         voice_note=types.Voice._parse(client, doc, audio_attributes),
-                        caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                        caption=await types.RichBlockCaption._parse_caption(
+                            client, rich_block.caption
+                        ),
                     )
                 else:
                     return RichBlockAudio(
                         audio=types.Audio._parse(client, doc, audio_attributes, file_name),
-                        caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                        caption=await types.RichBlockCaption._parse_caption(
+                            client, rich_block.caption
+                        ),
                     )
         if isinstance(rich_block, raw.types.PageBlockDocument):
             doc = documents.get(rich_block.document_id)
@@ -339,7 +344,7 @@ class RichBlock(Object):
 
             return RichBlockDocument(
                 document=types.Document._parse(client, doc, file_name),
-                caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                caption=await types.RichBlockCaption._parse_caption(client, rich_block.caption),
             )
         if isinstance(rich_block, raw.types.PageBlockAudio):
             doc = documents.get(rich_block.audio_id)
@@ -357,13 +362,13 @@ class RichBlock(Object):
 
             return RichBlockAudio(
                 audio=types.Audio._parse(client, doc, audio_attributes, file_name),
-                caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                caption=await types.RichBlockCaption._parse_caption(client, rich_block.caption),
             )
         if isinstance(rich_block, raw.types.PageBlockPhoto):
             return RichBlockPhoto(
                 photo=types.Photo._parse(client, photos.get(rich_block.photo_id)),
                 has_spoiler=rich_block.spoiler,
-                caption=await types.RichBlockCaption._parse(client, rich_block.caption),
+                caption=await types.RichBlockCaption._parse_caption(client, rich_block.caption),
             )
         if isinstance(rich_block, raw.types.PageBlockThinking):
             return RichBlockThinking(text=await types.RichText._parse(client, rich_block.text))
@@ -415,7 +420,7 @@ class RichBlockCaption(RichBlock):
         self.credit = credit
 
     @staticmethod
-    async def _parse(client, caption: raw.base.PageCaption) -> RichBlockCaption | None:
+    async def _parse_caption(client, caption: raw.base.PageCaption) -> RichBlockCaption | None:
         if caption is not None:
             return RichBlockCaption(
                 text=await types.RichText._parse(client, caption.text),
@@ -474,7 +479,7 @@ class RichBlockTableCell(RichBlock):
         self.valign = valign
 
     @staticmethod
-    async def _parse(client, table_cell: raw.base.PageTableCell):
+    async def _parse_table_cell(client, table_cell: raw.base.PageTableCell):
         align = "left"
         if table_cell.align_center:
             align = "center"
@@ -556,21 +561,18 @@ class RichBlockListItem(RichBlock):
         self.type = type
 
     @staticmethod
-    async def _parse(
+    async def _parse_list_item(
         client: pyrogram.Client,
         list_item: raw.base.PageListItem | raw.base.PageListOrderedItem,
         photos: dict[int, raw.base.Photo] | None = None,
         documents: dict[int, raw.base.Document] | None = None,
-        part: bool | None = None,
         users: dict[int, raw.base.User] | None = None,
         chats: dict[int, raw.base.Chat] | None = None,
     ) -> RichBlockListItem | None:
         if isinstance(list_item, raw.types.PageListItemBlocks):
             blocks = types.List(
                 [
-                    await types.RichBlock._parse(
-                        client, block, photos, documents, part, users, chats
-                    )
+                    await types.RichBlock._parse(client, block, photos, documents, users, chats)
                     for block in list_item.blocks
                 ]
             )
@@ -593,9 +595,7 @@ class RichBlockListItem(RichBlock):
         elif isinstance(list_item, raw.types.PageListOrderedItemBlocks):
             blocks = types.List(
                 [
-                    await types.RichBlock._parse(
-                        client, block, photos, documents, part, users, chats
-                    )
+                    await types.RichBlock._parse(client, block, photos, documents, users, chats)
                     for block in list_item.blocks
                 ]
             )
@@ -891,7 +891,7 @@ class RichBlockTable(RichBlock):
         self.caption = caption
 
     @staticmethod
-    async def _parse(client, page_block: raw.types.PageBlockTable):
+    async def _parse_table(client, page_block: raw.types.PageBlockTable):
         cells = []
 
         if page_block.rows:
@@ -899,7 +899,7 @@ class RichBlockTable(RichBlock):
                 row_cells = []
                 if row.cells:
                     for table_cell in row.cells:
-                        cell = await RichBlockTableCell._parse(client, table_cell)
+                        cell = await RichBlockTableCell._parse_table_cell(client, table_cell)
                         row_cells.append(cell)
 
                 if row_cells:

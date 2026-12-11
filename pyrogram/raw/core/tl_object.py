@@ -1,28 +1,32 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from io import BytesIO
 from json import dumps
-from typing import cast, Any, TypeVar, Generic
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 from ..all import objects
+
+if TYPE_CHECKING:
+    from io import BytesIO
 
 ReturnType = TypeVar("ReturnType")
 
@@ -32,9 +36,11 @@ class TLObject(Generic[ReturnType]):
 
     QUALNAME = "Base"
 
+    # `b` is positional-only so subclasses may keep their own parameter names;
+    #  no call site passes it by keyword.
     @classmethod
-    def read(cls, b: BytesIO, *args: Any) -> Any:
-        return cast(TLObject, objects[int.from_bytes(b.read(4), "little")]).read(b, *args)
+    def read(cls, b: BytesIO, /, *args: Any) -> Any:
+        return cast("TLObject", objects[int.from_bytes(b.read(4), "little")]).read(b, *args)
 
     def write(self, *args: Any) -> bytes:
         raise NotImplementedError
@@ -77,7 +83,9 @@ class TLObject(Generic[ReturnType]):
             ),
         )
 
-    def __eq__(self, other: object) -> bool:
+    # `other` is positional-only to match `bytes.__eq__`/`list.__eq__`, which the
+    #  primitives multiply inherit alongside this class.
+    def __eq__(self, other: object, /) -> bool:
         for attr in self.__slots__:
             try:
                 if getattr(self, attr) != getattr(other, attr):

@@ -1,33 +1,38 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
 import logging
-from datetime import datetime
-from typing import BinaryIO
-from collections.abc import AsyncGenerator
+from typing import TYPE_CHECKING, BinaryIO
 
 import pyrogram
 from pyrogram import enums, raw, types, utils
-from pyrogram._typing import PathType
 
 from ..object import Object
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+    from datetime import datetime, timedelta
+
+    from pyrogram._typing import PathType
 
 log = logging.getLogger(__name__)
 
@@ -178,6 +183,9 @@ class Chat(Object):
 
         has_forum_tabs (``bool``, *optional*):
             True, if the supergroup is a forum, which topics are shown in the same way as in channel direct messages groups.
+
+        has_forum_sidebar (``bool``, *optional*):
+            True, if the supergroup is a forum, which topics are shown in a sidebar.
 
         has_direct_messages_group (``bool``, *optional*):
             True, if the channel has direct messages group.
@@ -330,6 +338,13 @@ class Chat(Object):
         first_profile_audio (:obj:`~pyrogram.types.Audio`, *optional*):
             The first audio file added to the user's profile.
             Returned only in :meth:`~pyrogram.Client.get_chat`.
+
+        ton_wallet_card (:obj:`~pyrogram.types.TonWalletCard`, *optional*):
+            For private chats, the TON wallet card of the user, which is shown on their profile page.
+
+        share_theme (:obj:`~pyrogram.types.ChatShareTheme`, *optional*):
+            For private chats, supergroups and channels, the theme of the screen for sharing a link to the user or the chat.
+            Omitted if the default theme is used.
 
         rating (:obj:`~pyrogram.types.UserRating`, *optional*):
             Description of the current rating of the user.
@@ -545,10 +560,10 @@ class Chat(Object):
             The field is only available to chat administrators
             Returned only in :meth:`~pyrogram.Client.get_chat`.
 
-        community_id (``int``, *optional*)
+        community_id (``int``, *optional*):
             The identifier of the community to which the chat belongs.
 
-        community (:obj:`~pyrogram.types.Community`, *optional*)
+        community (:obj:`~pyrogram.types.Community`, *optional*):
             The :obj:`~pyrogram.types.Community` to which the chat belongs.
 
         raw (:obj:`~pyrogram.raw.types.UserFull` | :obj:`~pyrogram.raw.types.ChatFull` | :obj:`~pyrogram.raw.types.ChannelFull`, *optional*):
@@ -607,6 +622,7 @@ class Chat(Object):
         has_aggressive_anti_spam_enabled: bool | None = None,
         has_automatic_translation: bool | None = None,
         has_forum_tabs: bool | None = None,
+        has_forum_sidebar: bool | None = None,
         has_direct_messages_group: bool | None = None,
         has_welcome_messages: bool | None = None,
         invite_link: str | None = None,
@@ -651,6 +667,8 @@ class Chat(Object):
         bot_verification: types.BotVerification | None = None,
         main_profile_tab: enums.ProfileTab | None = None,
         first_profile_audio: types.Audio | None = None,
+        ton_wallet_card: types.TonWalletCard | None = None,
+        share_theme: types.ChatShareTheme | None = None,
         rating: types.UserRating | None = None,
         pending_rating: types.UserRating | None = None,
         pending_rating_date: datetime | None = None,
@@ -754,6 +772,7 @@ class Chat(Object):
         self.has_aggressive_anti_spam_enabled = has_aggressive_anti_spam_enabled
         self.has_automatic_translation = has_automatic_translation
         self.has_forum_tabs = has_forum_tabs
+        self.has_forum_sidebar = has_forum_sidebar
         self.has_direct_messages_group = has_direct_messages_group
         self.has_welcome_messages = has_welcome_messages
         self.invite_link = invite_link
@@ -798,6 +817,8 @@ class Chat(Object):
         self.bot_verification = bot_verification
         self.main_profile_tab = main_profile_tab
         self.first_profile_audio = first_profile_audio
+        self.ton_wallet_card = ton_wallet_card
+        self.share_theme = share_theme
         self.rating = rating
         self.pending_rating = pending_rating
         self.pending_rating_date = pending_rating_date
@@ -951,7 +972,7 @@ class Chat(Object):
             return None
 
         peer_id = -chat.id
-        usernames = getattr(chat, "usernames", [])
+        usernames = getattr(chat, "usernames", None) or []
 
         if isinstance(chat, raw.types.ChatForbidden):
             return Chat(
@@ -991,8 +1012,8 @@ class Chat(Object):
             return None
 
         peer_id = utils.get_channel_id(channel.id)
-        restriction_reason = getattr(channel, "restriction_reason", [])
-        usernames = getattr(channel, "usernames", [])
+        restriction_reason = getattr(channel, "restriction_reason", None) or []
+        usernames = getattr(channel, "usernames", None) or []
 
         if isinstance(channel, raw.types.ChannelForbidden):
             return Chat(
@@ -1078,6 +1099,7 @@ class Chat(Object):
             paid_message_star_count=channel.send_paid_messages_stars,
             has_automatic_translation=channel.autotranslation,
             has_forum_tabs=channel.forum_tabs,
+            has_forum_sidebar=channel.forum_sidebar,
             has_direct_messages_group=channel.broadcast_messages_allowed,
             community_id=utils.get_channel_id(channel.linked_community_id)
             if channel.linked_community_id is not None
@@ -1094,13 +1116,16 @@ class Chat(Object):
         chats: dict[int, raw.base.Chat],
         is_chat: bool,
     ) -> Chat | None:
-        from_id = utils.get_raw_peer_id(message.from_id)
-        peer_id = utils.get_raw_peer_id(message.peer_id)
-        chat_id = (peer_id or from_id) if is_chat else (from_id or peer_id)
+        peer = (
+            (message.peer_id or message.from_id)
+            if is_chat
+            else (message.from_id or message.peer_id)
+        )
+        chat_id = utils.get_raw_peer_id(peer)
 
-        if isinstance(message.peer_id, raw.types.PeerUser):
+        if isinstance(peer, raw.types.PeerUser):
             return await Chat._parse_user_chat(client, users.get(chat_id))
-        elif isinstance(message.peer_id, raw.types.PeerChat):
+        elif isinstance(peer, raw.types.PeerChat):
             return await Chat._parse_chat_chat(client, chats.get(chat_id))
         else:
             return await Chat._parse_channel_chat(client, chats.get(chat_id))
@@ -1112,9 +1137,9 @@ class Chat(Object):
         users: dict[int, raw.base.User],
         chats: dict[int, raw.base.Chat],
     ):
-        if isinstance(peer, (raw.types.PeerUser, raw.types.InputPeerUser)):
+        if isinstance(peer, utils.PEERS_WITH_A_USER_ID):
             return await Chat._parse_user_chat(client, users.get(peer.user_id))
-        elif isinstance(peer, (raw.types.PeerChat, raw.types.InputPeerChat)):
+        elif isinstance(peer, utils.PEERS_WITH_A_CHAT_ID):
             return await Chat._parse_chat_chat(client, chats.get(peer.chat_id))
         else:
             return await Chat._parse_channel_chat(client, chats.get(peer.channel_id))
@@ -1126,7 +1151,7 @@ class Chat(Object):
         users: dict[int, raw.base.User],
         chats: dict[int, raw.base.Chat],
     ) -> Chat:
-        parsed_chat = await Chat._parse_user_chat(client, users[user.id])
+        parsed_chat = utils.require_parsed(await Chat._parse_user_chat(client, users[user.id]))
         parsed_chat.raw = user
 
         parsed_chat.settings = await types.ChatSettings._parse(client, user.settings, users)
@@ -1243,6 +1268,14 @@ class Chat(Object):
         parsed_chat.uses_unofficial_app = user.unofficial_security_risk
         parsed_chat.accepted_gift_types = types.AcceptedGiftTypes._parse(user.disallowed_gifts)
         parsed_chat.note = await types.FormattedText._parse(client, user.note)
+        parsed_chat.share_theme = await types.ChatShareTheme._parse(
+            client, user.share_theme, users, chats
+        )
+
+        if user.wallet_card:
+            parsed_chat.ton_wallet_card = await types.TonWalletCard._parse(
+                client, user.wallet_card, users, chats
+            )
 
         if parsed_chat.community_id:
             parsed_chat.community = await types.Community._parse(
@@ -1258,7 +1291,7 @@ class Chat(Object):
         users: dict[int, raw.base.User],
         chats: dict[int, raw.base.Chat],
     ) -> Chat:
-        parsed_chat = await Chat._parse_chat_chat(client, chats[chat.id])
+        parsed_chat = utils.require_parsed(await Chat._parse_chat_chat(client, chats[chat.id]))
         parsed_chat.raw = chat
 
         parsed_chat.description = chat.about or None
@@ -1303,7 +1336,9 @@ class Chat(Object):
         users: dict[int, raw.base.User],
         chats: dict[int, raw.base.Chat],
     ) -> Chat:
-        parsed_chat = await Chat._parse_channel_chat(client, chats[channel.id])
+        parsed_chat = utils.require_parsed(
+            await Chat._parse_channel_chat(client, chats[channel.id])
+        )
         parsed_chat.raw = channel
 
         parsed_chat.description = channel.about or None
@@ -1422,6 +1457,9 @@ class Chat(Object):
         parsed_chat.is_paid_messages_available = channel.paid_messages_available
         parsed_chat.guard_bot = await types.User._parse(client, users.get(channel.guard_bot_id))
         parsed_chat.has_welcome_messages = channel.has_welcome_messages
+        parsed_chat.share_theme = await types.ChatShareTheme._parse(
+            client, channel.share_theme, users, chats
+        )
 
         if parsed_chat.community_id:
             parsed_chat.community = await types.Community._parse(
@@ -1478,7 +1516,7 @@ class Chat(Object):
             members_count=chat_invite.participants_count,
             members=[
                 await types.User._parse(client, user)
-                for user in getattr(chat_invite, "participants", [])
+                for user in getattr(chat_invite, "participants", None) or []
             ]
             or None,
             description=chat_invite.about or None,
@@ -1683,7 +1721,7 @@ class Chat(Object):
     async def ban_member(
         self,
         user_id: int | str,
-        until_date: datetime | None = None,
+        until_date: datetime | timedelta | None = None,
         revoke_messages: bool | None = None,
     ) -> types.Message | bool:
         """Bound method *ban_member* of :obj:`~pyrogram.types.Chat`.
@@ -1707,10 +1745,11 @@ class Chat(Object):
                 Unique identifier (int) or username (str) of the target user.
                 For a contact that exists in your Telegram address book you can use his phone number (str).
 
-            until_date (:py:obj:`~datetime.datetime`, *optional*):
+            until_date (:py:obj:`~datetime.datetime` | :py:obj:`~datetime.timedelta`, *optional*):
                 Date when the user will be unbanned.
                 If user is banned for more than 366 days or less than 30 seconds from the current time they are
                 considered to be banned forever. Defaults to epoch (ban forever).
+                A :py:obj:`~datetime.timedelta` is counted from now.
 
             revoke_messages (``bool``, *optional*):
                 Pass True to delete all messages in the chat for the user who is being removed.
@@ -1766,7 +1805,7 @@ class Chat(Object):
         self,
         user_id: int | str,
         permissions: types.ChatPermissions,
-        until_date: datetime | None = None,
+        until_date: datetime | timedelta | None = None,
     ) -> types.Chat:
         """Bound method *unban_member* of :obj:`~pyrogram.types.Chat`.
 
@@ -1793,10 +1832,11 @@ class Chat(Object):
             permissions (:obj:`~pyrogram.types.ChatPermissions`):
                 New user permissions.
 
-            until_date (:py:obj:`~datetime.datetime`, *optional*):
+            until_date (:py:obj:`~datetime.datetime` | :py:obj:`~datetime.timedelta`, *optional*):
                 Date when the user will be unbanned.
                 If user is banned for more than 366 days or less than 30 seconds from the current time they are
                 considered to be banned forever. Defaults to epoch (ban forever).
+                A :py:obj:`~datetime.timedelta` is counted from now.
 
         Returns:
             :obj:`~pyrogram.types.Chat`: On success, a chat object is returned.
@@ -1896,7 +1936,7 @@ class Chat(Object):
         """
         return await self._client.leave_chat(self.id)
 
-    async def export_invite_link(self) -> types.ChatInviteLink:
+    async def export_invite_link(self) -> str:
         """Bound method *export_invite_link* of :obj:`~pyrogram.types.Chat`.
 
         Use as a shortcut for:
@@ -1911,7 +1951,7 @@ class Chat(Object):
                 chat.export_invite_link()
 
         Returns:
-            :obj:`~pyrogram.types.ChatInviteLink`: On success, the exported invite link is returned.
+            ``str``: On success, the exported invite link is returned.
 
         Raises:
             ValueError: In case the chat_id belongs to a user.
@@ -2028,7 +2068,7 @@ class Chat(Object):
         """
         return await self._client.mark_chat_unread(self.id)
 
-    async def set_protected_content(self, enabled: bool) -> bool:
+    async def set_protected_content(self, enabled: bool) -> types.Message | bool:
         """Bound method *set_protected_content* of :obj:`~pyrogram.types.Chat`.
 
         Use as a shortcut for:
@@ -2047,7 +2087,8 @@ class Chat(Object):
                 await chat.set_protected_content(enabled)
 
         Returns:
-            ``bool``: On success, True is returned.
+            :obj:`~pyrogram.types.Message` | ``bool``: On success, a service message will be returned (when applicable),
+            otherwise, in case a message object couldn't be returned, True is returned.
         """
         return await self._client.set_chat_protected_content(self.id, enabled=enabled)
 
@@ -2070,7 +2111,7 @@ class Chat(Object):
         """
         return await self._client.unpin_all_chat_messages(self.id)
 
-    async def mute(self, mute_until: datetime | None = None) -> bool:
+    async def mute(self, mute_until: datetime | timedelta | None = None) -> bool:
         """Bound method *mute* of :obj:`~pyrogram.types.Chat`.
 
         Use as a shortcut for:
@@ -2080,11 +2121,9 @@ class Chat(Object):
             client.update_chat_notifications(chat_id, mute=True, mute_until=mute_until)
 
         Parameters:
-            mute (``bool``, *optional*):
-                Pass True if you want to mute chat.
-
-            until_date (:py:obj:`~datetime.datetime`, *optional*):
-                Date when the user will be unmuted. Defaults to forever.
+            mute_until (:py:obj:`~datetime.datetime` | :py:obj:`~datetime.timedelta`, *optional*):
+                Date when the chat will be unmuted. Defaults to forever.
+                A :py:obj:`~datetime.timedelta` is counted from now.
 
         Example:
             .. code-block:: python

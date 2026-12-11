@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -62,6 +64,50 @@ class SendPhoneNumberCode:
 
             recaptcha_token (``str``, *optional*):
                 Recaptcha token.
+
+            current_number (``bool``, *optional*):
+                Pass True if the authenticated phone number is used on the current device.
+                This parameter is deprecated and should not be used.
+                Use `settings` instead.
+
+            allow_flashcall (``bool``, *optional*):
+                Pass True if the authentication code may be sent via a flash call to the specified phone number.
+                This parameter is deprecated and should not be used.
+                Use `settings` instead.
+
+            allow_app_hash (``bool``, *optional*):
+                For official applications only.
+                Pass True if the application can use the Android SMS Retriever API to receive the authentication code.
+                This parameter is deprecated and should not be used.
+                Use `settings` instead.
+
+            allow_missed_call (``bool``, *optional*):
+                Pass True if the authentication code may be sent via a missed call to the specified phone number.
+                This parameter is deprecated and should not be used.
+                Use `settings` instead.
+
+            allow_firebase (``bool``, *optional*):
+                For official Android applications only.
+                Pass True to authenticate through Firebase.
+                This parameter is deprecated and should not be used.
+                Use `settings` instead.
+
+            logout_tokens (List of ``bytes``, *optional*):
+                List of up to 20 authentication tokens, recently received in previously logged out sessions.
+                This parameter is deprecated and should not be used.
+                Use `settings` instead.
+
+            token (``str``, *optional*):
+                For official iOS applications only.
+                Device token for Firebase Authentication.
+                This parameter is deprecated and should not be used.
+                Use `settings` instead.
+
+            app_sandbox (``bool``, *optional*):
+                For official iOS applications only.
+                Pass True if the device token belongs to the Apple Push Notification sandbox.
+                This parameter is deprecated and should not be used.
+                Use `settings` instead.
 
         Returns:
             :obj:`~pyrogram.types.SentCode`: On success, returns information about the sent code.

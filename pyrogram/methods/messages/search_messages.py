@@ -1,28 +1,33 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
-from collections.abc import AsyncGenerator
-from datetime import datetime
+from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw, types, utils, enums
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+    from datetime import datetime, timedelta
 
 
 # noinspection PyShadowingBuiltins
@@ -33,8 +38,8 @@ async def get_chunk(
     filter: enums.MessagesFilter = enums.MessagesFilter.EMPTY,
     offset: int = 0,
     offset_id: int = 0,
-    min_date: datetime | None = None,
-    max_date: datetime | None = None,
+    min_date: datetime | timedelta | None = None,
+    max_date: datetime | timedelta | None = None,
     limit: int = 100,
     min_id: int = 0,
     max_id: int = 0,
@@ -74,8 +79,8 @@ class SearchMessages:
         query: str = "",
         offset: int = 0,
         offset_id: int = 0,
-        min_date: datetime | None = None,
-        max_date: datetime | None = None,
+        min_date: datetime | timedelta | None = None,
+        max_date: datetime | timedelta | None = None,
         min_id: int = 0,
         max_id: int = 0,
         filter: enums.MessagesFilter = enums.MessagesFilter.EMPTY,
@@ -108,11 +113,13 @@ class SearchMessages:
             offset_id (``int``, *optional*):
                 Identifier of the first message to be returned.
 
-            min_date (:py:obj:`~datetime.datetime`, *optional*):
+            min_date (:py:obj:`~datetime.datetime` | :py:obj:`~datetime.timedelta`, *optional*):
                 Pass a date as offset to retrieve only older messages starting from that date.
+                A :py:obj:`~datetime.timedelta` is counted from now.
 
-            max_date (:py:obj:`~datetime.datetime`, *optional*):
+            max_date (:py:obj:`~datetime.datetime` | :py:obj:`~datetime.timedelta`, *optional*):
                 Pass a date as offset to retrieve only newer messages starting from that date.
+                A :py:obj:`~datetime.timedelta` is counted from now.
 
             min_id (``int``, *optional*):
                 If a positive value was provided, the method will return only messages with IDs more than min_id.

@@ -1,29 +1,34 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
 import logging
-from datetime import datetime
+from typing import TYPE_CHECKING
 
 from pyrogram import raw, utils
 
 from ..object import Object
+
+if TYPE_CHECKING:
+    from datetime import datetime, timedelta
 
 log = logging.getLogger(__name__)
 
@@ -64,7 +69,7 @@ class ChatPermissions(Object):
             Implies can_send_messages
 
         can_send_other_messages (``bool``, *optional*):
-            True, if the user is allowed to send animations, games, stickers and use inline bots.
+            True, if the user is allowed to send animations, games, stickers, widgets and use inline bots.
 
         can_add_web_page_previews (``bool``, *optional*):
             True, if the user is allowed to add web page previews to their messages.
@@ -103,7 +108,8 @@ class ChatPermissions(Object):
         can_send_video_notes: bool | None = None,
         can_send_voice_notes: bool | None = None,
         can_send_polls: bool | None = None,
-        can_send_other_messages: bool | None = None,  # Stickers, animations, games, inline bots
+        can_send_other_messages: bool
+        | None = None,  # Stickers, animations, games, inline bots, widgets
         can_add_web_page_previews: bool | None = None,
         can_react_to_messages: bool | None = None,
         can_edit_tag: bool | None = None,
@@ -165,7 +171,7 @@ class ChatPermissions(Object):
                 can_manage_topics=not denied_permissions.manage_topics,
             )
 
-    def write(self, until_date: datetime | None = None) -> raw.types.ChatBannedRights:
+    def write(self, until_date: datetime | timedelta | None = None) -> raw.types.ChatBannedRights:
         until_date = until_date or utils.zero_datetime()
 
         send_messages = not self.can_send_messages

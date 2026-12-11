@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 """No comment uses a long dash, or a `--`, as punctuation.
 
@@ -47,6 +49,7 @@ from tests.guards.name_resolution import (
     REPOSITORY_ROOT,
     configuration_files,
     hand_written_files,
+    source_of,
     tooling_files,
 )
 
@@ -110,11 +113,11 @@ def comments_using_a_dash() -> list[str]:
 
     for path in chain(hand_written_files(), tooling_files()):
         relative = path.relative_to(REPOSITORY_ROOT).as_posix()
-        found.extend(f"{relative}:{line}" for line in dashes_in_comments(path.read_text()))
+        found.extend(f"{relative}:{line}" for line in dashes_in_comments(source_of(path)))
 
     for path in configuration_files():
         relative = path.relative_to(REPOSITORY_ROOT).as_posix()
-        found.extend(f"{relative}:{line}" for line in dashes_in_hash_comments(path.read_text()))
+        found.extend(f"{relative}:{line}" for line in dashes_in_hash_comments(source_of(path)))
 
     return found
 

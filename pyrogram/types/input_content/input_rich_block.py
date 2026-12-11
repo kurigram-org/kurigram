@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -43,7 +45,7 @@ async def _get_input_photo(
     *,
     chat_id: int | str | None,
     input_media: raw.base.InputMedia,
-) -> raw.types.InputPhoto:
+) -> raw.base.InputPhoto:
     if isinstance(input_media, raw.types.InputMediaPhoto):
         return input_media.id
 
@@ -72,7 +74,7 @@ async def _get_input_document(
     *,
     chat_id: int | str | None,
     input_media: raw.base.InputMedia,
-) -> raw.types.InputDocument:
+) -> raw.base.InputDocument:
     if isinstance(input_media, raw.types.InputMediaDocument):
         return input_media.id
 
@@ -181,14 +183,16 @@ class InputRichBlockListItem(InputRichBlock):
         self.value = value
         self.type = type
 
-    async def write(
+    # A list item serializes to `PageListItem`/`PageListOrderedItem`, not `PageBlock`:
+    #  only `InputRichBlockList.write` ever calls it, so the narrowing is the real contract.
+    async def write(  # ty: ignore[invalid-method-override]
         self,
         *,
         client: pyrogram.Client,
         chat_id: int | str | None = None,
         photos: list[raw.base.InputPhoto],
         documents: list[raw.base.InputDocument],
-        ordered: bool,
+        ordered: bool = False,
     ) -> raw.base.PageListItem | raw.base.PageListOrderedItem:
         blocks = [
             await block.write(

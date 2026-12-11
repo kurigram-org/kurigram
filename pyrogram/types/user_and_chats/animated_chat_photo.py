@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -63,10 +65,19 @@ class AnimatedChatPhoto(Object):
         if not photo.video_sizes:
             return None
 
-        video_size = max(
-            [v for v in photo.video_sizes if isinstance(v, raw.types.VideoSize)],
-            key=lambda v: v.w * v.h,
-        )
+        # `VideoSize` is a union, and `videoSizeEmojiMarkup` / `videoSizeStickerMarkup` carry no
+        #  dimensions, so a photo built only from markup entries filters down to nothing here.
+        #  https://core.telegram.org/type/VideoSize
+        video_sizes = [
+            video_size
+            for video_size in photo.video_sizes
+            if isinstance(video_size, raw.types.VideoSize)
+        ]
+
+        if not video_sizes:
+            return None
+
+        video_size = max(video_sizes, key=lambda video_size: video_size.w * video_size.h)
 
         return AnimatedChatPhoto(
             length=video_size.w,

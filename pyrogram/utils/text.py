@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -30,17 +32,19 @@ async def parse_text_entities(
     text: str,
     parse_mode: enums.ParseMode | None,
     entities: list[types.MessageEntity] | None,
-) -> dict[str, str | list[raw.base.MessageEntity]]:
+) -> dict[str, str | list[raw.base.MessageEntity] | None]:
     if entities:
         # Inject the client instance because parsing user mentions requires it
         for entity in entities:
             entity._client = client
 
-        entities = [await entity.write() for entity in entities] or None
+        raw_entities: list[raw.base.MessageEntity] | None = [
+            await entity.write() for entity in entities
+        ] or None
     else:
-        text, entities = (await client.parser.parse(text, parse_mode)).values()
+        text, raw_entities = (await client.parser.parse(text, parse_mode)).values()
 
-    return {"message": text, "entities": entities}
+    return {"message": text, "entities": raw_entities}
 
 
 async def parse_text_with_entities(client, message: raw.types.TextWithEntities, users):
@@ -49,7 +53,7 @@ async def parse_text_with_entities(client, message: raw.types.TextWithEntities, 
             lambda x: x is not None,
             [
                 await types.MessageEntity._parse(client, entity, users)
-                for entity in getattr(message, "entities", [])
+                for entity in getattr(message, "entities", None) or []
             ],
         )
     )
