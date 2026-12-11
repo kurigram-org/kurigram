@@ -526,3 +526,29 @@ def test_caption_with_empty_credit_has_no_cite() -> None:
     assert (
         rich.html == '<figure><img src="tg://photo?id=fid"/><figcaption>Rome</figcaption></figure>'
     )
+
+
+def test_mention_without_its_user_warns_and_keeps_text() -> None:
+    mention = types.RichTextTextMention(
+        text="Bob",
+        user=None,
+    )
+    rich = message(types.RichBlockParagraph(text=mention))
+
+    with pytest.warns(UnsupportedRichContentWarning, match="RichTextTextMention"):
+        assert rich.html == "<p>Bob</p>"
+
+
+def test_received_photo_missing_from_photos_warns_and_is_skipped() -> None:
+    caption = raw.types.PageCaption(
+        text=raw.types.TextEmpty(),
+        credit=raw.types.TextEmpty(),
+    )
+    photo_block = raw.types.PageBlockPhoto(
+        photo_id=5,
+        caption=caption,
+    )
+    rich = message(asyncio.run(types.RichBlock._parse(None, photo_block, photos={})))
+
+    with pytest.warns(UnsupportedRichContentWarning, match="PageBlockPhoto"):
+        assert rich.html == ""

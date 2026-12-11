@@ -175,6 +175,12 @@ class RichMessageSerializer:
             types.RichTextReferenceLink: ("reference_name", "#"),
         }
 
+        # The parser leaves `user` empty when the update did not carry the mentioned user.
+        if kind is types.RichTextTextMention and node.user is None:
+            self._warn(node, path, "the mentioned user is unknown; retaining its text")
+
+            return self.text(node.text, html, path + ".text")
+
         if kind in links or kind is types.RichTextTextMention:
             if kind is types.RichTextTextMention:
                 url = f"tg://user?id={node.user.id}"

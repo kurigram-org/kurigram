@@ -392,8 +392,16 @@ class RichBlock(Object):
                 ),
             )
         if isinstance(rich_block, raw.types.PageBlockPhoto):
+            photo = photos.get(rich_block.photo_id)
+
+            if not isinstance(photo, raw.types.Photo):
+                return RichBlockUnsupported(
+                    original_type=type(rich_block).__name__,
+                    raw=rich_block,
+                )
+
             return RichBlockPhoto(
-                photo=types.Photo._parse(client, photos.get(rich_block.photo_id)),
+                photo=types.Photo._parse(client, photo),
                 has_spoiler=rich_block.spoiler,
                 caption=await types.RichBlockCaption._parse_caption(
                     client, rich_block.caption, users, chats
