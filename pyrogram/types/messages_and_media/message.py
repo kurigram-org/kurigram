@@ -5439,16 +5439,13 @@ class Message(Object, Update):
                 Live photo video to send.
                 The video must be no longer than 10 seconds and must not exceed 10 MB in size.
                 Pass a file_id as string to send a video that exists on the Telegram servers,
-                pass an HTTP URL as a string for Telegram to get a video from the Internet,
                 pass a file path as string to upload a new video that exists on your local machine, or
                 pass a binary file-like object with its attribute ".name" set for in-memory uploads.
 
             photo (``str`` | ``os.PathLike`` | ``BinaryIO``):
                 The static photo to send.
-                The video must be no longer than 10 seconds and must not exceed 10 MB in size.
-                Pass a file_id as string to send a video that exists on the Telegram servers,
-                pass an HTTP URL as a string for Telegram to get a video from the Internet,
-                pass a file path as string to upload a new video that exists on your local machine, or
+                Pass a file_id as string to send a photo that exists on the Telegram servers,
+                pass a file path as string to upload a new photo that exists on your local machine, or
                 pass a binary file-like object with its attribute ".name" set for in-memory uploads.
 
             caption (``str``, *optional*):
@@ -5617,16 +5614,13 @@ class Message(Object, Update):
                 Live photo video to send.
                 The video must be no longer than 10 seconds and must not exceed 10 MB in size.
                 Pass a file_id as string to send a video that exists on the Telegram servers,
-                pass an HTTP URL as a string for Telegram to get a video from the Internet,
                 pass a file path as string to upload a new video that exists on your local machine, or
                 pass a binary file-like object with its attribute ".name" set for in-memory uploads.
 
             photo (``str`` | ``os.PathLike`` | ``BinaryIO``):
                 The static photo to send.
-                The video must be no longer than 10 seconds and must not exceed 10 MB in size.
-                Pass a file_id as string to send a video that exists on the Telegram servers,
-                pass an HTTP URL as a string for Telegram to get a video from the Internet,
-                pass a file path as string to upload a new video that exists on your local machine, or
+                Pass a file_id as string to send a photo that exists on the Telegram servers,
+                pass a file path as string to upload a new photo that exists on your local machine, or
                 pass a binary file-like object with its attribute ".name" set for in-memory uploads.
 
             caption (``str``, *optional*):

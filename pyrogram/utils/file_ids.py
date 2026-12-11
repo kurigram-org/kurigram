@@ -36,8 +36,6 @@ def get_input_media_from_file_id(
     has_spoiler: bool | None = None,
     video_cover: raw.types.InputPhoto | None = None,
     video_start_timestamp: int | None = None,
-    live_photo: bool | None = None,
-    live_photo_video_file_id: str | None = None,
 ) -> raw.types.InputMediaPhoto | raw.types.InputMediaDocument:
     try:
         decoded = FileId.decode(file_id)
@@ -66,15 +64,6 @@ def get_input_media_from_file_id(
             ),
             spoiler=has_spoiler,
             ttl_seconds=ttl_seconds,
-            live_photo=live_photo,
-            video=get_input_media_from_file_id(
-                live_photo_video_file_id,
-                expected_file_type=FileType.VIDEO,
-                has_spoiler=has_spoiler,
-                live_photo=live_photo,
-            )
-            if live_photo
-            else None,
         )
 
     if file_type in DOCUMENT_TYPES:
