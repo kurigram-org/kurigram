@@ -59,9 +59,9 @@ class FakeClient(SendChatAction):
     [pytest.param(member, id=member.name.lower().replace("_", "-")) for member in enums.ChatAction],
 )
 async def test_every_enum_member_resolves_to_its_raw_action(action: enums.ChatAction) -> None:
-    # `_ACTIONS` is a hand-written map from every `enums.ChatAction` member to its raw
-    #  constructor; parametrizing over the enum itself is what makes a member added
-    #  without a map entry fail here instead of surfacing as a KeyError at call time.
+    # `_ACTIONS` is a hand-written map from every `enums.ChatAction` member to its
+    #  `types.ChatAction` class; parametrizing over the enum itself makes a member added
+    #  without an entry, or mapped to a class writing another constructor, fail here.
     client = FakeClient()
 
     result = await client.send_chat_action(
