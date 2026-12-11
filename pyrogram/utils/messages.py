@@ -190,7 +190,7 @@ async def get_ephemeral_receiver(
     client: pyrogram.Client,
     *,
     receiver_user_id: int | str | None,
-) -> raw.base.InputPeer | raw.types.InputUserEmpty:
+) -> raw.base.InputPeer | raw.types.InputUserEmpty | None:
     """Get the `receiver_id` of an ephemeral message, empty for a callback query reply."""
     if receiver_user_id is None:
         return raw.types.InputUserEmpty()
