@@ -252,6 +252,7 @@ def pyrogram_api(pages: GeneratedPages):
     import pyrogram  # noqa: PLC0415 - Raw API modules are required only when generating docs.
 
     methods = defaultdict(list)
+    decorators: list[str] = []
     for name, method in inspect.getmembers(pyrogram.Client, inspect.isfunction):
         if name.startswith("_"):
             continue
@@ -260,7 +261,9 @@ def pyrogram_api(pages: GeneratedPages):
             methods["utilities"].append(name)
         elif method.__module__.startswith("pyrogram.methods."):
             category = method.__module__.split(".")[2]
-            if category != "decorators":  # Documented on api/decorators.rst.
+            if category == "decorators":
+                decorators.append(name)
+            else:
                 methods["authorization" if category == "auth" else category].append(name)
 
     functions = sorted(
@@ -299,6 +302,19 @@ def pyrogram_api(pages: GeneratedPages):
                 f".. autosummary::\n    :nosignatures:\n\n    {entries[category]}\n\n"
                 f".. toctree::\n    :hidden:\n\n    {entries[category]}\n"
             )
+
+    with open(HOME + "/template/decorators.rst", encoding="utf-8") as template_file:
+        template = template_file.read()
+
+    with pages.open(PYROGRAM_API_DEST + "/decorators.rst") as page:
+        page.write(
+            template.format(
+                decorators_hlist="\n    ".join(f"- :meth:`~Client.{name}`" for name in decorators),
+                decorators_details="\n".join(
+                    f".. autodecorator:: pyrogram.Client.{name}()" for name in decorators
+                ),
+            )
+        )
 
     types = defaultdict(list)
     public_types = {name: getattr(pyrogram.types, name) for name in sorted(pyrogram.types.__all__)}
