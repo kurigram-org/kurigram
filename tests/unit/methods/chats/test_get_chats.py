@@ -257,3 +257,67 @@ async def test_a_kind_nobody_asked_for_is_not_called(
     await cast("pyrogram.Client", client).get_chats(["chat"])
 
     assert [type(query) for query in client.queries] == [query_type]
+
+
+@pytest.mark.asyncio
+async def test_a_user_known_only_from_a_message_is_asked_for_through_that_message() -> None:
+    # `resolve_peer()` falls back to the message cache for a sender this session has no access
+    #  hash for, and gives back `inputPeerUserFromMessage`. `users.getUsers` takes an `InputUser`,
+    #  so the peer has to become `inputUserFromMessage`; left unrouted, no call was made and
+    #  `get_chat()` with `force_full=False` raised `PeerIdInvalid` for a peer it had resolved.
+    group = raw.types.InputPeerChat(chat_id=42)
+    peers = {
+        7: raw.types.InputPeerUserFromMessage(
+            peer=group,
+            msg_id=5,
+            user_id=7,
+        ),
+    }
+    client = Answerer(peers, [a_user(7)])
+
+    chats = await cast("pyrogram.Client", client).get_chats([7])
+
+    assert [chat.id for chat in chats] == [7]
+    # `TLObject.__eq__` compares attributes, not constructors, and the from-message `InputPeer`
+    #  carries the very attributes its `InputUser` / `InputChannel` twin does; the bytes do differ.
+    assert [query.write() for query in client.queries] == [
+        raw.functions.users.GetUsers(
+            id=[
+                raw.types.InputUserFromMessage(
+                    peer=group,
+                    msg_id=5,
+                    user_id=7,
+                ),
+            ],
+        ).write(),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_channel_known_only_from_a_message_is_asked_for_through_that_message() -> None:
+    # The same fallback gives a channel that posted in a group back as
+    #  `inputPeerChannelFromMessage`, and `channels.getChannels` takes an `InputChannel`.
+    group = raw.types.InputPeerChat(chat_id=42)
+    peers = {
+        -1000000000099: raw.types.InputPeerChannelFromMessage(
+            peer=group,
+            msg_id=5,
+            channel_id=99,
+        ),
+    }
+    client = Answerer(peers, [a_channel(99)])
+
+    chats = await cast("pyrogram.Client", client).get_chats([-1000000000099])
+
+    assert [chat.id for chat in chats] == [-1000000000099]
+    assert [query.write() for query in client.queries] == [
+        raw.functions.channels.GetChannels(
+            id=[
+                raw.types.InputChannelFromMessage(
+                    peer=group,
+                    msg_id=5,
+                    channel_id=99,
+                ),
+            ],
+        ).write(),
+    ]

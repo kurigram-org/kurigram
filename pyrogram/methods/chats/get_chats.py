@@ -36,26 +36,55 @@ if TYPE_CHECKING:
 _SELF: Final[int] = 0
 
 
+# `channels.getChannels` and `users.getUsers` take `InputChannel` and `InputUser`, whose
+#  from-message constructors differ from the `InputPeer` ones the message cache resolves to.
+#  https://core.telegram.org/constructor/inputChannelFromMessage
+def _as_input_channel(
+    peer: raw.types.InputPeerChannel | raw.types.InputPeerChannelFromMessage,
+) -> raw.types.InputPeerChannel | raw.types.InputChannelFromMessage:
+    if isinstance(peer, raw.types.InputPeerChannel):
+        return peer
+
+    return raw.types.InputChannelFromMessage(
+        peer=peer.peer,
+        msg_id=peer.msg_id,
+        channel_id=peer.channel_id,
+    )
+
+
+def _as_input_user(
+    peer: raw.types.InputPeerUser | raw.types.InputPeerSelf | raw.types.InputPeerUserFromMessage,
+) -> raw.types.InputPeerUser | raw.types.InputPeerSelf | raw.types.InputUserFromMessage:
+    if not isinstance(peer, raw.types.InputPeerUserFromMessage):
+        return peer
+
+    return raw.types.InputUserFromMessage(
+        peer=peer.peer,
+        msg_id=peer.msg_id,
+        user_id=peer.user_id,
+    )
+
+
 async def _fetch_channels(
     client: pyrogram.Client,
     *,
-    peers: list[raw.types.InputPeerChannel],
+    channels: list[raw.types.InputPeerChannel | raw.types.InputChannelFromMessage],
 ) -> list[raw.base.Chat]:
-    if not peers:
+    if not channels:
         return []
 
-    return (await client.invoke(raw.functions.channels.GetChannels(id=peers))).chats
+    return (await client.invoke(raw.functions.channels.GetChannels(id=channels))).chats
 
 
 async def _fetch_users(
     client: pyrogram.Client,
     *,
-    peers: list[raw.types.InputPeerUser | raw.types.InputPeerSelf],
+    users: list[raw.types.InputPeerUser | raw.types.InputPeerSelf | raw.types.InputUserFromMessage],
 ) -> list[raw.base.User]:
-    if not peers:
+    if not users:
         return []
 
-    return await client.invoke(raw.functions.users.GetUsers(id=peers))
+    return await client.invoke(raw.functions.users.GetUsers(id=users))
 
 
 async def _fetch_basic_chats(
@@ -79,14 +108,31 @@ async def _fetch_raw_chats(
     answers = await asyncio.gather(
         _fetch_channels(
             client,
-            peers=[peer for peer in peers if isinstance(peer, raw.types.InputPeerChannel)],
+            channels=[
+                _as_input_channel(peer)
+                for peer in peers
+                if isinstance(
+                    peer,
+                    (
+                        raw.types.InputPeerChannel,
+                        raw.types.InputPeerChannelFromMessage,
+                    ),
+                )
+            ],
         ),
         _fetch_users(
             client,
-            peers=[
-                peer
+            users=[
+                _as_input_user(peer)
                 for peer in peers
-                if isinstance(peer, (raw.types.InputPeerUser, raw.types.InputPeerSelf))
+                if isinstance(
+                    peer,
+                    (
+                        raw.types.InputPeerUser,
+                        raw.types.InputPeerSelf,
+                        raw.types.InputPeerUserFromMessage,
+                    ),
+                )
             ],
         ),
         _fetch_basic_chats(
