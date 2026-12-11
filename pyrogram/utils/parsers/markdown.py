@@ -80,14 +80,12 @@ _LINK_FORMS: Final[frozenset[EntitySpec]] = frozenset(
     }
 )
 
-# A label ends at the first unescaped `]`, a url at the first unescaped `)`; an escaped
-#  pair passes through whole, so a `\]` or `\)` written by `unparse` stays inside instead
-#  of closing early. A label may span lines, as the text of a link can, and holds a code
-#  run whole, so `list[int]` as code in a link is not cut at its `]`. A backtick in a label
-#  opens a code run when a later backtick closes it and is a lone character only when none
-#  does: with a branch that also took it as plain text, a label that never closed was tried
-#  in every split, so `[` before 24 code runs took 5 seconds. As in CommonMark, the code run
-#  then wins over the link: https://spec.commonmark.org/0.31.2/#example-525
+# A label ends at the first unescaped `]`, a url at the first unescaped `)`, so a `\]` or
+#  `\)` written by `unparse` stays inside. A label may span lines and holds a code run
+#  whole, so `list[int]` as code in a link keeps its `]`. A backtick is a lone character
+#  only when no later backtick closes it: taking it both ways made a never-closed label try
+#  every split, so `[` before 24 code runs took 5 seconds. As in CommonMark, code wins.
+#  https://spec.commonmark.org/0.31.2/#example-525
 _LABEL_PIECE_PATTERN: Final[str] = r"\\.|`[^`]*`|`(?![^`]*`)|[^\\\[\]`]"
 
 # A label holds a matched pair of brackets, so `[see [1]](url)` is a link, and an unmatched
@@ -99,36 +97,7 @@ _LINK_PATTERN: Final[str] = (
     r"\((?P<url>(?:\\.|[^\\)\n])+?)\)"
 )
 
-
-def _markdown_re(escapable: str, *, links: bool) -> re.Pattern[str]:
-    pattern = rf"\\(?P<escaped>[{re.escape(escapable)}])|(?P<delimiter>{_DELIMITER_PATTERN})"
-
-    return re.compile(f"{pattern}|{_LINK_PATTERN}" if links else pattern)
-
-
-# Only ASCII punctuation can be escaped, as in CommonMark, so that the backslashes of
-#  `C:\Users` or `\d+` reach the message instead of being eaten.
-#  https://spec.commonmark.org/0.31.2/#backslash-escapes
-MARKDOWN_RE: Final[re.Pattern[str]] = _markdown_re(
-    string.punctuation,
-    links=True,
-)
-
-# Inside a fixed-width run no backslash escapes a backtick, so `C:\` in backticks is code
-#  ending in a backslash, as in CommonMark. The other escapes are still matched there,
-#  so that `_convert_inline` writes an escaped `<` as a character reference. A link is
-#  text there, and is not matched at all: a `[` in code made a label that ran past the
-#  closing backtick into a later link, and the code then never closed.
-_FIXED_WIDTH_RE: Final[re.Pattern[str]] = _markdown_re(
-    "".join(
-        character
-        for character in string.punctuation
-        if character not in "".join(FIXED_WIDTH_DELIMITERS)
-    ),
-    links=False,
-)
-
-# One escape pair, capturing the character it protects; as in `MARKDOWN_RE`, only ASCII
+# One escape pair, capturing the character it protects; as in `_MARKDOWN_RE`, only ASCII
 #  punctuation is escapable, so a url keeps the backslash of `\d`.
 _ESCAPED_CHAR_RE: Final[re.Pattern[str]] = re.compile(rf"\\([{re.escape(string.punctuation)}])")
 
@@ -147,11 +116,49 @@ _QUOTE_AFTER_NEWLINE_RE: Final[re.Pattern[str]] = re.compile(r"(?<=\n)>")
 _MARKER_PRONE_PREFIXES: Final[frozenset[str]] = frozenset({"", "**"})
 
 
+def _markdown_re(
+    escapable: str,
+    *,
+    links: bool,
+) -> re.Pattern[str]:
+    pattern = rf"\\(?P<escaped>[{re.escape(escapable)}])|(?P<delimiter>{_DELIMITER_PATTERN})"
+
+    return re.compile(f"{pattern}|{_LINK_PATTERN}" if links else pattern)
+
+
+# Only ASCII punctuation can be escaped, as in CommonMark, so that the backslashes of
+#  `C:\Users` or `\d+` reach the message instead of being eaten.
+#  https://spec.commonmark.org/0.31.2/#backslash-escapes
+_MARKDOWN_RE: Final[re.Pattern[str]] = _markdown_re(
+    string.punctuation,
+    links=True,
+)
+
+# Inside a fixed-width run no backslash escapes a backtick, so `C:\` in backticks is code
+#  ending in a backslash, as in CommonMark. The other escapes are still matched there,
+#  so that `_convert_inline` writes an escaped `<` as a character reference. A link is
+#  text there, and is not matched at all: a `[` in code made a label that ran past the
+#  closing backtick into a later link, and the code then never closed.
+_FIXED_WIDTH_RE: Final[re.Pattern[str]] = _markdown_re(
+    "".join(
+        character
+        for character in string.punctuation
+        if character not in "".join(FIXED_WIDTH_DELIMITERS)
+    ),
+    links=False,
+)
+
+
 def _escape_each(match: re.Match[str]) -> str:
     return "".join(f"\\{character}" for character in match.group(0))
 
 
-def _escape_chunk(chunk: str, *, line_prefix: str, following: str) -> str:
+def _escape_chunk(
+    chunk: str,
+    *,
+    line_prefix: str,
+    following: str,
+) -> str:
     """The chunk with everything `parse` would read back as markup escaped.
 
     Single pairable characters stay as typed, so `snake_case` and `5 > 3` survive
@@ -255,14 +262,22 @@ def _merged(spans: Iterable[range]) -> list[range]:
     return merged
 
 
-def _covers(position: int, *, spans: list[range]) -> bool:
+def _covers(
+    position: int,
+    *,
+    spans: list[range],
+) -> bool:
     """Whether one of the spans `_merged` returned holds the position."""
     index: int = bisect.bisect_right(spans, position, key=lambda span: span.start) - 1
 
     return index >= 0 and position in spans[index]
 
 
-def _inside(insertion: Insertion, *, spans: list[range]) -> bool:
+def _inside(
+    insertion: Insertion,
+    *,
+    spans: list[range],
+) -> bool:
     """Whether the insertion lands inside a span, an open at its start and a close at its end."""
     if insertion.kind is InsertionKind.OPEN:
         return _covers(insertion.offset, spans=spans)
@@ -270,7 +285,11 @@ def _inside(insertion: Insertion, *, spans: list[range]) -> bool:
     return _covers(insertion.offset - 1, spans=spans)
 
 
-def _advance_line_prefix(prefix: str, *, piece: str) -> str:
+def _advance_line_prefix(
+    prefix: str,
+    *,
+    piece: str,
+) -> str:
     """What the current output line starts with, capped at what the checks compare to."""
     combined = f"{prefix}{piece}"
     newline = combined.rfind("\n")
@@ -290,7 +309,7 @@ def _escape(line: str, *, strict: bool) -> str:
         return line
 
     # `html.escape` must not reach inside a backslash pair: `\<` would become `\&lt;`,
-    #  the escaped branch of `MARKDOWN_RE` then reads `\&` instead of `\<`, and the
+    #  the escaped branch of `_MARKDOWN_RE` then reads `\&` instead of `\<`, and the
     #  message carries `&lt;` where the sender typed `<`.
     pieces = _BACKSLASH_PAIR_RE.split(line)
 
@@ -446,7 +465,7 @@ def _scan(text: str) -> list[re.Match[str]]:
     matches: list[re.Match[str]] = []
     position: int = 0
 
-    while (match := MARKDOWN_RE.search(text, position)) is not None:
+    while (match := _MARKDOWN_RE.search(text, position)) is not None:
         position = match.end()
         delimiter = _delimiter(match)
 
@@ -514,7 +533,11 @@ def _pair(matches: list[re.Match[str]]) -> tuple[dict[int, int], set[int]]:
     return closes, literal
 
 
-def _fixed_width_spans(text: str, *, offset: int = 0) -> list[range]:
+def _fixed_width_spans(
+    text: str,
+    *,
+    offset: int = 0,
+) -> list[range]:
     """Where the text of every closed fixed-width run lies, delimiters excluded.
 
     A link label is read for runs too, since `_scan` takes a link whole: code that spans
@@ -690,7 +713,12 @@ def _convert_inline(text: str) -> str:
     return "".join(parts)
 
 
-def _piece(entity: types.MessageEntity, *, start: int, end: int) -> types.MessageEntity:
+def _piece(
+    entity: types.MessageEntity,
+    *,
+    start: int,
+    end: int,
+) -> types.MessageEntity:
     return types.MessageEntity(
         type=entity.type,
         offset=start,
@@ -712,7 +740,11 @@ class _Boundaries:
     expandable: list[range]
 
 
-def _boundaries(entities: list[types.MessageEntity], *, text: str) -> _Boundaries:
+def _boundaries(
+    entities: list[types.MessageEntity],
+    *,
+    text: str,
+) -> _Boundaries:
     """The boundaries `_own_cuts` reads, found once per message so each lookup bisects."""
     quotes = [entity for entity in entities if spec_for_type(entity.type) is BLOCKQUOTE]
     fences = [entity for entity in entities if spec_for_type(entity.type) is PRE]
@@ -733,20 +765,33 @@ def _boundaries(entities: list[types.MessageEntity], *, text: str) -> _Boundarie
     )
 
 
-def _line_breaks(positions: Iterable[int], *, text: str) -> list[int]:
+def _line_breaks(
+    positions: Iterable[int],
+    *,
+    text: str,
+) -> list[int]:
     return sorted(
         {position for position in positions if position < len(text) and text[position] == "\n"}
     )
 
 
-def _between(positions: list[int], *, span: range) -> list[int]:
+def _between(
+    positions: list[int],
+    *,
+    span: range,
+) -> list[int]:
     """The sorted positions inside `span`."""
     return positions[
         bisect.bisect_left(positions, span.start) : bisect.bisect_left(positions, span.stop)
     ]
 
 
-def _own_cuts(entity: types.MessageEntity, *, boundaries: _Boundaries, text: str) -> set[int]:
+def _own_cuts(
+    entity: types.MessageEntity,
+    *,
+    boundaries: _Boundaries,
+    text: str,
+) -> set[int]:
     """The newlines where the entity's markup could not be read back, by its own type."""
     spec = spec_for_type(entity.type)
     start: int = entity.offset
@@ -774,7 +819,11 @@ def _own_cuts(entity: types.MessageEntity, *, boundaries: _Boundaries, text: str
     return set()
 
 
-def _pieces(entity: types.MessageEntity, *, cuts: set[int]) -> list[types.MessageEntity]:
+def _pieces(
+    entity: types.MessageEntity,
+    *,
+    cuts: set[int],
+) -> list[types.MessageEntity]:
     """The entity split at each newline in `cuts`, the cut newline in no piece."""
     if not cuts:
         return [entity]
@@ -848,7 +897,11 @@ def _read_back(
     )
 
 
-def _writable(entities: list[types.MessageEntity], *, text: str) -> list[types.MessageEntity]:
+def _writable(
+    entities: list[types.MessageEntity],
+    *,
+    text: str,
+) -> list[types.MessageEntity]:
     """The entities cut where Markdown has no way to write them, the text left whole.
 
     Each cut is a newline the entity then loses, its pieces keeping every other character.
@@ -937,7 +990,11 @@ def _writable(entities: list[types.MessageEntity], *, text: str) -> list[types.M
             return best
 
 
-def _write(text: str, *, entities: list[types.MessageEntity]) -> str:
+def _write(
+    text: str,
+    *,
+    entities: list[types.MessageEntity],
+) -> str:
     """The markup for `text`, given with surrogates, and `entities`."""
     placed: list[_PlacedInsertion] = []
 
