@@ -70,17 +70,12 @@ _RECEIVERS: Final[frozenset[str]] = frozenset({"self", "cls"})
 # Every type takes the client that parsed it, to back its bound methods; no type documents it.
 _CONSTRUCTOR_WIRING: Final[frozenset[str]] = frozenset({"client"})
 
-_PARSE_REWRITE: Final[str] = "in review: every `_parse` raises on an empty constructor"
 _AIOFILES: Final[str] = "in review: local file I/O moves to `aiofiles`"
-_SESSION_HARDENING: Final[str] = "in review: session survives an unknown constructor"
-_CHAT_ACTIONS: Final[str] = "in review: emoji-interaction chat actions"
 
-# Whole modules a docstring edit here cannot fix, each with why: a branch in review rewrites it,
-#  so an edit would conflict, or the fix is a code change. Drop an entry once that lands;
+# Whole modules whose drifting entries sit beside a hunk of a branch in review, so a fix here
+#  would conflict with it. Fix the entries and drop the module once that branch lands;
 #  `test_every_exemption_still_names_a_module_that_drifts` fails on one with nothing to exempt.
 _EXEMPT: Final[dict[str, str]] = {
-    "pyrogram/client.py": f"{_AIOFILES}; {_SESSION_HARDENING}",
-    "pyrogram/types/input_content/input_chat_photo.py": _AIOFILES,
     "pyrogram/types/input_content/input_media_animation.py": _AIOFILES,
     "pyrogram/types/input_content/input_media_audio.py": _AIOFILES,
     "pyrogram/types/input_content/input_media_document.py": _AIOFILES,
@@ -88,13 +83,6 @@ _EXEMPT: Final[dict[str, str]] = {
     "pyrogram/types/input_content/input_media_photo.py": _AIOFILES,
     "pyrogram/types/input_content/input_media_video.py": _AIOFILES,
     "pyrogram/types/input_content/input_media_voice_note.py": _AIOFILES,
-    "pyrogram/types/messages_and_media/external_reply_info.py": _PARSE_REWRITE,
-    "pyrogram/types/messages_and_media/media_area.py": _PARSE_REWRITE,
-    "pyrogram/types/messages_and_media/message.py": f"{_AIOFILES}; {_CHAT_ACTIONS}; {_PARSE_REWRITE}",
-    "pyrogram/types/messages_and_media/successful_payment.py": _PARSE_REWRITE,
-    "pyrogram/types/user_and_chats/chat_permissions.py": _PARSE_REWRITE,
-    "pyrogram/types/user_and_chats/community.py": _PARSE_REWRITE,
-    "pyrogram/types/user_and_chats/user.py": _PARSE_REWRITE,
 }
 
 

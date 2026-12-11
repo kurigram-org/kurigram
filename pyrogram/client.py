@@ -293,6 +293,17 @@ class Client(Methods):
             Additional initConnection parameters.
             For now, only the tz_offset field is supported, for specifying timezone offset in seconds.
             A dict is converted on connect; an already built JSONValue is sent as it is.
+
+        connection_factory (``type`` of :obj:`~pyrogram.connection.Connection`, *optional*):
+            The class every session builds its connection from.
+            Pass a subclass to change how the client connects to Telegram.
+            Defaults to :obj:`~pyrogram.connection.Connection`.
+
+        protocol_factory (``type`` of :obj:`~pyrogram.connection.transport.TCP`, *optional*):
+            The transport that frames every packet sent to Telegram.
+            A proxy whose secret asks for random padding overrides it with
+            :obj:`~pyrogram.connection.transport.TCPIntermediatePadded`.
+            Defaults to :obj:`~pyrogram.connection.transport.TCPAbridged`.
     """
 
     APP_VERSION = f"Kurigram {__version__}"
