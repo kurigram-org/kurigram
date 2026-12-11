@@ -26,547 +26,6 @@ import pyrogram
 from pyrogram.utils.parsers.markdown import Markdown
 
 
-# expected: the expected unparsed Markdown
-# text: original text without entities
-# entities: message entities coming from the server
-
-
-def test_markdown_unparse_bold() -> None:
-    expected: str = "**bold**"
-    text: str = "bold"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BOLD, offset=0, length=4
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_italic() -> None:
-    expected: str = "__italic__"
-    text: str = "italic"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.ITALIC, offset=0, length=6
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_strike() -> None:
-    expected: str = "~~strike~~"
-    text: str = "strike"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.STRIKETHROUGH, offset=0, length=6
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_spoiler() -> None:
-    expected: str = "||spoiler||"
-    text: str = "spoiler"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.SPOILER, offset=0, length=7
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_url() -> None:
-    expected: str = "[URL](https://pyrogram.org/)"
-    text: str = "URL"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.TEXT_LINK,
-                offset=0,
-                length=3,
-                url="https://pyrogram.org/",
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_url_left_empty() -> None:
-    # `MessageEntity.url` is optional, and `HTML.unparse` writes an empty `href` for it.
-    expected: str = "[URL]()"
-    text: str = "URL"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.TEXT_LINK,
-                offset=0,
-                length=3,
-            )
-        ]
-    )
-
-    markup: str = Markdown.unparse(
-        text=text,
-        entities=entities,
-    )
-
-    assert markup == expected
-
-
-def test_markdown_unparse_emoji() -> None:
-    expected: str = "![🥲](tg://emoji?id=5195264424893488796) im crying"
-    text: str = "🥲 im crying"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.CUSTOM_EMOJI,
-                offset=0,
-                length=2,
-                custom_emoji_id=5195264424893488796,
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_code() -> None:
-    expected: str = "`code`"
-    text: str = "code"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.CODE, offset=0, length=4
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_pre() -> None:
-    expected: str = """```python
-for i in range(10):
-    print(i)
-```"""
-
-    text: str = """for i in range(10):
-    print(i)"""
-
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.PRE, offset=0, length=32, language="python"
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_blockquote() -> None:
-    expected: str = """> Hello
-> from
-
-> pyrogram!"""
-
-    text: str = """Hello\nfrom\n\npyrogram!"""
-
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE, offset=0, length=10
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE, offset=12, length=9
-            ),
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_marks_every_fence_line_inside_a_quote() -> None:
-    expected: str = "> ```\n> a\n> b\n> ```\nc"
-
-    text: str = "a\nb\nc"
-
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
-                offset=0,
-                length=3,
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.PRE,
-                offset=0,
-                length=3,
-                language="",
-            ),
-        ]
-    )
-
-    markup: str = Markdown.unparse(
-        text=text,
-        entities=entities,
-    )
-
-    assert markup == expected
-
-
-def test_markdown_unparse_mixed() -> None:
-    expected: str = (
-        "**aaaaaaa__aaabbb__**~~dddddddd||ddeee||~~||eeeeeeefff||ffff`fffggggggg`ggghhhhhhhhhh"
-    )
-    text: str = "aaaaaaaaaabbbddddddddddeeeeeeeeeeffffffffffgggggggggghhhhhhhhhh"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BOLD, offset=0, length=13
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.ITALIC, offset=7, length=6
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.STRIKETHROUGH, offset=13, length=13
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.SPOILER, offset=21, length=5
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.SPOILER, offset=26, length=10
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.CODE, offset=40, length=10
-            ),
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_closes_entities_on_one_span_inner_first() -> None:
-    expected: str = "**__ab__**"
-    text: str = "ab"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BOLD,
-                offset=0,
-                length=2,
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.ITALIC,
-                offset=0,
-                length=2,
-            ),
-        ]
-    )
-
-    markup: str = Markdown.unparse(
-        text=text,
-        entities=entities,
-    )
-
-    assert markup == expected
-
-
-def test_markdown_unparse_keeps_the_uncut_markup_when_the_cut_reads_back_no_better() -> None:
-    expected: str = "`a\n> b\\\n`c"
-    text: str = "a\nb\\\nc"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
-                offset=2,
-                length=2,
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.CODE,
-                offset=0,
-                length=5,
-            ),
-        ]
-    )
-
-    markup: str = Markdown.unparse(
-        text=text,
-        entities=entities,
-    )
-
-    assert markup == expected
-
-
-def test_markdown_unparse_never_cuts_an_entity_on_a_character_other_than_a_line_break() -> None:
-    expected: str = "`a\n**> b||c`"
-    text: str = "a\nbc"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
-                offset=2,
-                length=1,
-                expandable=True,
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.CODE,
-                offset=0,
-                length=4,
-            ),
-        ]
-    )
-
-    markup: str = Markdown.unparse(
-        text=text,
-        entities=entities,
-    )
-
-    assert markup == expected
-
-
-def test_markdown_unparse_no_entities() -> None:
-    expected: str = "text"
-    text: str = "text"
-    entities: list[pyrogram.types.MessageEntity] = []
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-def test_markdown_unparse_html() -> None:
-    expected: str = "__This works, it's ok__ <b>This shouldn't</b>"
-    text: str = "This works, it's ok <b>This shouldn't</b>"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.ITALIC, offset=0, length=19
-            )
-        ]
-    )
-
-    assert Markdown.unparse(text=text, entities=entities) == expected
-
-
-# The parse side. `strict` is what `ParseMode.MARKDOWN` passes; the default is
-#  `ParseMode.DEFAULT`, which also reads the HTML tags.
-
-
-async def test_markdown_parse_expandable_blockquote() -> None:
-    expected = pyrogram.raw.types.MessageEntityBlockquote(
-        offset=0,
-        length=1,
-        collapsed=True,
-    )
-
-    parsed = await Markdown(None).parse("**> q||")
-
-    assert parsed["message"] == "q"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
-
-
-async def test_markdown_parse_blockquote() -> None:
-    expected = pyrogram.raw.types.MessageEntityBlockquote(
-        offset=0,
-        length=1,
-        collapsed=False,
-    )
-
-    parsed = await Markdown(None).parse("> q")
-
-    assert parsed["message"] == "q"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
-
-
-async def test_markdown_parse_keeps_the_line_after_a_blockquote() -> None:
-    first = pyrogram.raw.types.MessageEntityBold(
-        offset=0,
-        length=1,
-    )
-    quote = pyrogram.raw.types.MessageEntityBlockquote(
-        offset=2,
-        length=5,
-        collapsed=False,
-    )
-    second = pyrogram.raw.types.MessageEntityBold(
-        offset=8,
-        length=1,
-    )
-
-    parsed = await Markdown(None).parse("**a**\n> quote\n**b**")
-
-    assert parsed["message"] == "a\nquote\nb"
-    assert [repr(entity) for entity in parsed["entities"]] == [
-        repr(first),
-        repr(quote),
-        repr(second),
-    ]
-
-
-async def test_markdown_parse_removes_a_backslash_escape() -> None:
-    parsed = await Markdown(None).parse(r"\*x\*")
-
-    assert parsed["message"] == "*x*"
-    assert parsed["entities"] is None
-
-
-async def test_markdown_parse_removes_a_backslash_escape_in_strict_mode() -> None:
-    parsed = await Markdown(None).parse(r"\*x\*", strict=True)
-
-    assert parsed["message"] == "*x*"
-    assert parsed["entities"] is None
-
-
-async def test_markdown_parse_fenced_block_swallows_no_newline() -> None:
-    expected = pyrogram.raw.types.MessageEntityPre(
-        offset=0,
-        length=5,
-        language="python",
-    )
-
-    parsed = await Markdown(None).parse("```python\nhello\n```")
-
-    assert parsed["message"] == "hello"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
-
-
-async def test_markdown_parse_fence_without_a_language() -> None:
-    expected = pyrogram.raw.types.MessageEntityPre(
-        offset=0,
-        length=5,
-        language="",
-    )
-
-    parsed = await Markdown(None).parse("```\nplain\n```")
-
-    assert parsed["message"] == "plain"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
-
-
-async def test_markdown_parse_keeps_an_unpaired_delimiter_as_text() -> None:
-    parsed = await Markdown(None).parse("**unpaired")
-
-    assert parsed["message"] == "**unpaired"
-    assert parsed["entities"] is None
-
-
-async def test_markdown_parse_does_not_read_a_delimiter_inside_code() -> None:
-    expected = pyrogram.raw.types.MessageEntityCode(
-        offset=0,
-        length=5,
-    )
-
-    parsed = await Markdown(None).parse("`**x**`")
-
-    assert parsed["message"] == "**x**"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
-
-
-async def test_markdown_parse_reads_html_when_not_strict() -> None:
-    expected = pyrogram.raw.types.MessageEntityBold(
-        offset=0,
-        length=1,
-    )
-
-    parsed = await Markdown(None).parse("<b>x</b>")
-
-    assert parsed["message"] == "x"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
-
-
-async def test_markdown_parse_link() -> None:
-    expected = pyrogram.raw.types.MessageEntityTextUrl(
-        offset=0,
-        length=3,
-        url="https://pyrogram.org/",
-    )
-
-    parsed = await Markdown(None).parse("[URL](https://pyrogram.org/)")
-
-    assert parsed["message"] == "URL"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
-
-
-async def test_markdown_crossed_entities_round_trip() -> None:
-    # Crossing, not nesting: the italic starts inside the bold and ends outside it.
-    entities = [
-        pyrogram.types.MessageEntity(
-            type=pyrogram.enums.MessageEntityType.BOLD,
-            offset=0,
-            length=5,
-        ),
-        pyrogram.types.MessageEntity(
-            type=pyrogram.enums.MessageEntityType.ITALIC,
-            offset=3,
-            length=7,
-        ),
-    ]
-
-    parsed = await Markdown(None).parse(
-        Markdown.unparse(
-            text="abcdefghij",
-            entities=entities,
-        )
-    )
-
-    assert parsed["message"] == "abcdefghij"
-    assert [repr(entity) for entity in parsed["entities"]] == [
-        repr(
-            pyrogram.raw.types.MessageEntityBold(
-                offset=0,
-                length=5,
-            )
-        ),
-        repr(
-            pyrogram.raw.types.MessageEntityItalic(
-                offset=3,
-                length=7,
-            )
-        ),
-    ]
-
-
-@pytest.mark.parametrize(
-    "markup",
-    [
-        pytest.param("![x](tg://emoji?id=abc)", id="emoji-id-letters"),
-        pytest.param("![x](tg://emoji?id=\u00b2)", id="emoji-id-superscript-digit"),
-        pytest.param("![x](tg://time?unix=1&format=xyz)", id="time-format"),
-        pytest.param("![x](tg://time?unix=\u00b2)", id="time-superscript-digit"),
-    ],
-)
-async def test_markdown_parse_keeps_a_malformed_emoji_or_time_link_as_typed(markup: str) -> None:
-    parsed = await Markdown(None).parse(markup)
-
-    assert parsed["message"] == markup
-    assert parsed["entities"] is None
-
-
-async def test_markdown_parse_unterminated_expandable_quote_runs_to_the_end() -> None:
-    expected = pyrogram.raw.types.MessageEntityBlockquote(
-        offset=0,
-        length=12,
-        collapsed=True,
-    )
-
-    parsed = await Markdown(None).parse("**> a\nplain\nmore")
-
-    assert parsed["message"] == "a\nplain\nmore"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
-
-
 # The round-trip corpus: texts where `unparse` then `parse` must give back the
 #  same text and the same entity list, because `message.text.markdown` re-sent
 #  with `ParseMode.MARKDOWN` is supposed to be the identity. Parsing runs with
@@ -3363,6 +2822,638 @@ _ROUND_TRIP_CORPUS: Final[tuple[pytest.ParameterSet, ...]] = (
         id="date-time-format-survives-strict",
     ),
 )
+
+
+# expected: the expected unparsed Markdown
+#  text: original text without entities
+#  entities: message entities coming from the server
+
+
+def test_markdown_unparse_bold() -> None:
+    expected: str = "**bold**"
+    text: str = "bold"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BOLD,
+                offset=0,
+                length=4,
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_italic() -> None:
+    expected: str = "__italic__"
+    text: str = "italic"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.ITALIC,
+                offset=0,
+                length=6,
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_strike() -> None:
+    expected: str = "~~strike~~"
+    text: str = "strike"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.STRIKETHROUGH,
+                offset=0,
+                length=6,
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_spoiler() -> None:
+    expected: str = "||spoiler||"
+    text: str = "spoiler"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.SPOILER,
+                offset=0,
+                length=7,
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_url() -> None:
+    expected: str = "[URL](https://pyrogram.org/)"
+    text: str = "URL"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.TEXT_LINK,
+                offset=0,
+                length=3,
+                url="https://pyrogram.org/",
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_url_left_empty() -> None:
+    # `MessageEntity.url` is optional, and `HTML.unparse` writes an empty `href` for it.
+    expected: str = "[URL]()"
+    text: str = "URL"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.TEXT_LINK,
+                offset=0,
+                length=3,
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_emoji() -> None:
+    expected: str = "![🥲](tg://emoji?id=5195264424893488796) im crying"
+    text: str = "🥲 im crying"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CUSTOM_EMOJI,
+                offset=0,
+                length=2,
+                custom_emoji_id=5195264424893488796,
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_code() -> None:
+    expected: str = "`code`"
+    text: str = "code"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=0,
+                length=4,
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_pre() -> None:
+    expected: str = """```python
+for i in range(10):
+    print(i)
+```"""
+
+    text: str = """for i in range(10):
+    print(i)"""
+
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.PRE,
+                offset=0,
+                length=32,
+                language="python",
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_blockquote() -> None:
+    expected: str = """> Hello
+> from
+
+> pyrogram!"""
+
+    text: str = """Hello\nfrom\n\npyrogram!"""
+
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=10,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=12,
+                length=9,
+            ),
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_marks_every_fence_line_inside_a_quote() -> None:
+    expected: str = "> ```\n> a\n> b\n> ```\nc"
+
+    text: str = "a\nb\nc"
+
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=3,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.PRE,
+                offset=0,
+                length=3,
+                language="",
+            ),
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_mixed() -> None:
+    expected: str = (
+        "**aaaaaaa__aaabbb__**~~dddddddd||ddeee||~~||eeeeeeefff||ffff`fffggggggg`ggghhhhhhhhhh"
+    )
+    text: str = "aaaaaaaaaabbbddddddddddeeeeeeeeeeffffffffffgggggggggghhhhhhhhhh"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BOLD,
+                offset=0,
+                length=13,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.ITALIC,
+                offset=7,
+                length=6,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.STRIKETHROUGH,
+                offset=13,
+                length=13,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.SPOILER,
+                offset=21,
+                length=5,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.SPOILER,
+                offset=26,
+                length=10,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=40,
+                length=10,
+            ),
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_closes_entities_on_one_span_inner_first() -> None:
+    expected: str = "**__ab__**"
+    text: str = "ab"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BOLD,
+                offset=0,
+                length=2,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.ITALIC,
+                offset=0,
+                length=2,
+            ),
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_keeps_the_uncut_markup_when_the_cut_reads_back_no_better() -> None:
+    expected: str = "`a\n> b\\\n`c"
+    text: str = "a\nb\\\nc"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=2,
+                length=2,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=0,
+                length=5,
+            ),
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_never_cuts_an_entity_on_a_character_other_than_a_line_break() -> None:
+    expected: str = "`a\n**> b||c`"
+    text: str = "a\nbc"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=2,
+                length=1,
+                expandable=True,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=0,
+                length=4,
+            ),
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_no_entities() -> None:
+    expected: str = "text"
+    text: str = "text"
+    entities: list[pyrogram.types.MessageEntity] = []
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+def test_markdown_unparse_html() -> None:
+    expected: str = "__This works, it's ok__ <b>This shouldn't</b>"
+    text: str = "This works, it's ok <b>This shouldn't</b>"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.ITALIC,
+                offset=0,
+                length=19,
+            )
+        ]
+    )
+
+    markup: str = Markdown.unparse(
+        text=text,
+        entities=entities,
+    )
+
+    assert markup == expected
+
+
+# The parse side. `strict` is what `ParseMode.MARKDOWN` passes; the default is
+#  `ParseMode.DEFAULT`, which also reads the HTML tags.
+
+
+async def test_markdown_parse_expandable_blockquote() -> None:
+    expected = pyrogram.raw.types.MessageEntityBlockquote(
+        offset=0,
+        length=1,
+        collapsed=True,
+    )
+
+    parsed = await Markdown(None).parse("**> q||")
+
+    assert parsed["message"] == "q"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_parse_blockquote() -> None:
+    expected = pyrogram.raw.types.MessageEntityBlockquote(
+        offset=0,
+        length=1,
+        collapsed=False,
+    )
+
+    parsed = await Markdown(None).parse("> q")
+
+    assert parsed["message"] == "q"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_parse_keeps_the_line_after_a_blockquote() -> None:
+    first = pyrogram.raw.types.MessageEntityBold(
+        offset=0,
+        length=1,
+    )
+    quote = pyrogram.raw.types.MessageEntityBlockquote(
+        offset=2,
+        length=5,
+        collapsed=False,
+    )
+    second = pyrogram.raw.types.MessageEntityBold(
+        offset=8,
+        length=1,
+    )
+
+    parsed = await Markdown(None).parse("**a**\n> quote\n**b**")
+
+    assert parsed["message"] == "a\nquote\nb"
+    assert [repr(entity) for entity in parsed["entities"]] == [
+        repr(first),
+        repr(quote),
+        repr(second),
+    ]
+
+
+async def test_markdown_parse_removes_a_backslash_escape() -> None:
+    parsed = await Markdown(None).parse(r"\*x\*")
+
+    assert parsed["message"] == "*x*"
+    assert parsed["entities"] is None
+
+
+async def test_markdown_parse_removes_a_backslash_escape_in_strict_mode() -> None:
+    parsed = await Markdown(None).parse(r"\*x\*", strict=True)
+
+    assert parsed["message"] == "*x*"
+    assert parsed["entities"] is None
+
+
+async def test_markdown_parse_fenced_block_swallows_no_newline() -> None:
+    expected = pyrogram.raw.types.MessageEntityPre(
+        offset=0,
+        length=5,
+        language="python",
+    )
+
+    parsed = await Markdown(None).parse("```python\nhello\n```")
+
+    assert parsed["message"] == "hello"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_parse_fence_without_a_language() -> None:
+    expected = pyrogram.raw.types.MessageEntityPre(
+        offset=0,
+        length=5,
+        language="",
+    )
+
+    parsed = await Markdown(None).parse("```\nplain\n```")
+
+    assert parsed["message"] == "plain"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_parse_keeps_an_unpaired_delimiter_as_text() -> None:
+    parsed = await Markdown(None).parse("**unpaired")
+
+    assert parsed["message"] == "**unpaired"
+    assert parsed["entities"] is None
+
+
+async def test_markdown_parse_does_not_read_a_delimiter_inside_code() -> None:
+    expected = pyrogram.raw.types.MessageEntityCode(
+        offset=0,
+        length=5,
+    )
+
+    parsed = await Markdown(None).parse("`**x**`")
+
+    assert parsed["message"] == "**x**"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_parse_reads_html_when_not_strict() -> None:
+    expected = pyrogram.raw.types.MessageEntityBold(
+        offset=0,
+        length=1,
+    )
+
+    parsed = await Markdown(None).parse("<b>x</b>")
+
+    assert parsed["message"] == "x"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_parse_link() -> None:
+    expected = pyrogram.raw.types.MessageEntityTextUrl(
+        offset=0,
+        length=3,
+        url="https://pyrogram.org/",
+    )
+
+    parsed = await Markdown(None).parse("[URL](https://pyrogram.org/)")
+
+    assert parsed["message"] == "URL"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_crossed_entities_round_trip() -> None:
+    # Crossing, not nesting: the italic starts inside the bold and ends outside it.
+    entities = [
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.BOLD,
+            offset=0,
+            length=5,
+        ),
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.ITALIC,
+            offset=3,
+            length=7,
+        ),
+    ]
+
+    parsed = await Markdown(None).parse(
+        Markdown.unparse(
+            text="abcdefghij",
+            entities=entities,
+        )
+    )
+
+    assert parsed["message"] == "abcdefghij"
+    assert [repr(entity) for entity in parsed["entities"]] == [
+        repr(
+            pyrogram.raw.types.MessageEntityBold(
+                offset=0,
+                length=5,
+            )
+        ),
+        repr(
+            pyrogram.raw.types.MessageEntityItalic(
+                offset=3,
+                length=7,
+            )
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        pytest.param("![x](tg://emoji?id=abc)", id="emoji-id-letters"),
+        pytest.param("![x](tg://emoji?id=\u00b2)", id="emoji-id-superscript-digit"),
+        pytest.param("![x](tg://time?unix=1&format=xyz)", id="time-format"),
+        pytest.param("![x](tg://time?unix=\u00b2)", id="time-superscript-digit"),
+    ],
+)
+async def test_markdown_parse_keeps_a_malformed_emoji_or_time_link_as_typed(markup: str) -> None:
+    parsed = await Markdown(None).parse(markup)
+
+    assert parsed["message"] == markup
+    assert parsed["entities"] is None
+
+
+async def test_markdown_parse_unterminated_expandable_quote_runs_to_the_end() -> None:
+    expected = pyrogram.raw.types.MessageEntityBlockquote(
+        offset=0,
+        length=12,
+        collapsed=True,
+    )
+
+    parsed = await Markdown(None).parse("**> a\nplain\nmore")
+
+    assert parsed["message"] == "a\nplain\nmore"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
 
 
 @pytest.mark.parametrize(("text", "entities", "expected"), _ROUND_TRIP_CORPUS)
