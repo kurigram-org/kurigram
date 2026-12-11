@@ -19,7 +19,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import enums, raw
 
 
 class SetMySettings:
@@ -40,7 +40,7 @@ class SetMySettings:
         allows_users_to_create_topics: bool | None = None,
         has_topic_sidebar: bool | None = None,
         can_communicate_with_bots: bool | None = None,
-        callback_query_mode: str | None = None,
+        callback_query_mode: enums.CallbackQueryMode | None = None,
         for_my_bot: int | str | None = None,
     ) -> bool:
         """Change the settings of a bot. Settings that aren't specified remain unchanged.
@@ -94,8 +94,8 @@ class SetMySettings:
             can_communicate_with_bots (``bool``, *optional*):
                 Pass True to allow communication with other bots.
 
-            callback_query_mode (``str``, *optional*):
-                How callback queries from bot-sent messages are received: "default", "auto" or "inline".
+            callback_query_mode (:obj:`~pyrogram.enums.CallbackQueryMode`, *optional*):
+                How callback queries from bot-sent messages are received.
 
             for_my_bot (``int`` | ``str``, *optional*):
                 Unique identifier (int) or username (str) of the bot whose settings are changed, instead of the current user's.
@@ -106,9 +106,12 @@ class SetMySettings:
         Example:
             .. code-block:: python
 
-                await app.set_my_settings(can_join_groups=False, callback_query_mode="auto")
+                await app.set_my_settings(
+                    can_join_groups=False,
+                    callback_query_mode=enums.CallbackQueryMode.AUTO,
+                )
         """
-        # The server spells the default mode as an empty string, and stores "can join" as "no chats"
+        # The server stores "can join" as "no chats".
         await self.invoke(
             raw.functions.bots.SetBotSettings(
                 bot=await self.resolve_peer(for_my_bot) if for_my_bot else None,
@@ -126,7 +129,7 @@ class SetMySettings:
                 forum_can_manage_topics=allows_users_to_create_topics,
                 forum_sidebar=has_topic_sidebar,
                 bot_to_bot_communication_mode=can_communicate_with_bots,
-                callback_mode="" if callback_query_mode == "default" else callback_query_mode,
+                callback_mode=None if callback_query_mode is None else callback_query_mode.value,
             )
         )
 

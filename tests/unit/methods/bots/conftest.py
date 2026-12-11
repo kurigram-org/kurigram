@@ -47,7 +47,7 @@ class _InvokeReached(Exception):
 class Capture(Protocol):
     """Runs a method call to its `invoke` and returns the request, sending nothing."""
 
-    async def __call__(self, call: Awaitable[types.Message | str | None], /) -> TLObject: ...
+    async def __call__(self, call: Awaitable[types.Message | str | bool | None], /) -> TLObject: ...
 
 
 @pytest.fixture
@@ -73,7 +73,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Client:
 
 @pytest.fixture
 def capture() -> Capture:
-    async def run(call: Awaitable[types.Message | str | None], /) -> TLObject:
+    async def run(call: Awaitable[types.Message | str | bool | None], /) -> TLObject:
         with pytest.raises(_InvokeReached) as reached:
             await call
 
