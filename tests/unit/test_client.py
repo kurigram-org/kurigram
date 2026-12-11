@@ -35,7 +35,7 @@ import errno
 import logging
 from contextlib import aclosing
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, NoReturn, Protocol
 
 import pytest
 
@@ -43,13 +43,16 @@ import pyrogram.client
 from pyrogram import Client, StopTransmission, filters, raw
 from pyrogram.client import _plugin_handlers
 from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
+from pyrogram.errors import FloodWait
 from pyrogram.file_id import FileId, FileType
 from pyrogram.handlers import MessageHandler
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Sequence
     from concurrent.futures import Executor
 
     from pyrogram.connection.proxy import Proxy, ProxyDict
+    from pyrogram.raw.core import TLObject
 
 _PLUGIN_SOURCE: Final[str] = """
 from pyrogram import Client
@@ -70,6 +73,7 @@ async def greet(client, message):
     pass
 """
 
+
 _KEYWORD_PLUGIN_SOURCE: Final[str] = """
 from pyrogram import Client, filters
 
@@ -86,6 +90,9 @@ async def greet(client, message):
 
 greet.handlers = [("not a handler", 0)]
 """
+
+# The supergroup the update batches of the difference tests come from.
+_CHANNEL_ID: Final[int] = 123
 
 
 class PluginWriter(Protocol):
@@ -178,54 +185,182 @@ def test_load_plugins_reports_the_pair_it_refuses(
     assert "greet" in caplog.text
 
 
-async def test_handle_updates_survives_channel_difference_timeout(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ensure GetChannelDifference timeout does not abort update container processing."""
+class FailingInvoke:
+    """`Client.invoke` that records every query and answers each with one error."""
 
-    client = Client("test_resilience", in_memory=True)
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+        self._queries: list[TLObject] = []
+
+    @property
+    def queries(self) -> Sequence[TLObject]:
+        return self._queries
+
+    async def __call__(self, query: TLObject) -> NoReturn:
+        self._queries.append(query)
+
+        raise self._error
+
+
+@pytest.fixture
+async def receiving_client(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Client]:
+    client = Client(
+        name="updates_probe",
+        in_memory=True,
+    )
     await client.storage.open()
 
-    async def timeout_invoke(query: object, *_args: object, **_kwargs: object) -> object:
-        if isinstance(query, raw.functions.updates.GetChannelDifference):
-            msg = "Channel difference query timed out"
-            raise TimeoutError(msg)
-        return raw.types.InputPeerChannel(channel_id=123, access_hash=456)
-
-    async def resolve_peer_mock(*_args: object) -> raw.types.InputPeerChannel:
-        return raw.types.InputPeerChannel(channel_id=123, access_hash=456)
-
-    monkeypatch.setattr(client, "invoke", timeout_invoke)
-    monkeypatch.setattr(client, "resolve_peer", resolve_peer_mock)
-    # `Dispatcher.start()` opens this gate; without it `enqueue()` drops every update.
+    # `resolve_peer()` refuses a client that is not connected, and the dispatcher's gate is
+    #  opened by `Dispatcher.start()`; without it `enqueue()` drops every update.
+    monkeypatch.setattr(client, "is_connected", True)
     monkeypatch.setattr(client.dispatcher, "_accepting_updates", True)
 
-    dummy_update = raw.types.UpdateShort(
-        update=raw.types.UpdateUserTyping(user_id=1, action=raw.types.SendMessageTypingAction()),
-        date=100,
-    )
-    min_msg_update = raw.types.UpdateNewChannelMessage(
+    yield client
+
+    await client.storage.close()
+
+
+def _queued_updates(client: Client) -> list[raw.base.Update]:
+    queue = client.dispatcher.updates_queue
+    updates: list[raw.base.Update] = []
+
+    while not queue.empty():
+        entry = queue.get_nowait()
+        assert entry is not None
+
+        updates.append(entry[0])
+
+    return updates
+
+
+def _channel_message() -> raw.types.UpdateNewChannelMessage:
+    return raw.types.UpdateNewChannelMessage(
         message=raw.types.Message(
             id=10,
-            peer_id=raw.types.PeerChannel(channel_id=123),
+            peer_id=raw.types.PeerChannel(channel_id=_CHANNEL_ID),
             date=100,
             message="test",
         ),
         pts=2,
         pts_count=1,
     )
-    updates_obj = raw.types.Updates(
-        updates=[min_msg_update, dummy_update],
-        users=[],
-        chats=[],
+
+
+def _batch_with_a_min_user(updates: list[raw.base.Update]) -> raw.types.Updates:
+    # A `min` user makes `handle_updates()` ask for the channel difference.
+    return raw.types.Updates(
+        updates=updates,
+        users=[
+            raw.types.User(
+                id=1,
+                min=True,
+            ),
+        ],
+        chats=[
+            raw.types.Channel(
+                id=_CHANNEL_ID,
+                title="channel",
+                photo=raw.types.ChatPhotoEmpty(),
+                date=100,
+                access_hash=456,
+            ),
+        ],
         date=100,
         seq=0,
     )
 
-    await client.handle_updates(updates_obj)
 
-    # Both updates must reach the dispatcher queue despite GetChannelDifference timeout
-    assert client.dispatcher.updates_queue.qsize() == 2
+async def test_a_channel_difference_lost_to_the_network_still_dispatches_the_batch(
+    receiving_client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    invoke = FailingInvoke(OSError(errno.ECONNRESET, "Connection reset by peer"))
+    monkeypatch.setattr(receiving_client, "invoke", invoke)
+
+    channel_message = _channel_message()
+    typing = raw.types.UpdateUserTyping(
+        user_id=1,
+        action=raw.types.SendMessageTypingAction(),
+    )
+
+    # Before: the `OSError` escaped and neither update was queued.
+    await receiving_client.handle_updates(_batch_with_a_min_user([channel_message, typing]))
+
+    assert [type(query) for query in invoke.queries] == [
+        raw.functions.updates.GetChannelDifference,
+    ]
+    assert _queued_updates(receiving_client) == [channel_message, typing]
+
+
+async def test_a_flood_wait_on_the_channel_difference_is_raised(
+    receiving_client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(receiving_client, "invoke", FailingInvoke(FloodWait(5)))
+
+    with pytest.raises(FloodWait):
+        await receiving_client.handle_updates(_batch_with_a_min_user([_channel_message()]))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(FloodWait(5), id="rpc-error"),
+        pytest.param(TimeoutError("Request timed out"), id="timeout"),
+        pytest.param(OSError(errno.ECONNRESET, "Connection reset by peer"), id="os-error"),
+    ],
+)
+@pytest.mark.parametrize(
+    "short_update",
+    [
+        pytest.param(
+            raw.types.UpdateShortMessage(
+                id=10,
+                user_id=1,
+                message="test",
+                pts=2,
+                pts_count=1,
+                date=100,
+            ),
+            id="short-message",
+        ),
+        pytest.param(
+            raw.types.UpdateShortChatMessage(
+                id=10,
+                from_id=1,
+                chat_id=2,
+                message="test",
+                pts=2,
+                pts_count=1,
+                date=100,
+            ),
+            id="short-chat-message",
+        ),
+    ],
+)
+async def test_a_failed_difference_for_a_short_message_is_logged_not_raised(
+    receiving_client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    error: Exception,
+    short_update: raw.types.UpdateShortMessage | raw.types.UpdateShortChatMessage,
+) -> None:
+    invoke = FailingInvoke(error)
+    monkeypatch.setattr(receiving_client, "invoke", invoke)
+
+    # Before: the error escaped `handle_updates()` as an unretrieved task exception.
+    await receiving_client.handle_updates(short_update)
+
+    assert [type(query) for query in invoke.queries] == [raw.functions.updates.GetDifference]
+    assert _queued_updates(receiving_client) == []
+    assert caplog.record_tuples == [
+        (
+            "pyrogram.client",
+            logging.WARNING,
+            f"[updates_probe] Difference sync failed for short message: {error}",
+        ),
+    ]
 
 
 def _proxy_client(*, proxy: str | ProxyDict | Proxy | None = None) -> Client:

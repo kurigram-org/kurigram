@@ -936,11 +936,6 @@ class Client(Methods):
         return is_min
 
     async def handle_updates(self, updates: raw.base.Updates) -> None:
-        """Process incoming MTProto updates and route them to the dispatcher.
-
-        Args:
-            updates: The raw MTProto updates object received from the session.
-        """
         self.last_update_time = datetime.now()
 
         if isinstance(updates, (raw.types.Updates, raw.types.UpdatesCombined)):
@@ -1003,14 +998,13 @@ class Client(Methods):
                         # The difference only fills in the min peers, so the update is
                         #  dispatched with what is known when it fails. `Session.invoke()`
                         #  retries a 500 such as `PERSISTENT_TIMESTAMP_OUTDATED` and then
-                        #  raises `TimeoutError` instead, which would otherwise escape and
-                        #  drop this update together with the rest of the batch.
+                        #  raises `TimeoutError` instead, an `OSError` like every network
+                        #  failure, which would otherwise escape and drop this update
+                        #  together with the rest of the batch.
                         except (
                             ChannelPrivate,
                             PersistentTimestampOutdated,
                             PersistentTimestampInvalid,
-                            RPCError,
-                            TimeoutError,
                             OSError,
                         ) as e:
                             log.debug("[%s] Skipping channel difference sync: %s", self.name, e)
@@ -1032,13 +1026,16 @@ class Client(Methods):
             await self.storage.set_update_state(
                 UpdateState(0, updates.pts, None, updates.date, None)
             )
+
             try:
                 diff = await self.invoke(
                     raw.functions.updates.GetDifference(
-                        pts=updates.pts - updates.pts_count, date=updates.date, qts=-1
+                        pts=updates.pts - updates.pts_count,
+                        date=updates.date,
+                        qts=-1,
                     )
                 )
-            except (RPCError, TimeoutError, OSError) as e:
+            except (RPCError, OSError) as e:
                 log.warning("[%s] Difference sync failed for short message: %s", self.name, e)
                 return
 
