@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import errors, raw
+from pyrogram import errors, raw, utils
 
 
 class UnpinChatMessage:
@@ -59,15 +59,21 @@ class UnpinChatMessage:
         peer = await self.resolve_peer(chat_id)
 
         if message_id is None and not business_connection_id:
-            if isinstance(peer, raw.types.InputPeerChannel):
-                r = await self.invoke(raw.functions.channels.GetFullChannel(channel=peer))
-                message_id = r.full_chat.pinned_msg_id
+            if isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID):
+                full = await self.invoke(
+                    raw.functions.channels.GetFullChannel(
+                        channel=utils.get_input_user_or_channel(peer)
+                    )
+                )
+                message_id = full.full_chat.pinned_msg_id
             elif isinstance(peer, raw.types.InputPeerChat):
-                r = await self.invoke(raw.functions.messages.GetFullChat(chat_id=peer.chat_id))
-                message_id = r.full_chat.pinned_msg_id
+                full = await self.invoke(raw.functions.messages.GetFullChat(chat_id=peer.chat_id))
+                message_id = full.full_chat.pinned_msg_id
             else:
-                r = await self.invoke(raw.functions.users.GetFullUser(id=peer))
-                message_id = r.full_user.pinned_msg_id
+                full = await self.invoke(
+                    raw.functions.users.GetFullUser(id=utils.get_input_user_or_channel(peer))
+                )
+                message_id = full.full_user.pinned_msg_id
 
             if not message_id:
                 raise errors.MessageIdInvalid
