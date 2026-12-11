@@ -20,6 +20,7 @@
 
 from __future__ import annotations as _annotations
 
+from datetime import datetime, timezone
 from typing import Final
 
 import pytest
@@ -30,26 +31,31 @@ from pyrogram import raw, types
 _CHAT_ID: Final[int] = 1
 _USER_ID: Final[int] = 42
 
-
-@pytest.mark.parametrize(
+_ANSWER_METHODS: Final[pytest.MarkDecorator] = pytest.mark.parametrize(
     ("client_method_name", "request_method_name"),
     [
         pytest.param("approve_chat_join_request", "approve", id="approve"),
         pytest.param("decline_chat_join_request", "decline", id="decline"),
     ],
 )
-@pytest.mark.asyncio
-async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_raw_user_id(
-    client_method_name: str,
-    request_method_name: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = pyrogram.Client(
+
+
+@pytest.fixture
+def client() -> pyrogram.Client:
+    return pyrogram.Client(
         "test",
         api_id=1,
         api_hash="0" * 32,
         in_memory=True,
     )
+
+
+def _record_calls(
+    *,
+    client: pyrogram.Client,
+    client_method_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[dict[str, int]]:
     calls: list[dict[str, int]] = []
 
     async def record(
@@ -62,6 +68,22 @@ async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_
 
     monkeypatch.setattr(client, client_method_name, record)
 
+    return calls
+
+
+@_ANSWER_METHODS
+@pytest.mark.asyncio
+async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_raw_user_id(
+    client: pyrogram.Client,
+    client_method_name: str,
+    request_method_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _record_calls(
+        client=client,
+        client_method_name=client_method_name,
+        monkeypatch=monkeypatch,
+    )
     update = raw.types.UpdateBotChatInviteRequester(
         peer=raw.types.PeerChat(chat_id=_CHAT_ID),
         date=1,
@@ -86,5 +108,29 @@ async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_
     )
 
     assert request.from_user is None
+    assert await getattr(request, request_method_name)() is True
+    assert calls == [{"chat_id": -_CHAT_ID, "user_id": _USER_ID}]
+
+
+@_ANSWER_METHODS
+@pytest.mark.asyncio
+async def test_a_request_built_by_hand_is_answered_by_the_id_of_its_user(
+    client: pyrogram.Client,
+    client_method_name: str,
+    request_method_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _record_calls(
+        client=client,
+        client_method_name=client_method_name,
+        monkeypatch=monkeypatch,
+    )
+    request = types.ChatJoinRequest(
+        client=client,
+        chat=types.Chat(id=-_CHAT_ID),
+        from_user=types.User(id=_USER_ID),
+        date=datetime.fromtimestamp(1, tz=timezone.utc),
+    )
+
     assert await getattr(request, request_method_name)() is True
     assert calls == [{"chat_id": -_CHAT_ID, "user_id": _USER_ID}]
