@@ -62,7 +62,7 @@ else:
     log.warning(
         "No optimized crypto library is available. "
         "Kurigram will work the same, but at a much slower speed. "
-        "More info: https://docs.kurigram.icu/topics/speedups"
+        "More info: https://docs.kurigram.dev/topics/speedups"
     )
 
     def ige256_encrypt(data: bytes, key: bytes, iv: bytes) -> bytes:
