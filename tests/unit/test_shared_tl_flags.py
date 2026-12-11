@@ -1,3 +1,5 @@
+from __future__ import annotations as _annotations
+
 from io import BytesIO
 
 import pytest
