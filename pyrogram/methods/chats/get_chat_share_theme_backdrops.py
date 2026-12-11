@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types, utils
+from pyrogram import raw, types
 
 
 class GetChatShareThemeBackdrops:
@@ -44,4 +44,4 @@ class GetChatShareThemeBackdrops:
             ]
         )
 
-        return utils.require_parsed(backdrops)
+        return backdrops

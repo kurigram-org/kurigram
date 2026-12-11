@@ -30,14 +30,18 @@ class PurchasedPaidMedia(Object, Update):
     """This object represents information about purchased paid media.
 
     Parameters:
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             User who bought the paid media.
 
         payload (``str``):
             Bot-defined invoice payload, 1-128 bytes. This will not be displayed to the user, use for your internal processes.
     """
 
-    def __init__(self, from_user: types.User, payload: str):
+    def __init__(
+        self,
+        from_user: types.User | None,
+        payload: str,
+    ) -> None:
         super().__init__()
 
         self.from_user = from_user
@@ -47,7 +51,11 @@ class PurchasedPaidMedia(Object, Update):
     async def _parse(
         client, purchased_media: raw.types.UpdateBotPurchasedPaidMedia, users
     ) -> PurchasedPaidMedia:
+        raw_from_user = users.get(purchased_media.user_id)
+
         return PurchasedPaidMedia(
-            from_user=await types.User._parse(client, users.get(purchased_media.user_id)),
+            from_user=await types.User._parse(client, raw_from_user)
+            if raw_from_user is not None
+            else None,
             payload=purchased_media.payload,
         )

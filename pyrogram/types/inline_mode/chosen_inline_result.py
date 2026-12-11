@@ -44,7 +44,7 @@ class ChosenInlineResult(Object, Update):
         result_id (``str``):
             The unique identifier for the result that was chosen.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             The user that chose the result.
 
         query (``str``):
@@ -68,7 +68,7 @@ class ChosenInlineResult(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         result_id: str,
-        from_user: types.User,
+        from_user: types.User | None,
         query: str,
         location: types.Location | None = None,
         inline_message_id: str | None = None,
@@ -87,11 +87,17 @@ class ChosenInlineResult(Object, Update):
     async def _parse(
         client, chosen_inline_result: raw.types.UpdateBotInlineSend, users
     ) -> ChosenInlineResult:
+        raw_from_user = users.get(chosen_inline_result.user_id)
+
         return ChosenInlineResult(
             result_id=str(chosen_inline_result.id),
-            from_user=await types.User._parse(client, users[chosen_inline_result.user_id]),
+            from_user=await types.User._parse(client, raw_from_user)
+            if raw_from_user is not None
+            else None,
             query=chosen_inline_result.query,
-            location=types.Location._parse(chosen_inline_result.geo),
+            location=types.Location._parse(chosen_inline_result.geo)
+            if isinstance(chosen_inline_result.geo, raw.types.GeoPoint)
+            else None,
             inline_message_id=utils.pack_inline_message_id(chosen_inline_result.msg_id)
             if getattr(chosen_inline_result, "msg_id", None)
             else None,

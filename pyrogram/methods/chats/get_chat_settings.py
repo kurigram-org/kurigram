@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types, utils
+from pyrogram import raw, types
 
 
 class GetChatSettings:
@@ -54,4 +54,4 @@ class GetChatSettings:
 
         users = {i.id: i for i in r.users}
 
-        return utils.require_parsed(await types.ChatSettings._parse(self, r.settings, users))
+        return await types.ChatSettings._parse(self, r.settings, users)

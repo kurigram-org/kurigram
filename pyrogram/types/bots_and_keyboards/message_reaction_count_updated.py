@@ -38,7 +38,7 @@ class MessageReactionCountUpdated(Object, Update):
     These updates are heavy and their changes may be delayed by a few minutes.
 
     Parameters:
-        chat (:obj:`~pyrogram.types.Chat`):
+        chat (:obj:`~pyrogram.types.Chat`, *optional*):
             The chat containing the message the user reacted to.
 
         message_id (``int``):
@@ -55,7 +55,7 @@ class MessageReactionCountUpdated(Object, Update):
         self,
         *,
         client: pyrogram.Client | None = None,
-        chat: types.Chat,
+        chat: types.Chat | None,
         message_id: int,
         date: datetime,
         reactions: list[types.Reaction],
@@ -78,7 +78,12 @@ class MessageReactionCountUpdated(Object, Update):
         raw_peer_id = utils.get_raw_peer_id(update.peer)
 
         if peer_id > 0:
-            chat = await types.Chat._parse_user_chat(client, users[raw_peer_id])
+            raw_user_chat = users.get(raw_peer_id)
+            chat = (
+                await types.Chat._parse_user_chat(client, raw_user_chat)
+                if raw_user_chat is not None
+                else None
+            )
         else:
             chat = await types.Chat._parse_chat(client, chats[raw_peer_id])
 

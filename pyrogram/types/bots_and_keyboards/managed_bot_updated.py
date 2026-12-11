@@ -31,10 +31,10 @@ class ManagedBotUpdated(Object, Update):
     """This object contains information about the creation or token update of a bot that is managed by the current bot.
 
     Parameters:
-        user (:obj:`~pyrogram.types.User`):
+        user (:obj:`~pyrogram.types.User`, *optional*):
             User that created the bot.
 
-        bot (:obj:`~pyrogram.types.User`):
+        bot (:obj:`~pyrogram.types.User`, *optional*):
             Information about the bot.
             Token of the bot can be fetched using the method :meth:`~pyrogram.Client.get_managed_bot_token`.
     """
@@ -42,8 +42,8 @@ class ManagedBotUpdated(Object, Update):
     def __init__(
         self,
         *,
-        user: types.User,
-        bot: types.User,
+        user: types.User | None,
+        bot: types.User | None,
     ):
         super().__init__()
 
@@ -59,7 +59,10 @@ class ManagedBotUpdated(Object, Update):
         if not isinstance(managed_bot_updated, raw.types.UpdateManagedBot):
             return
 
+        raw_user = users.get(managed_bot_updated.user_id)
+        raw_bot = users.get(managed_bot_updated.bot_id)
+
         return ManagedBotUpdated(
-            user=await types.User._parse(client, users.get(managed_bot_updated.user_id)),
-            bot=await types.User._parse(client, users.get(managed_bot_updated.bot_id)),
+            user=await types.User._parse(client, raw_user) if raw_user is not None else None,
+            bot=await types.User._parse(client, raw_bot) if raw_bot is not None else None,
         )
