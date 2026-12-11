@@ -50,6 +50,9 @@ class EphemeralMessageParameters(Object):
     ):
         super().__init__()
 
+        if receiver_user_id is None and callback_query_id is None:
+            raise ValueError("Pass `receiver_user_id`, `callback_query_id` or both")
+
         self.receiver_user_id = receiver_user_id
         self.callback_query_id = callback_query_id
         self.replace_callback_query_message = replace_callback_query_message
