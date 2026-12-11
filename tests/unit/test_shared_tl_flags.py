@@ -1,0 +1,37 @@
+from io import BytesIO
+
+import pytest
+
+from pyrogram import raw
+from pyrogram.raw.core import TLObject
+
+
+@pytest.mark.parametrize("fields", [{"token": "abc"}, {"app_sandbox": False}])
+def test_code_settings_rejects_an_incomplete_flag_group(fields):
+    with pytest.raises(ValueError, match="^CodeSettings requires all of: token, app_sandbox$"):
+        raw.types.CodeSettings(**fields).write()
+
+
+@pytest.mark.parametrize(
+    "token, app_sandbox, wire",
+    [
+        (None, None, "783d25ad00000000"),
+        ("abc", False, "783d25ad0001000003616263379779bc"),
+        ("", True, "783d25ad0001000000000000b5757299"),
+    ],
+)
+def test_code_settings_preserves_valid_flag_groups(token, app_sandbox, wire):
+    data = raw.types.CodeSettings(token=token, app_sandbox=app_sandbox).write()
+    assert data == bytes.fromhex(wire)
+    restored = TLObject.read(BytesIO(data))
+    assert (restored.token, restored.app_sandbox) == (token, app_sandbox)
+
+
+def test_flag_only_field_requires_its_shared_payload():
+    with pytest.raises(ValueError, match="^User requires all of: bot_info_version$"):
+        raw.types.User(id=1, bot=True).write()
+
+    data = raw.types.User(id=1, bot_info_version=0).write()
+    restored = TLObject.read(BytesIO(data))
+    assert restored.bot is True
+    assert restored.bot_info_version == 0
