@@ -20,8 +20,8 @@
 
 from __future__ import annotations as _annotations
 
-import io
 import os
+import re
 from typing import TYPE_CHECKING, BinaryIO
 
 import pyrogram
@@ -46,15 +46,13 @@ class InputMediaLivePhoto(InputMedia):
             Video of the live photo to send.
             Pass a file_id as string to send a video that exists on the Telegram servers or
             pass a file path as string to upload a new video that exists on your local machine or
-            pass a binary file-like object with its attribute “.name” set for in-memory uploads or
-            pass an HTTP URL as a string for Telegram to get a video from the Internet.
+            pass a binary file-like object with its attribute “.name” set for in-memory uploads.
 
         photo (``str`` | ``os.PathLike`` | ``BinaryIO``):
             The static photo to send.
             Pass a file_id as string to send a photo that exists on the Telegram servers or
             pass a file path as string to upload a new photo that exists on your local machine or
-            pass a binary file-like object with its attribute “.name” set for in-memory uploads or
-            pass an HTTP URL as a string for Telegram to get a photo from the Internet.
+            pass a binary file-like object with its attribute “.name” set for in-memory uploads.
 
         caption (``str``, *optional*):
             Caption of the video to be sent, 0-1024 characters.
@@ -75,7 +73,7 @@ class InputMediaLivePhoto(InputMedia):
 
     Raises:
         FileNotFoundError: In case a local file path or ``os.PathLike`` doesn't point to an existing file.
-        ValueError: In case a ``file_id`` is malformed or invalid.
+        ValueError: In case ``media`` or ``photo`` is an HTTP URL, or a ``file_id`` is malformed or invalid.
     """
 
     def __init__(
@@ -112,14 +110,22 @@ class InputMediaLivePhoto(InputMedia):
         else:
             peer = await client.resolve_peer(chat_id)
 
-        if isinstance(self.media, io.BytesIO) or os.path.isfile(self.media):
+        if isinstance(self.media, str) and re.match("^https?://", self.media):
+            raise ValueError(f"A live photo can't be sent from a URL: {self.media}")
+
+        if isinstance(self.photo, str) and re.match("^https?://", self.photo):
+            raise ValueError(f"A live photo can't be sent from a URL: {self.photo}")
+
+        if not isinstance(self.media, (str, os.PathLike)) or os.path.isfile(self.media):
             uploaded_media = await client.invoke(
                 raw.functions.messages.UploadMedia(
                     peer=peer,
                     media=raw.types.InputMediaUploadedDocument(
                         mime_type=client.guess_mime_type(self.media) or "video/mp4",
                         file=await client.save_file(
-                            self.media, progress=progress, progress_args=progress_args
+                            self.media,
+                            progress=progress,
+                            progress_args=progress_args,
                         ),
                         spoiler=self.has_spoiler,
                         attributes=[
@@ -144,12 +150,16 @@ class InputMediaLivePhoto(InputMedia):
         else:
             video = utils.get_input_media_from_file_id(self.media, FileType.VIDEO).id
 
-        if isinstance(self.photo, io.BytesIO) or os.path.isfile(self.photo):
+        if not isinstance(self.photo, (str, os.PathLike)) or os.path.isfile(self.photo):
             uploaded_photo = await client.invoke(
                 raw.functions.messages.UploadMedia(
                     peer=peer,
                     media=raw.types.InputMediaUploadedPhoto(
-                        file=await client.save_file(self.photo),
+                        file=await client.save_file(
+                            self.photo,
+                            progress=progress,
+                            progress_args=progress_args,
+                        ),
                         spoiler=self.has_spoiler,
                     ),
                 ),

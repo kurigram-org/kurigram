@@ -21,21 +21,24 @@
 from __future__ import annotations as _annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, BinaryIO, Protocol
+from typing import TYPE_CHECKING, BinaryIO, Final, Protocol
 
 import pytest
 
 from pyrogram import raw, types
+from pyrogram.file_id import FileId, FileType, ThumbnailSource
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Sequence
 
 # `write()` only ever touches `client` through `client.resolve_peer(chat_id)`, and that
 #  call is skipped whenever `chat_id` stays at its default `None` (see e.g.
-#  `InputMediaPhoto.write`). Every case below raises before reaching any other use of
-#  `client`, so passing `None` for it - already how tests/unit/types/input_content/
-#  test_input_rich_message.py exercises `write()` - keeps these tests mock-free.
+#  `InputMediaPhoto.write`). Every case passing `None` raises before reaching any other use of
+#  `client`, so passing `None` for it, as
+#  `tests/unit/types/input_content/test_input_rich_message.py` does, keeps these
+#  tests mock-free.
 _MEDIA_FACTORIES = [
     pytest.param(types.InputMediaPhoto, id="photo"),
     pytest.param(types.InputMediaAnimation, id="animation"),
@@ -49,6 +52,68 @@ _MEDIA_FACTORIES = [
         id="live-photo",
     ),
 ]
+
+
+_VIDEO_FILE_ID: Final[str] = FileId(
+    file_type=FileType.VIDEO,
+    dc_id=2,
+    media_id=31,
+    access_hash=32,
+    file_reference=b"video-ref",
+).encode()
+
+_PHOTO_FILE_ID: Final[str] = FileId(
+    file_type=FileType.PHOTO,
+    dc_id=2,
+    media_id=41,
+    access_hash=42,
+    file_reference=b"photo-ref",
+    thumbnail_source=ThumbnailSource.THUMBNAIL,
+    thumbnail_file_type=FileType.PHOTO,
+    thumbnail_size="x",
+    volume_id=0,
+    local_id=0,
+).encode()
+
+_VIDEO_FROM_FILE_ID: Final[raw.types.InputDocument] = raw.types.InputDocument(
+    id=31,
+    access_hash=32,
+    file_reference=b"video-ref",
+)
+
+_PHOTO_FROM_FILE_ID: Final[raw.types.InputPhoto] = raw.types.InputPhoto(
+    id=41,
+    access_hash=42,
+    file_reference=b"photo-ref",
+)
+
+_UPLOADED_VIDEO: Final[raw.types.InputDocument] = raw.types.InputDocument(
+    id=11,
+    access_hash=12,
+    file_reference=b"uploaded-video",
+)
+
+_UPLOADED_PHOTO: Final[raw.types.InputPhoto] = raw.types.InputPhoto(
+    id=21,
+    access_hash=22,
+    file_reference=b"uploaded-photo",
+)
+
+
+class _Progress(Protocol):
+    def __call__(
+        self,
+        current: int,
+        total: int,
+        /,
+    ) -> None: ...
+
+
+@dataclass(frozen=True)
+class _SavedFile:
+    path: str | Path | BinaryIO
+    progress: _Progress | None
+    progress_args: tuple[str, ...]
 
 
 class _MediaFactory(Protocol):
@@ -67,7 +132,11 @@ class _RecordingClient:
     """
 
     def __init__(self) -> None:
-        self.saved: list[str | Path | BinaryIO] = []
+        self._saved: list[str | Path | BinaryIO] = []
+
+    @property
+    def saved(self) -> Sequence[str | Path | BinaryIO]:
+        return self._saved
 
     def guess_mime_type(self, filename: str | Path | BinaryIO) -> str | None:
         return None
@@ -82,10 +151,10 @@ class _RecordingClient:
         self,
         path: str | Path | BinaryIO,
         *,
-        progress: Callable | None = None,
-        progress_args: tuple = (),
+        progress: _Progress | None = None,
+        progress_args: tuple[str, ...] = (),
     ) -> raw.base.InputFile:
-        self.saved.append(path)
+        self._saved.append(path)
 
         raise _UploadReached
 
@@ -95,7 +164,7 @@ async def test_write_raises_for_a_media_path_that_does_not_exist(
     tmp_path: Path,
     factory: _MediaFactory,
 ) -> None:
-    missing = tmp_path / "missing.jpg"
+    missing: Path = tmp_path / "missing.jpg"
 
     with pytest.raises(FileNotFoundError, match=re.escape(str(missing))):
         await factory(missing).write(client=None)
@@ -104,11 +173,8 @@ async def test_write_raises_for_a_media_path_that_does_not_exist(
 async def test_live_photo_write_raises_for_a_photo_path_that_does_not_exist(
     tmp_path: Path,
 ) -> None:
-    # `media` has to survive its own is-a-local-file check to reach the `photo` guard,
-    #  so it is a string that is neither an existing path nor a URL - a bare file_id
-    #  shape is enough since `write()` never gets far enough to decode it.
-    missing = tmp_path / "missing.jpg"
-    media = types.InputMediaLivePhoto("not-a-local-path", photo=missing)
+    missing: Path = tmp_path / "missing.jpg"
+    media = types.InputMediaLivePhoto(_VIDEO_FILE_ID, photo=missing)
 
     with pytest.raises(FileNotFoundError, match=re.escape(str(missing))):
         await media.write(client=None)
@@ -117,10 +183,10 @@ async def test_live_photo_write_raises_for_a_photo_path_that_does_not_exist(
 async def test_video_write_raises_for_a_video_cover_path_that_does_not_exist(
     tmp_path: Path,
 ) -> None:
-    # Regression test for the video_cover guard having been placed after the
+    # Regression test for the `video_cover` guard having been placed after the
     #  `re.match("^https?://", ...)` URL check instead of before it: a non-existent
     #  `Path` reached `re.match()` there and raised `TypeError` instead of this.
-    missing = tmp_path / "cover.jpg"
+    missing: Path = tmp_path / "cover.jpg"
     media = types.InputMediaVideo("not-a-local-path", video_cover=missing)
 
     with pytest.raises(FileNotFoundError, match=re.escape(str(missing))):
@@ -138,26 +204,12 @@ async def test_write_raises_for_a_path_like_that_is_not_a_pathlib_path(tmp_path:
         await types.InputMediaPhoto(missing).write(client=None)
 
 
-async def test_live_photo_write_rejects_a_local_photo_next_to_a_remote_media(
-    tmp_path: Path,
-) -> None:
-    # The guard used to check only the TYPE of `photo`, so an existing file was reported
-    #  as `No such file or directory`. What is actually wrong is the mix: the call this
-    #  falls through to addresses both `media` and `photo` by file_id.
-    existing = tmp_path / "photo.jpg"
-    existing.write_bytes(b"payload")
-    media = types.InputMediaLivePhoto("not-a-local-path", photo=existing)
-
-    with pytest.raises(ValueError, match="both be local files or both be file_ids"):
-        await media.write(client=None)
-
-
 @pytest.mark.parametrize("factory", _MEDIA_FACTORIES)
 async def test_write_uploads_a_media_path_that_exists(
     tmp_path: Path,
     factory: _MediaFactory,
 ) -> None:
-    existing = tmp_path / "media.bin"
+    existing: Path = tmp_path / "media.bin"
     existing.write_bytes(b"payload")
     client = _RecordingClient()
 
@@ -165,3 +217,193 @@ async def test_write_uploads_a_media_path_that_exists(
         await factory(existing).write(client=client)
 
     assert client.saved == [existing]
+
+
+class _UploadingClient:
+    """Answers every live photo upload with fixed ids and records what `save_file` got."""
+
+    def __init__(self) -> None:
+        self._saved: list[_SavedFile] = []
+
+    @property
+    def saved(self) -> Sequence[_SavedFile]:
+        return self._saved
+
+    def guess_mime_type(self, filename: str | Path | BinaryIO) -> str | None:
+        return None
+
+    async def save_file(
+        self,
+        path: str | Path | BinaryIO,
+        *,
+        progress: _Progress | None = None,
+        progress_args: tuple[str, ...] = (),
+    ) -> raw.base.InputFile:
+        saved_file = _SavedFile(
+            path=path,
+            progress=progress,
+            progress_args=progress_args,
+        )
+        self._saved.append(saved_file)
+
+        return raw.types.InputFile(
+            id=1,
+            parts=1,
+            name="upload",
+            md5_checksum="",
+        )
+
+    async def invoke(self, query: raw.functions.messages.UploadMedia) -> raw.base.MessageMedia:
+        if isinstance(query.media, raw.types.InputMediaUploadedDocument):
+            document = raw.types.Document(
+                id=_UPLOADED_VIDEO.id,
+                access_hash=_UPLOADED_VIDEO.access_hash,
+                file_reference=_UPLOADED_VIDEO.file_reference,
+                date=0,
+                mime_type="video/mp4",
+                size=1,
+                dc_id=2,
+                attributes=[],
+            )
+            return raw.types.MessageMediaDocument(document=document)
+
+        photo = raw.types.Photo(
+            id=_UPLOADED_PHOTO.id,
+            access_hash=_UPLOADED_PHOTO.access_hash,
+            file_reference=_UPLOADED_PHOTO.file_reference,
+            date=0,
+            sizes=[],
+            dc_id=2,
+        )
+        return raw.types.MessageMediaPhoto(photo=photo)
+
+
+def _progress(
+    current: int,
+    total: int,
+    /,
+) -> None:
+    raise AssertionError("the fake `save_file` never reports progress")
+
+
+@pytest.mark.parametrize(
+    ("media_is_local", "photo_is_local", "video", "photo"),
+    [
+        pytest.param(
+            True,
+            True,
+            _UPLOADED_VIDEO,
+            _UPLOADED_PHOTO,
+            id="local-video-local-photo",
+        ),
+        pytest.param(
+            True,
+            False,
+            _UPLOADED_VIDEO,
+            _PHOTO_FROM_FILE_ID,
+            id="local-video-photo-file-id",
+        ),
+        pytest.param(
+            False,
+            True,
+            _VIDEO_FROM_FILE_ID,
+            _UPLOADED_PHOTO,
+            id="video-file-id-local-photo",
+        ),
+        pytest.param(
+            False,
+            False,
+            _VIDEO_FROM_FILE_ID,
+            _PHOTO_FROM_FILE_ID,
+            id="video-file-id-photo-file-id",
+        ),
+    ],
+)
+async def test_live_photo_write_mixes_local_files_and_file_ids(
+    tmp_path: Path,
+    *,
+    media_is_local: bool,
+    photo_is_local: bool,
+    video: raw.types.InputDocument,
+    photo: raw.types.InputPhoto,
+) -> None:
+    video_path: Path = tmp_path / "video.mp4"
+    video_path.write_bytes(b"video")
+
+    photo_path: Path = tmp_path / "photo.jpg"
+    photo_path.write_bytes(b"photo")
+
+    client = _UploadingClient()
+    media = types.InputMediaLivePhoto(
+        video_path if media_is_local else _VIDEO_FILE_ID,
+        photo=photo_path if photo_is_local else _PHOTO_FILE_ID,
+    )
+
+    result = await media.write(
+        client=client,
+        progress=_progress,
+        progress_args=("args",),
+    )
+
+    assert result == raw.types.InputMediaPhoto(
+        id=photo,
+        live_photo=True,
+        video=video,
+    )
+
+    uploads = [(video_path, media_is_local), (photo_path, photo_is_local)]
+    assert client.saved == [
+        _SavedFile(
+            path=upload_path,
+            progress=_progress,
+            progress_args=("args",),
+        )
+        for upload_path, is_local in uploads
+        if is_local
+    ]
+
+
+async def test_live_photo_write_uploads_an_open_photo_file(tmp_path: Path) -> None:
+    # `os.path.isfile` raises `TypeError` on a file object, so it must never be asked
+    #  about one: `stat: path should be string, bytes, os.PathLike or integer, not
+    #  BufferedReader`.
+    photo_path: Path = tmp_path / "photo.jpg"
+    photo_path.write_bytes(b"photo")
+    client = _UploadingClient()
+
+    with photo_path.open("rb") as photo_file:
+        media = types.InputMediaLivePhoto(_VIDEO_FILE_ID, photo=photo_file)
+        result = await media.write(client=client)
+
+    assert result == raw.types.InputMediaPhoto(
+        id=_UPLOADED_PHOTO,
+        live_photo=True,
+        video=_VIDEO_FROM_FILE_ID,
+    )
+    assert client.saved == [
+        _SavedFile(
+            path=photo_file,
+            progress=None,
+            progress_args=(),
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("media", "photo"),
+    [
+        pytest.param("https://example.com/a.mp4", _PHOTO_FILE_ID, id="video-url"),
+        pytest.param(_VIDEO_FILE_ID, "http://example.com/a.jpg", id="photo-url"),
+    ],
+)
+async def test_live_photo_write_rejects_a_url(
+    *,
+    media: str,
+    photo: str,
+) -> None:
+    client = _UploadingClient()
+
+    with pytest.raises(ValueError, match="A live photo can't be sent from a URL"):
+        await types.InputMediaLivePhoto(media, photo=photo).write(client=client)
+
+    assert client.saved == []
