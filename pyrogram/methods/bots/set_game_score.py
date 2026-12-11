@@ -113,4 +113,9 @@ class SetGameScore:
                 )
             )
 
-        return next(iter(await utils.parse_messages(client=self, messages=r)), True)
+        messages = await utils.parse_messages(
+            client=self,
+            messages=r,
+        )
+
+        return next(iter(messages), True)
