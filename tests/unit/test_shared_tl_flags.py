@@ -35,3 +35,44 @@ def test_flag_only_field_requires_its_shared_payload():
     restored = TLObject.read(BytesIO(data))
     assert restored.bot is True
     assert restored.bot_info_version == 0
+
+
+@pytest.mark.parametrize(
+    ("request_object", "message"),
+    [
+        # `send_poll()` passes `solution_entities=[]` for an explanation without entities.
+        pytest.param(
+            raw.types.InputMediaPoll(
+                poll=raw.types.Poll(
+                    id=1,
+                    question=raw.types.TextWithEntities(
+                        text="?",
+                        entities=[],
+                    ),
+                    answers=[],
+                    hash=0,
+                    quiz=True,
+                ),
+                solution="explanation",
+            ),
+            "^InputMediaPoll requires all of: solution, solution_entities$",
+            id="vector-payload",
+        ),
+        pytest.param(
+            raw.functions.channels.CreateChannel(
+                title="title",
+                about="about",
+                address="address",
+            ),
+            "^CreateChannel requires all of: geo_point, address$",
+            id="object-payload",
+        ),
+    ],
+)
+def test_a_payload_missing_under_a_bit_its_sibling_set_is_refused(
+    request_object: TLObject,
+    *,
+    message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        request_object.write()
