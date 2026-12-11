@@ -31,6 +31,7 @@ from pyrogram.types.messages_and_media.message import Str
 CHANNEL_ID = 1000000000
 USER_ID = 777000
 DATE = 1755100000
+_OWNER_ID: Final[int] = 424242
 _BUTTON_URL: Final[str] = "https://example.com"
 
 
@@ -173,27 +174,31 @@ def test_an_entity_offset_still_indexes_the_text_that_entity_marks() -> None:
 
 
 async def test_a_bot_invite_grants_write_access_naming_the_inviter() -> None:
-    action = raw.types.MessageActionBotInvite(inviter_id=USER_ID)
+    action = raw.types.MessageActionBotInvite(inviter_id=_OWNER_ID)
     service_message = raw.types.MessageService(
         id=1,
         peer_id=raw.types.PeerUser(user_id=USER_ID),
         date=DATE,
         action=action,
     )
-    inviter = raw.types.User(
+    chat_partner = raw.types.User(
         id=USER_ID,
+        first_name="Partner",
+    )
+    owner = raw.types.User(
+        id=_OWNER_ID,
         first_name="Owner",
     )
 
     parsed = await types.Message._parse(
         client(),
         service_message,
-        {USER_ID: inviter},
+        {USER_ID: chat_partner, _OWNER_ID: owner},
         {},
         replies=0,
     )
 
     assert (parsed.service, parsed.write_access_allowed.inviter.id) == (
         enums.MessageServiceType.WRITE_ACCESS_ALLOWED,
-        USER_ID,
+        _OWNER_ID,
     )
