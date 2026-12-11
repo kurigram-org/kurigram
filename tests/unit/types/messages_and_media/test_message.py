@@ -170,3 +170,30 @@ def test_an_entity_offset_still_indexes_the_text_that_entity_marks() -> None:
     text = Str("😀 bold").init([entity])
 
     assert text[entity.offset : entity.offset + entity.length] == "bold"
+
+
+async def test_a_bot_invite_grants_write_access_naming_the_inviter() -> None:
+    action = raw.types.MessageActionBotInvite(inviter_id=USER_ID)
+    service_message = raw.types.MessageService(
+        id=1,
+        peer_id=raw.types.PeerUser(user_id=USER_ID),
+        date=DATE,
+        action=action,
+    )
+    inviter = raw.types.User(
+        id=USER_ID,
+        first_name="Owner",
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        service_message,
+        {USER_ID: inviter},
+        {},
+        replies=0,
+    )
+
+    assert (parsed.service, parsed.write_access_allowed.inviter.id) == (
+        enums.MessageServiceType.WRITE_ACCESS_ALLOWED,
+        USER_ID,
+    )
