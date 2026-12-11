@@ -966,9 +966,7 @@ class RichBlockTable(RichBlock):
             is_bordered=page_block.bordered,
             is_striped=page_block.striped,
             is_compact=page_block.compact,
-            caption=RichBlockCaption(
-                text=await types.RichText._parse(client, page_block.title, users, chats)
-            ),
+            caption=await types.RichText._parse(client, page_block.title, users, chats),
         )
 
 

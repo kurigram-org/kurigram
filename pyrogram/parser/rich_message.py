@@ -280,7 +280,7 @@ class RichMessageSerializer:
         if node is None:
             return ""
 
-        # Accept older RichBlockTable objects whose caption was a RichText.
+        # A table caption is plain `RichText`: `pageBlockTable.title` carries no credit.
         if isinstance(node, types.RichBlockCaption):
             content = self.text(node.text, True, path + ".text")
 

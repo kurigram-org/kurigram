@@ -32,7 +32,7 @@ BLOCKS = [
     types.RichBlockSlideshow(blocks=[types.RichBlockPhoto(photo=MEDIA)], caption=CAPTION),
     types.RichBlockTable(
         cells=[[types.RichBlockTableCell(text="cell")]],
-        caption=CAPTION,
+        caption="caption",
         is_bordered=True,
         is_striped=True,
         is_compact=True,

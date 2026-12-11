@@ -77,8 +77,7 @@ def test_table_caption_and_cells_preserve_mentions():
         users=users(),
     )
 
-    assert isinstance(parsed.caption, types.RichBlockCaption)
-    assert parsed.caption.text.user.id == 42
+    assert parsed.caption.user.id == 42
     assert parsed.cells[0][0].text.user.id == 42
 
 
