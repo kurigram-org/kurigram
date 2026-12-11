@@ -303,11 +303,11 @@ def pyrogram_api(pages: GeneratedPages):
                 f".. toctree::\n    :hidden:\n\n    {entries[category]}\n"
             )
 
-    with open(HOME + "/template/decorators.rst", encoding="utf-8") as f:
-        template = f.read()
+    with open(HOME + "/template/decorators.rst", encoding="utf-8") as template_file:
+        template = template_file.read()
 
-    with pages.open(PYROGRAM_API_DEST + "/decorators.rst") as f:
-        f.write(
+    with pages.open(PYROGRAM_API_DEST + "/decorators.rst") as page:
+        page.write(
             template.format(
                 decorators_hlist="\n    ".join(f"- :meth:`~Client.{name}`" for name in decorators),
                 decorators_details="\n".join(
