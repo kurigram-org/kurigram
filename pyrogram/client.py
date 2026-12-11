@@ -48,7 +48,6 @@ from pyrogram.crypto import aes
 from pyrogram.errors import (
     AuthBytesInvalid,
     AuthTokenExpired,
-    BadMsgNotification,
     BadRequest,
     CDNFileHashMismatch,
     ChannelPrivate,
@@ -93,18 +92,6 @@ def _plugin_handlers(target: Any) -> Sequence[tuple[Handler, int]] | None:
         return None
 
     return handlers
-
-
-def _not_a_file_part(query_name: str, answer: object) -> Exception:
-    # `Session.send()` hands a `bad_msg_notification` back as the answer instead of raising
-    #  it, so one can arrive here in place of the file part. Taken as a part, it carries no
-    #  `bytes`, and the first chunk answered that way ended the download as a 0 B file.
-    #  https://github.com/kurigram-org/kurigram/issues/62
-    if isinstance(answer, raw.types.BadMsgNotification):
-        return BadMsgNotification(answer.error_code)
-
-    msg = f"`{query_name}` was answered with `{type(answer).__name__}`, not a file part"
-    return TypeError(msg)
 
 
 class Client(Methods):
@@ -1499,9 +1486,6 @@ class Client(Methods):
                                 if pending
                                 else await fetch_part(offset_bytes)
                             )
-
-                            if not isinstance(r, raw.types.upload.File):
-                                raise _not_a_file_part("upload.GetFile", r)
                     finally:
                         if pending:
                             for task in pending:
@@ -1530,9 +1514,6 @@ class Client(Methods):
                                     break
                                 else:
                                     continue
-
-                            if not isinstance(r2, raw.types.upload.CdnFile):
-                                raise _not_a_file_part("upload.GetCdnFile", r2)
 
                             chunk = r2.bytes
 
@@ -1599,8 +1580,6 @@ class Client(Methods):
                         raise e
                     finally:
                         await cdn_session.stop()
-                else:
-                    raise _not_a_file_part("upload.GetFile", r)
             except Exception as e:
                 raise e
 
