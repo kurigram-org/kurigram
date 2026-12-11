@@ -20,7 +20,7 @@
 
 from __future__ import annotations as _annotations
 
-from base64 import b64encode
+from base64 import b64decode, b64encode
 
 import pyrogram
 from pyrogram import raw, types
@@ -41,6 +41,9 @@ class WidgetQueryType(Object):
     def __init__(self) -> None:
         super().__init__()
 
+    def write(self) -> raw.base.WidgetQueryType:
+        raise NotImplementedError
+
     @staticmethod
     async def _parse(
         client: pyrogram.Client,
@@ -54,6 +57,7 @@ class WidgetQueryType(Object):
                 wallet_card=await types.TonWalletCard._parse(client, wallet_card, users, chats)
                 if query_type.with_wallet and wallet_card is not None
                 else None,
+                with_wallet=bool(query_type.with_wallet),
             )
         if isinstance(query_type, raw.types.WidgetQueryTypeSignData):
             return WidgetQueryTypeSignData(
@@ -72,12 +76,21 @@ class WidgetQueryTypeData(WidgetQueryType):
     Parameters:
         wallet_card (:obj:`~pyrogram.types.TonWalletCard`, *optional*):
             TON wallet card of the user who sent the query, if it was sent to the bot along with the query.
+
+        with_wallet (``bool``, *optional*):
+            Pass True to request that the user's TON wallet card is sent to the bot.
     """
 
-    def __init__(self, *, wallet_card: types.TonWalletCard | None = None) -> None:
+    def __init__(
+        self, *, wallet_card: types.TonWalletCard | None = None, with_wallet: bool = False
+    ) -> None:
         super().__init__()
 
         self.wallet_card = wallet_card
+        self.with_wallet = with_wallet or wallet_card is not None
+
+    def write(self) -> raw.types.WidgetQueryTypeData:
+        return raw.types.WidgetQueryTypeData(with_wallet=self.with_wallet)
 
 
 class WidgetQueryTypeSignData(WidgetQueryType):
@@ -99,6 +112,12 @@ class WidgetQueryTypeSignData(WidgetQueryType):
         self.wallet = wallet
         self.sign_data = sign_data
 
+    def write(self) -> raw.types.WidgetQueryTypeSignData:
+        return raw.types.WidgetQueryTypeSignData(
+            wallet=self.wallet.write(),
+            sign_data=raw.types.DataJSON(data=self.sign_data),
+        )
+
 
 class WidgetQueryTypeSentTransaction(WidgetQueryType):
     """The query notifies the bot about a transaction sent from a TON wallet of the user who sent the query.
@@ -116,6 +135,12 @@ class WidgetQueryTypeSentTransaction(WidgetQueryType):
 
         self.wallet = wallet
         self.msg_hash = msg_hash
+
+    def write(self) -> raw.types.WidgetQueryTypeSentTransaction:
+        return raw.types.WidgetQueryTypeSentTransaction(
+            wallet=self.wallet.write(),
+            msg_hash=self.msg_hash,
+        )
 
 
 class WidgetQueryWallet(Object):
@@ -150,6 +175,14 @@ class WidgetQueryWallet(Object):
         self.amount = amount
         self.public_key = public_key
         self.state_init = state_init
+
+    def write(self) -> raw.types.UserWallet:
+        return raw.types.UserWallet(
+            address=self.address,
+            balance=int(self.amount),
+            public_key=bytes.fromhex(self.public_key) if self.public_key is not None else None,
+            state_init=b64decode(self.state_init) if self.state_init is not None else None,
+        )
 
     @staticmethod
     def _parse(wallet: raw.types.UserWallet) -> WidgetQueryWallet:
