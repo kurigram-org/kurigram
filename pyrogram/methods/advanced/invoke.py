@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -23,7 +25,6 @@ from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw
-from pyrogram.session import Session
 
 if TYPE_CHECKING:
     from pyrogram.raw.core import ReturnType, TLObject
@@ -35,10 +36,10 @@ class Invoke:
     async def invoke(
         self: pyrogram.Client,
         query: TLObject[ReturnType],
-        retries: int = Session.MAX_RETRIES,
-        timeout: float = Session.WAIT_TIMEOUT,
+        retries: int | None = None,
+        timeout: float | None = None,
         sleep_threshold: float | None = None,
-        retry_delay: float = Session.RETRY_DELAY,
+        retry_delay: float | None = None,
         recaptcha_token: str | None = None,
         business_connection_id: str | None = None,
     ) -> ReturnType:
@@ -107,15 +108,15 @@ class Invoke:
 
         r = await session.invoke(
             query=query,
-            retries=retries,
-            timeout=timeout,
+            retries=retries or self.retries,
+            timeout=timeout if timeout is not None else self.timeout,
             sleep_threshold=(
                 sleep_threshold if sleep_threshold is not None else self.sleep_threshold
             ),
-            retry_delay=retry_delay,
+            retry_delay=retry_delay if retry_delay is not None else self.retry_delay,
         )
 
-        await self.fetch_peers(getattr(r, "users", []))
-        await self.fetch_peers(getattr(r, "chats", []))
+        await self.fetch_peers(getattr(r, "users", None) or [])
+        await self.fetch_peers(getattr(r, "chats", None) or [])
 
         return r

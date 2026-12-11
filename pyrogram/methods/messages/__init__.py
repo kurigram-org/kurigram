@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from .add_checklist_tasks import AddChecklistTasks
 from .add_poll_option import AddPollOption
@@ -38,6 +40,8 @@ from .edit_message_checklist import EditMessageChecklist
 from .edit_message_media import EditMessageMedia
 from .edit_message_reply_markup import EditMessageReplyMarkup
 from .edit_message_text import EditMessageText
+from .edit_message_widget_data import EditMessageWidgetData
+from .edit_shared_widget_data import EditSharedWidgetData
 from .fix_text_with_ai import FixTextWithAI
 from .forward_media_group import ForwardMediaGroup
 from .forward_messages import ForwardMessages
@@ -88,12 +92,14 @@ from .send_reaction import SendReaction
 from .send_rich_message import SendRichMessage
 from .send_rich_message_draft import SendRichMessageDraft
 from .send_screenshot_notification import SendScreenshotNotification
+from .send_shared_widget import SendSharedWidget
 from .send_sticker import SendSticker
 from .send_venue import SendVenue
 from .send_video import SendVideo
 from .send_video_note import SendVideoNote
 from .send_voice import SendVoice
 from .send_web_page import SendWebPage
+from .send_widget import SendWidget
 from .set_direct_messages_chat_topic_is_marked_as_unread import (
     SetDirectMessagesChatTopicIsMarkedAsUnread,
 )
@@ -121,6 +127,8 @@ class Messages(
     EditMessageReplyMarkup,
     EditMessageMedia,
     EditMessageText,
+    EditMessageWidgetData,
+    EditSharedWidgetData,
     FixTextWithAI,
     ForwardMediaGroup,
     ForwardMessages,
@@ -155,6 +163,8 @@ class Messages(
     SendVoice,
     SendPoll,
     SendWebPage,
+    SendWidget,
+    SendSharedWidget,
     SetDirectMessagesChatTopicIsMarkedAsUnread,
     ViewMessages,
     VotePoll,

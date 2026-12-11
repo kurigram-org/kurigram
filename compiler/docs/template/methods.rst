@@ -36,14 +36,12 @@ Utilities
 .. autosummary::
     :nosignatures:
 
-    idle
-    compose
+    {functions}
 
 .. toctree::
     :hidden:
 
-    idle
-    compose
+    {functions}
 
 .. currentmodule:: pyrogram.Client
 
@@ -254,6 +252,32 @@ Account
     :hidden:
 
     {account}
+
+Newsfeed
+--------
+
+.. autosummary::
+    :nosignatures:
+
+    {newsfeed}
+
+.. toctree::
+    :hidden:
+
+    {newsfeed}
+
+Wallet
+------
+
+.. autosummary::
+    :nosignatures:
+
+    {wallet}
+
+.. toctree::
+    :hidden:
+
+    {wallet}
 
 Advanced
 --------
