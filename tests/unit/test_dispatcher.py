@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 """Registering a handler takes effect where it is called, whatever is running.
 
@@ -400,6 +402,88 @@ async def test_every_route_delivers_once_started(
     await client_with_storage.dispatcher.stop()
 
     assert sorted(received) == delivered
+
+
+_CHANNEL_ID: Final[int] = 1000000000
+
+
+def _channel_message(message_id: int, /) -> raw.types.UpdateNewChannelMessage:
+    return raw.types.UpdateNewChannelMessage(
+        message=raw.types.Message(
+            id=message_id,
+            peer_id=raw.types.PeerChannel(channel_id=_CHANNEL_ID),
+            date=1,
+            message="",
+            entities=[],
+            restriction_reason=[],
+        ),
+        pts=message_id + 1,
+        pts_count=1,
+    )
+
+
+async def _fail_channel_difference(query: raw.core.TLObject, /) -> raw.core.TLObject:
+    if isinstance(query, raw.functions.updates.GetChannelDifference):
+        # What `Session.invoke()` raises once it has retried a 500 such as
+        #  `PERSISTENT_TIMESTAMP_OUTDATED` `MAX_RETRIES` times.
+        raise TimeoutError('Failed to invoke "updates.GetChannelDifference" after 10 retries')
+
+    return _DIFFERENCE
+
+
+async def _resolve_offline(peer_id: int | str, /) -> raw.types.InputPeerChannel:
+    return raw.types.InputPeerChannel(channel_id=_CHANNEL_ID, access_hash=1)
+
+
+async def test_a_failed_channel_difference_still_delivers_the_whole_batch(
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    received: list[int] = []
+
+    async def record(
+        client: Client,
+        update: raw.base.Update,
+        users: dict[int, raw.base.User],
+        chats: dict[int, raw.base.Chat],
+        /,
+    ) -> None:
+        received.append(update.message.id)
+
+    # A min user in the batch is what makes `handle_updates` ask for the difference.
+    updates = raw.types.Updates(
+        updates=[_channel_message(1), _channel_message(2)],
+        users=[raw.types.User(id=1, min=True)],
+        chats=[
+            raw.types.Channel(
+                id=_CHANNEL_ID,
+                title="",
+                photo=raw.types.ChatPhotoEmpty(),
+                date=1,
+                megagroup=True,
+                access_hash=1,
+                usernames=[],
+                restriction_reason=[],
+            )
+        ],
+        date=1,
+        seq=1,
+    )
+
+    monkeypatch.setattr(client, "invoke", _fail_channel_difference)
+    monkeypatch.setattr(client, "resolve_peer", _resolve_offline)
+    client.add_handler(RawUpdateHandler(record))
+    await client.storage.open()
+
+    try:
+        await client.dispatcher.start()
+        await client.handle_updates(updates)
+        await client.dispatcher.stop()
+
+    finally:
+        await client.storage.close()
+
+    assert sorted(received) == [1, 2]
 
 
 @pytest.fixture

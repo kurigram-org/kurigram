@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from .add_chat_members import AddChatMembers
 from .archive_chats import ArchiveChats
@@ -45,6 +47,7 @@ from .get_chat_members import GetChatMembers
 from .get_chat_members_count import GetChatMembersCount
 from .get_chat_online_count import GetChatOnlineCount
 from .get_chat_settings import GetChatSettings
+from .get_chat_share_theme_backdrops import GetChatShareThemeBackdrops
 from .get_chats_for_folder_invite_link import GetChatsForFolderInviteLink
 from .get_dialogs import GetDialogs
 from .get_dialogs_count import GetDialogsCount
@@ -92,6 +95,7 @@ from .set_upgraded_gift_colors import SetUpgradedGiftColors
 from .toggle_folder_tags import ToggleFolderTags
 from .toggle_forum_topics import ToggleForumTopics
 from .reopen_forum_topic import ReopenForumTopic, ReopenGeneralForumTopic
+from .reorder_active_usernames import ReorderActiveUsernames
 from .toggle_join_to_send import ToggleJoinToSend
 from .unhide_general_forum_topic import UnhideGeneralForumTopic
 from .hide_general_forum_topic import HideGeneralForumTopic
@@ -192,11 +196,13 @@ class Chats(
     GetFolderInviteLinks,
     GetChatOnlineCount,
     GetChatSettings,
+    GetChatShareThemeBackdrops,
     GetSimilarChannels,
     GetSuitableDiscussionChats,
     GetTopChats,
     GetSendAsChats,
     SetSendAsChat,
     SetChatProtectedContent,
+    ReorderActiveUsernames,
 ):
     pass
