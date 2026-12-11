@@ -239,14 +239,19 @@ async def test_write_uploads_a_media_path_that_exists(
 
 
 class _UploadingClient:
-    """Answers every live photo upload with fixed ids and records what `save_file` got."""
+    """Answers every live photo upload with fixed ids and records what it was sent."""
 
     def __init__(self) -> None:
         self._saved: list[_SavedFile] = []
+        self._queries: list[raw.functions.messages.UploadMedia] = []
 
     @property
     def saved(self) -> Sequence[_SavedFile]:
         return self._saved
+
+    @property
+    def queries(self) -> Sequence[raw.functions.messages.UploadMedia]:
+        return self._queries
 
     def guess_mime_type(self, filename: str | Path | BinaryIO) -> str | None:
         return None
@@ -273,6 +278,8 @@ class _UploadingClient:
         )
 
     async def invoke(self, query: raw.functions.messages.UploadMedia) -> raw.base.MessageMedia:
+        self._queries.append(query)
+
         if isinstance(query.media, raw.types.InputMediaUploadedDocument):
             document = raw.types.Document(
                 id=_UPLOADED_VIDEO.id,
@@ -379,6 +386,63 @@ async def test_live_photo_write_mixes_local_files_and_file_ids(
         )
         for upload_path, is_local in uploads
         if is_local
+    ]
+
+
+async def test_live_photo_write_keeps_the_spoiler_on_both_uploads_and_the_result(
+    tmp_path: Path,
+) -> None:
+    video_path: Path = tmp_path / "video.mp4"
+    video_path.write_bytes(b"video")
+
+    photo_path: Path = tmp_path / "photo.jpg"
+    photo_path.write_bytes(b"photo")
+
+    client = _UploadingClient()
+    media = types.InputMediaLivePhoto(
+        video_path,
+        photo=photo_path,
+        has_spoiler=True,
+    )
+
+    result = await media.write(client=client)
+
+    assert result == raw.types.InputMediaPhoto(
+        id=_UPLOADED_PHOTO,
+        live_photo=True,
+        spoiler=True,
+        video=_UPLOADED_VIDEO,
+    )
+
+    uploaded_file = raw.types.InputFile(
+        id=1,
+        parts=1,
+        name="upload",
+        md5_checksum="",
+    )
+    assert client.queries == [
+        raw.functions.messages.UploadMedia(
+            peer=raw.types.InputPeerSelf(),
+            media=raw.types.InputMediaUploadedDocument(
+                mime_type="video/mp4",
+                file=uploaded_file,
+                spoiler=True,
+                attributes=[
+                    raw.types.DocumentAttributeVideo(
+                        duration=0,
+                        w=0,
+                        h=0,
+                    ),
+                ],
+            ),
+        ),
+        raw.functions.messages.UploadMedia(
+            peer=raw.types.InputPeerSelf(),
+            media=raw.types.InputMediaUploadedPhoto(
+                file=uploaded_file,
+                spoiler=True,
+            ),
+        ),
     ]
 
 
