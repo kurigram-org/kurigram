@@ -34,7 +34,7 @@ class ShippingQuery(Object, Update):
         id (``str``):
             Unique query identifier.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             User who sent the query.
 
         invoice_payload (``str``):
@@ -49,7 +49,7 @@ class ShippingQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User,
+        from_user: types.User | None,
         invoice_payload: str,
         shipping_address: types.ShippingAddress | None = None,
     ):

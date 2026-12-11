@@ -44,7 +44,7 @@ class ChosenInlineResult(Object, Update):
         result_id (``str``):
             The unique identifier for the result that was chosen.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             The user that chose the result.
 
         query (``str``):
@@ -68,7 +68,7 @@ class ChosenInlineResult(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         result_id: str,
-        from_user: types.User,
+        from_user: types.User | None,
         query: str,
         location: types.Location | None = None,
         inline_message_id: str | None = None,

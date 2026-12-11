@@ -39,7 +39,7 @@ class ChatJoinRequest(Object, Update):
         chat (:obj:`~pyrogram.types.Chat`):
             Chat to which the request was sent.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             User that sent the join request.
 
         date (:py:obj:`~datetime.datetime`):
@@ -63,7 +63,7 @@ class ChatJoinRequest(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         chat: types.Chat,
-        from_user: types.User,
+        from_user: types.User | None,
         date: datetime,
         bio: str | None = None,
         invite_link: types.ChatInviteLink | None = None,

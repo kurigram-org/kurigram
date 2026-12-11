@@ -40,7 +40,7 @@ class MessageReactionUpdated(Object, Update):
     These updates are heavy and their changes may be delayed by a few minutes.
 
     Parameters:
-        chat (:obj:`~pyrogram.types.Chat`):
+        chat (:obj:`~pyrogram.types.Chat`, *optional*):
             The chat containing the message the user reacted to.
 
         message_id (``int``):
@@ -66,10 +66,10 @@ class MessageReactionUpdated(Object, Update):
         self,
         *,
         client: pyrogram.Client | None = None,
-        chat: types.Chat,
+        chat: types.Chat | None,
         message_id: int,
-        user: types.User,
-        actor_chat: types.Chat,
+        user: types.User | None,
+        actor_chat: types.Chat | None,
         date: datetime,
         old_reaction: list[types.Reaction],
         new_reaction: list[types.Reaction],

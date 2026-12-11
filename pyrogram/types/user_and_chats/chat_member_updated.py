@@ -39,7 +39,7 @@ class ChatMemberUpdated(Object, Update):
         chat (:obj:`~pyrogram.types.Chat`):
             Chat the user belongs to.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             Performer of the action, which resulted in the change.
 
         date (:py:obj:`~datetime.datetime`):
@@ -63,7 +63,7 @@ class ChatMemberUpdated(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         chat: types.Chat,
-        from_user: types.User,
+        from_user: types.User | None,
         date: datetime,
         old_chat_member: types.ChatMember | None = None,
         new_chat_member: types.ChatMember | None = None,

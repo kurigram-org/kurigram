@@ -37,7 +37,7 @@ class WidgetQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             Sender.
 
         chat (:obj:`~pyrogram.types.Chat`, *optional*):
@@ -75,7 +75,7 @@ class WidgetQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User,
+        from_user: types.User | None,
         chat: types.Chat | None = None,
         message_id: int | None = None,
         inline_message_id: str | None = None,
@@ -161,7 +161,7 @@ class SharedWidgetQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             Sender.
 
         type (:obj:`~pyrogram.types.WidgetQueryType`):
@@ -179,7 +179,7 @@ class SharedWidgetQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User,
+        from_user: types.User | None,
         type: types.WidgetQueryType,
         data: str | bytes,
         widget_id: str,

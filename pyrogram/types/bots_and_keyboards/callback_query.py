@@ -48,7 +48,7 @@ class CallbackQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             Sender.
 
         chat_instance (``str``, *optional*):
@@ -82,7 +82,7 @@ class CallbackQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User,
+        from_user: types.User | None,
         chat_instance: str | None = None,
         message: types.Message | None = None,
         inline_message_id: str | None = None,

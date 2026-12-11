@@ -41,7 +41,7 @@ class InlineQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             Sender.
 
         query (``str``):
@@ -66,7 +66,7 @@ class InlineQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User,
+        from_user: types.User | None,
         query: str,
         offset: str,
         chat_type: enums.ChatType,

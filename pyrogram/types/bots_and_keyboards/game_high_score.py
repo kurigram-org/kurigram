@@ -30,7 +30,7 @@ class GameHighScore(Object):
     """One row of the high scores table for a game.
 
     Parameters:
-        user (:obj:`~pyrogram.types.User`):
+        user (:obj:`~pyrogram.types.User`, *optional*):
             User.
 
         score (``int``):
@@ -44,7 +44,7 @@ class GameHighScore(Object):
         self,
         *,
         client: pyrogram.Client | None = None,
-        user: types.User,
+        user: types.User | None,
         score: int,
         position: int | None = None,
     ):

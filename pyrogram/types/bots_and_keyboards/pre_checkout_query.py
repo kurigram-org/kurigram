@@ -34,7 +34,7 @@ class PreCheckoutQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`):
+        from_user (:obj:`~pyrogram.types.User`, *optional*):
             User who sent the query.
 
         currency (``str``):
@@ -58,7 +58,7 @@ class PreCheckoutQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User,
+        from_user: types.User | None,
         currency: str,
         total_amount: int,
         invoice_payload: str,
