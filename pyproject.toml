@@ -141,6 +141,13 @@ asyncio_default_fixture_loop_scope = "function"
 #  break the deadlock. Offline tests finish in ~0.1s and the live ones stay
 #  under the carrier's own 25-30s ceilings, so this only ever fires on a hang.
 timeout = 120
+# A file or coroutine left unclosed only warns, so a dropped `close()` or
+#  `await` would pass the suite unseen.
+filterwarnings = [
+    "error::ResourceWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+    "error:coroutine:RuntimeWarning",
+]
 markers = [
     "unit: fast, no network or filesystem beyond the repo",
     "guard: asserts a property of the repository rather than the behaviour of one module",
