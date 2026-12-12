@@ -803,6 +803,100 @@ async def test_a_restart_keeps_the_acks_the_session_still_owes() -> None:
     assert session.pending_acks == {unacked_msg_id}
 
 
+async def test_an_ack_below_the_threshold_is_sent_once_it_has_waited_the_interval() -> None:
+    session = _started_session()
+    sent: list[TLObject] = []
+
+    async def send(
+        data: TLObject,
+        wait_response: bool = True,
+        timeout: float = Session.WAIT_TIMEOUT,
+    ) -> None:
+        sent.append(data)
+
+    session.send = send
+
+    # A server message identity is odd.
+    owed_msg_id: int = await session.msg_factory.allocate_message_identity() + 1
+    session.pending_acks.add(owed_msg_id)
+
+    await session._send_acks()
+
+    assert sent == []
+
+    # As if the ack had been owed for the whole interval.
+    session._acks_owed_since = time.monotonic() - Session.ACKS_INTERVAL
+
+    await session._send_acks()
+
+    assert len(sent) == 1
+    assert isinstance(sent[0], raw.types.MsgsAck)
+    assert sent[0].msg_ids == [owed_msg_id]
+    assert session.pending_acks == set()
+    assert session._acks_owed_since is None
+
+
+async def test_an_ack_queued_while_the_acks_are_on_their_way_stays_owed() -> None:
+    session = _started_session()
+
+    sent_msg_id: int = await session.msg_factory.allocate_message_identity() + 1
+    late_msg_id: int = await session.msg_factory.allocate_message_identity() + 1
+
+    session.pending_acks.add(sent_msg_id)
+    session._acks_owed_since = time.monotonic() - Session.ACKS_INTERVAL
+
+    async def send(
+        data: TLObject,
+        wait_response: bool = True,
+        timeout: float = Session.WAIT_TIMEOUT,
+    ) -> None:
+        # Another `handle_packet` queues an ack while these are being sent.
+        session.pending_acks.add(late_msg_id)
+
+    session.send = send
+
+    await session._send_acks()
+
+    assert session.pending_acks == {late_msg_id}
+    assert session._acks_owed_since is not None
+
+
+async def test_the_ping_task_sends_the_acks_a_quiet_session_owes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Above zero, for the reason `test_the_ping_task_outlives_a_bad_msg_notification_for_its_future_salts` gives.
+    monkeypatch.setattr(Session, "PING_INTERVAL", _SHORT_STOP_TIMEOUT / 10)
+
+    session = _started_session()
+    acked = asyncio.Event()
+
+    owed_msg_id: int = await session.msg_factory.allocate_message_identity() + 1
+    session.pending_acks.add(owed_msg_id)
+    session._acks_owed_since = time.monotonic() - Session.ACKS_INTERVAL
+
+    async def send(
+        data: TLObject,
+        wait_response: bool = True,
+        timeout: float = Session.WAIT_TIMEOUT,
+    ) -> None:
+        if isinstance(data, raw.types.MsgsAck) and data.msg_ids == [owed_msg_id]:
+            acked.set()
+
+    async def update_future_salts() -> None:
+        pass
+
+    session.send = send
+    session._update_future_salts = update_future_salts
+    ping_task = asyncio.create_task(session.ping_worker())
+
+    await asyncio.wait_for(acked.wait(), _NOT_DONE_TIMEOUT)
+
+    session.ping_task_event.set()
+    await ping_task
+
+    assert session.pending_acks == set()
+
+
 async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> None:
     session = _started_session()
 
