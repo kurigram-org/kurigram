@@ -24,6 +24,7 @@ import asyncio
 import bisect
 import logging
 import os
+import time
 from enum import Enum, auto
 from hashlib import sha1
 from io import BytesIO
@@ -115,6 +116,12 @@ class Session:
     #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/telegram/net/Session.cpp#L629-L662
     TRANSPORT_ERROR_RETRIES = 6
 
+    # How long an owed ack waits for `ACKS_THRESHOLD` before it is sent anyway, counted from
+    #  the oldest one. TDLib's `ACK_DELAY`, which it also counts from the first ack it holds:
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/mtproto/SessionConnection.h#L129
+    #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/mtproto/SessionConnection.cpp#L897-L901
+    ACKS_INTERVAL = 30
+
     # TDLib asks for a new pool when the pool is empty or the current salt has under a
     #  minute left, and never more often than once a minute. Both thresholds and the
     #  count are TDLib's:
@@ -170,6 +177,10 @@ class Session:
         self._auth_key_gone = asyncio.Event()
 
         self.pending_acks: set[int] = set()
+
+        # When the oldest ack in `pending_acks` was queued, on `time.monotonic()` rather than
+        #  `Client.server_time`, which jumps whenever the clock is corrected.
+        self._acks_owed_since: float | None = None
 
         self.results: dict[int, Result] = {}
 
@@ -608,15 +619,48 @@ class Session:
                 self.results[msg_id].value = getattr(msg.body, "result", msg.body)
                 self.results[msg_id].event.set()
 
-        if len(self.pending_acks) >= self.ACKS_THRESHOLD:
-            log.debug("Sending %s acks", len(self.pending_acks))
+        await self._send_acks()
 
-            try:
-                await self.send(raw.types.MsgsAck(msg_ids=list(self.pending_acks)), False)
-            except OSError:
-                pass
-            else:
-                self.pending_acks.clear()
+    async def _send_acks(self) -> None:
+        """Acknowledge the server messages in `pending_acks` once enough are owed or the oldest has waited long enough"""
+        if not self.pending_acks:
+            return
+
+        now = time.monotonic()
+
+        # The first call to find an ack owed is the `handle_packet` that queued it, so the
+        #  wait counts from the oldest ack, as TDLib's does.
+        if self._acks_owed_since is None:
+            self._acks_owed_since = now
+
+        # Telegram has a client send its acks on their own, rather than with its next query,
+        #  once many are owed or nothing else has gone out for a long time. This session never
+        #  adds them to a query, so these two are the only ways they leave. TDLib sends them
+        #  at the latest `ACK_DELAY` after the first one, and at once past a count:
+        #  https://core.telegram.org/mtproto/service_messages_about_messages#acknowledgment-of-receipt
+        #  https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/mtproto/SessionConnection.cpp#L897-L911
+        if (
+            len(self.pending_acks) < self.ACKS_THRESHOLD
+            and now - self._acks_owed_since < self.ACKS_INTERVAL
+        ):
+            return
+
+        msg_ids = list(self.pending_acks)
+
+        log.debug("Sending %s acks", len(msg_ids))
+
+        try:
+            await self.send(raw.types.MsgsAck(msg_ids=msg_ids), False)
+        except OSError:
+            pass
+        else:
+            # Only what was sent: another `handle_packet` may have queued ids during the
+            #  `await`, and an id dropped before it is acked is re-sent by the server to the
+            #  next connection: https://core.telegram.org/mtproto/description#content-related-message
+            self.pending_acks.difference_update(msg_ids)
+
+            # Those late ids start their own wait.
+            self._acks_owed_since = time.monotonic() if self.pending_acks else None
 
     def _current_salt(self, server_time: float) -> int:
         """Get the salt valid at `server_time`, dropping the ones it has passed"""
@@ -686,6 +730,11 @@ class Session:
             #  that never came as `TimeoutError`, which is an `OSError`.
             except (OSError, RPCError, BadMsgNotification) as e:
                 log.info("Could not get future salts - %s - %s", e.__class__.__name__, e)
+
+            # A `Pong` needs no ack, so pings never bring `pending_acks` to `ACKS_THRESHOLD`,
+            #  and in a quiet session only this call lets `ACKS_INTERVAL` send what is owed:
+            #  https://core.telegram.org/mtproto/service_messages#ping-messages-ping-pong
+            await self._send_acks()
 
         log.info("PingTask stopped")
 
