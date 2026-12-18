@@ -224,3 +224,25 @@ def test_markdown_unparse_html():
     )
 
     assert Markdown.unparse(text=text, entities=entities) == expected
+
+
+async def test_markdown_parse_link_with_parentheses_in_url():
+    result = await Markdown(None).parse("[wiki](https://en.wikipedia.org/wiki/A_(b)) end")
+
+    assert result["message"] == "wiki end"
+    assert len(result["entities"]) == 1
+    assert result["entities"][0].url == "https://en.wikipedia.org/wiki/A_(b)"
+    assert result["entities"][0].offset == 0
+    assert result["entities"][0].length == 4
+
+
+async def test_markdown_parse_plain_and_parenthesised_links_together():
+    result = await Markdown(None).parse(
+        "[one](https://example.com/a) and [two](https://example.com/b_(c)_d)"
+    )
+
+    assert result["message"] == "one and two"
+    assert [entity.url for entity in result["entities"]] == [
+        "https://example.com/a",
+        "https://example.com/b_(c)_d",
+    ]
