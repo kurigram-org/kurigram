@@ -248,3 +248,67 @@ def test_html_unparse_no_entities():
     entities = []
 
     assert HTML.unparse(text=text, entities=entities) == expected
+
+
+def test_html_unparse_overlapping_entities():
+    # Bold covers "hello", italic covers "lo wo": neither range contains the
+    #  other, so the italic tag has to close and reopen around the bold end.
+    expected = "<b>hel<i>lo</i></b><i> wo</i>rld"
+    text = "hello world"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BOLD, offset=0, length=5
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.ITALIC, offset=3, length=5
+            ),
+        ]
+    )
+
+    assert HTML.unparse(text=text, entities=entities) == expected
+
+
+def test_html_unparse_escapes_text_outside_entities():
+    expected = "a &lt; <b>b</b> and c &gt; d"
+    text = "a < b and c > d"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BOLD, offset=4, length=1
+            )
+        ]
+    )
+
+    assert HTML.unparse(text=text, entities=entities) == expected
+
+
+def test_html_unparse_escapes_link_url():
+    expected = '<a href="https://example.com/?a=&quot;b&quot;&amp;c=1">click</a>'
+    text = "click"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.TEXT_LINK,
+                offset=0,
+                length=5,
+                url='https://example.com/?a="b"&c=1',
+            )
+        ]
+    )
+
+    assert HTML.unparse(text=text, entities=entities) == expected
+
+
+def test_html_unparse_entity_past_the_end_of_the_text():
+    expected = "<b>hi</b>"
+    text = "hi"
+    entities = pyrogram.types.List(
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BOLD, offset=0, length=10
+            )
+        ]
+    )
+
+    assert HTML.unparse(text=text, entities=entities) == expected

@@ -195,12 +195,8 @@ class HTML:
     @staticmethod
     def unparse(text: str, entities: list[types.MessageEntity]) -> str:
         def parse_one(entity: types.MessageEntity):
-            """
-            Parses a single entity and returns (start_tag, start), (end_tag, end)
-            """
+            """Return the (start_tag, end_tag) pair for an entity, or `None`."""
             entity_type = entity.type
-            start = entity.offset
-            end = start + entity.length
 
             if entity_type in (
                 MessageEntityType.BOLD,
@@ -212,15 +208,16 @@ class HTML:
                 start_tag = f"<{name}>"
                 end_tag = f"</{name}>"
             elif entity_type == MessageEntityType.PRE:
-                name = entity_type.name.lower()
                 language = getattr(entity, "language", "") or ""
-                start_tag = f'<{name} language="{language}">' if language else f"<{name}>"
-                end_tag = f"</{name}>"
+                if language:
+                    start_tag = f'<pre language="{html.escape(language, quote=True)}">'
+                else:
+                    start_tag = "<pre>"
+                end_tag = "</pre>"
             elif entity_type == MessageEntityType.BLOCKQUOTE:
-                name = entity_type.name.lower()
                 expandable = getattr(entity, "expandable", False)
-                start_tag = f"<{name}{' expandable' if expandable else ''}>"
-                end_tag = f"</{name}>"
+                start_tag = f"<blockquote{' expandable' if expandable else ''}>"
+                end_tag = "</blockquote>"
             elif entity_type in (
                 MessageEntityType.CODE,
                 MessageEntityType.SPOILER,
@@ -229,7 +226,7 @@ class HTML:
                 start_tag = f"<{name}>"
                 end_tag = f"</{name}>"
             elif entity_type == MessageEntityType.TEXT_LINK:
-                url = entity.url
+                url = html.escape(entity.url or "", quote=True)
                 start_tag = f'<a href="{url}">'
                 end_tag = "</a>"
             elif entity_type == MessageEntityType.TEXT_MENTION:
@@ -245,6 +242,7 @@ class HTML:
                 date_time_format = entity.date_time_format
 
                 if date_time_format:
+                    date_time_format = html.escape(date_time_format, quote=True)
                     start_tag = f'<tg-time unix="{unix_time}" format="{date_time_format}">'
                 else:
                     start_tag = f'<tg-time unix="{unix_time}">'
@@ -253,49 +251,61 @@ class HTML:
             else:
                 return None
 
-            return (start_tag, start), (end_tag, end)
-
-        def recursive(entity_i: int) -> int:
-            """
-            Takes the index of the entity to start parsing from, returns the number of parsed entities inside it.
-            Uses entities_offsets as a stack, pushing (start_tag, start) first, then parsing nested entities,
-            and finally pushing (end_tag, end) to the stack.
-            No need to sort at the end.
-            """
-            this = parse_one(entities[entity_i])
-            if this is None:
-                return 1
-            (start_tag, start), (end_tag, end) = this
-            entities_offsets.append((start_tag, start))
-            internal_i = entity_i + 1
-            # while the next entity is inside the current one, keep parsing
-            while internal_i < len(entities) and entities[internal_i].offset < end:
-                internal_i += recursive(internal_i)
-            entities_offsets.append((end_tag, end))
-            return internal_i - entity_i
+            return start_tag, end_tag
 
         text = utils.add_surrogates(text)
 
-        entities_offsets = []
+        # Entities are not guaranteed to nest: a bold range and an italic range can
+        #  overlap partially, which HTML cannot express with one pair of tags each.
+        #  Splitting the text at every entity boundary and opening or closing tags
+        #  per segment keeps the output well formed for overlapping ranges too, at
+        #  the cost of repeating a tag where a range continues past another one.
+        spans = []
+        for index, entity in enumerate(entities):
+            tags = parse_one(entity)
+            if tags is None:
+                continue
 
-        # probably useless because entities are already sorted by telegram
-        entities.sort(key=lambda e: (e.offset, -e.length))
+            start = min(max(entity.offset, 0), len(text))
+            end = min(max(entity.offset + entity.length, 0), len(text))
+            if end <= start:
+                continue
 
-        # main loop for first-level entities
-        i = 0
-        while i < len(entities):
-            i += recursive(i)
+            spans.append((start, end, index, tags))
 
-        if entities_offsets:
-            last_offset = entities_offsets[-1][1]
-            # no need to sort, but still add entities starting from the end
-            for entity, offset in reversed(entities_offsets):
-                text = (
-                    text[:offset]
-                    + entity
-                    + html.escape(text[offset:last_offset])
-                    + text[last_offset:]
-                )
-                last_offset = offset
+        if not spans:
+            return utils.remove_surrogates(html.escape(text))
 
-        return utils.remove_surrogates(text)
+        # Outermost first where ranges share a start, so nested entities open in
+        #  the order they were given and close in reverse.
+        spans.sort(key=lambda span: (span[0], -span[1], span[2]))
+
+        boundaries = sorted(
+            {0, len(text), *(span[0] for span in spans), *(span[1] for span in spans)}
+        )
+
+        parts = []
+        open_spans: list = []
+        for segment_start, segment_end in zip(boundaries, boundaries[1:], strict=False):
+            active = [span for span in spans if span[0] <= segment_start < span[1]]
+
+            common = 0
+            while (
+                common < len(open_spans)
+                and common < len(active)
+                and open_spans[common] is active[common]
+            ):
+                common += 1
+
+            for span in reversed(open_spans[common:]):
+                parts.append(span[3][1])
+            for span in active[common:]:
+                parts.append(span[3][0])
+            open_spans = active
+
+            parts.append(html.escape(text[segment_start:segment_end]))
+
+        for span in reversed(open_spans):
+            parts.append(span[3][1])
+
+        return utils.remove_surrogates("".join(parts))
