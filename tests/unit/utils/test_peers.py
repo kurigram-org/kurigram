@@ -31,6 +31,7 @@ from pyrogram.utils.peers import (
     PEERS_WITH_A_CHAT_ID,
     PEERS_WITH_A_USER_ID,
     get_peer_id,
+    get_peer_type,
     get_raw_peer_id,
 )
 
@@ -102,6 +103,18 @@ _EMPTY_INPUT_PEER: Final = raw.types.InputPeerEmpty()
         pytest.param(-20, 20, id="chat-id"),
         pytest.param(-1000000000030, 30, id="channel-id"),
         pytest.param(-3000000000000, 2000000000000, id="monoforum-id"),
+        pytest.param(-2002147483649, 1002147483649, id="monoforum-id-min"),
+        pytest.param(-4000000000000, 3000000000000, id="monoforum-id-max"),
+        pytest.param(-1997852516352, 997852516352, id="channel-id-max"),
+        # The zero markers and the ranges between the valid ones carry no raw id,
+        #  and neither does a secret chat: returning a number for them invents a
+        #  channel id in the reserved gap.
+        pytest.param(-1000000000000, None, id="zero-channel-id"),
+        pytest.param(-1997852516353, None, id="channel-id-above-max"),
+        pytest.param(-2000000000000, None, id="zero-secret-chat-id"),
+        pytest.param(-2000000000001, None, id="secret-chat-id"),
+        pytest.param(-2002147483648, None, id="secret-chat-id-max"),
+        pytest.param(-4000000000001, None, id="monoforum-id-above-max"),
         pytest.param(0, None, id="zero"),
         pytest.param(None, None, id="none"),
     ],
@@ -158,3 +171,36 @@ def test_peer_tuples_match_the_schema(
     }
 
     assert {peer.__name__ for peer in peers} == expected_constructors
+
+
+@pytest.mark.parametrize(
+    ("peer_id", "expected"),
+    [
+        pytest.param(10, "user", id="user"),
+        pytest.param(-20, "chat", id="chat"),
+        pytest.param(-1000000000030, "channel", id="channel"),
+        pytest.param(-1997852516352, "channel", id="channel-max"),
+        pytest.param(-2000000000001, "secret_chat", id="secret-chat"),
+        pytest.param(-2002147483648, "secret_chat", id="secret-chat-max"),
+        pytest.param(-2002147483649, "monoforum", id="monoforum-min"),
+        pytest.param(-3000000000000, "monoforum", id="monoforum"),
+        pytest.param(-4000000000000, "monoforum", id="monoforum-max"),
+    ],
+)
+def test_get_peer_type(peer_id: int, *, expected: str) -> None:
+    assert get_peer_type(peer_id) == expected
+
+
+@pytest.mark.parametrize(
+    "peer_id",
+    [
+        pytest.param(0, id="zero"),
+        pytest.param(-1000000000000, id="zero-channel-id"),
+        pytest.param(-1997852516353, id="channel-id-above-max"),
+        pytest.param(-2000000000000, id="zero-secret-chat-id"),
+        pytest.param(-4000000000001, id="monoforum-id-above-max"),
+    ],
+)
+def test_get_peer_type_rejects_ids_outside_every_range(peer_id: int) -> None:
+    with pytest.raises(ValueError, match="Peer id invalid"):
+        get_peer_type(peer_id)

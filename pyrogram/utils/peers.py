@@ -66,10 +66,18 @@ def get_raw_peer_id(
             if -MAX_CHAT_ID <= peer:
                 return -peer
 
-            if ZERO_CHANNEL_ID - MAX_CHANNEL_ID <= peer and peer != ZERO_CHANNEL_ID:
+            if ZERO_CHANNEL_ID - MAX_CHANNEL_ID <= peer < ZERO_CHANNEL_ID:
                 return ZERO_CHANNEL_ID - peer
 
-            if ZERO_CHANNEL_ID - MAX_MONOFORUM_CHANNEL_ID <= peer:
+            # Only the monoforum range maps back to a channel id here. The secret
+            #  chat range sits between it and the channel range, and a secret chat
+            #  has no raw peer id to return, so it falls through to `None` below
+            #  instead of producing a channel id in the reserved gap.
+            if (
+                ZERO_CHANNEL_ID - MAX_MONOFORUM_CHANNEL_ID
+                <= peer
+                <= ZERO_CHANNEL_ID - MIN_MONOFORUM_CHANNEL_ID
+            ):
                 return ZERO_CHANNEL_ID - peer
 
         elif 0 < peer <= MAX_USER_ID:
@@ -106,13 +114,17 @@ def get_peer_type(peer_id: int) -> str:
         if -MAX_CHAT_ID <= peer_id:
             return "chat"
 
-        if ZERO_CHANNEL_ID - MAX_CHANNEL_ID <= peer_id and peer_id != ZERO_CHANNEL_ID:
+        if ZERO_CHANNEL_ID - MAX_CHANNEL_ID <= peer_id < ZERO_CHANNEL_ID:
             return "channel"
 
-        if ZERO_SECRET_CHAT_ID + (-1 << 31) <= peer_id and peer_id != ZERO_SECRET_CHAT_ID:
+        if ZERO_SECRET_CHAT_ID - (1 << 31) <= peer_id < ZERO_SECRET_CHAT_ID:
             return "secret_chat"
 
-        if ZERO_CHANNEL_ID - MAX_MONOFORUM_CHANNEL_ID <= peer_id:
+        if (
+            ZERO_CHANNEL_ID - MAX_MONOFORUM_CHANNEL_ID
+            <= peer_id
+            <= ZERO_CHANNEL_ID - MIN_MONOFORUM_CHANNEL_ID
+        ):
             return "monoforum"
 
     elif 0 < peer_id <= MAX_USER_ID:
