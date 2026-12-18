@@ -45,8 +45,11 @@ BLOCKQUOTE_DELIM = ">"
 BLOCKQUOTE_EXPANDABLE_DELIM = "**>"
 BLOCKQUOTE_EXPANDABLE_END_DELIM = "||"
 
+# The url part of a link may contain one level of balanced parentheses, as in
+#  https://en.wikipedia.org/wiki/A_(b): stopping at the first closing
+#  parenthesis truncated such urls and left the last one behind as text.
 MARKDOWN_RE = re.compile(
-    r"({d})|(!?)\[(.+?)\]\((.+?)\)".format(
+    r"({d})|(!?)\[(.+?)\]\(((?:[^()]|\([^()]*\))+?)\)".format(
         d="|".join(
             [
                 "".join(i)
