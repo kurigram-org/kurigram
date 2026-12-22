@@ -261,9 +261,13 @@ class Message(Object, Update):
 
         text (``str``, *optional*):
             For text messages, the actual UTF-8 text of the message, 0-4096 characters.
-            If the message contains entities (bold, italic, ...) you can access *text.markdown* or
-            *text.html* to get the marked up message text. In case there is no entity, the fields
-            will contain the same text as *text*.
+            *text.markdown* and *text.html* give the text marked up with its entities (bold,
+            italic, ...), and escape what the style would read as markup even when there is no
+            entity, such as ``[`` or ``**`` in Markdown and ``<`` or ``&`` in HTML.
+            Sent with ``parse_mode`` set to :obj:`~pyrogram.enums.ParseMode.MARKDOWN`,
+            *text.markdown* gives back the same text and entities, except an entity Markdown
+            has no way to write, such as a backtick inside code. The default parse mode also reads
+            HTML, so a ``<`` or an ``&amp;`` in the text can change there.
 
         entities (List of :obj:`~pyrogram.types.MessageEntity`, *optional*):
             For text messages, special entities like usernames, URLs, bot commands, etc. that appear in the text.
@@ -321,9 +325,13 @@ class Message(Object, Update):
 
         caption (``str``, *optional*):
             Caption for the audio, document, photo, video or voice, 0-1024 characters.
-            If the message contains caption entities (bold, italic, ...) you can access *caption.markdown* or
-            *caption.html* to get the marked up caption text. In case there is no caption entity, the fields
-            will contain the same text as *caption*.
+            *caption.markdown* and *caption.html* give the caption marked up with its entities
+            (bold, italic, ...), and escape what the style would read as markup even when there is
+            no entity, such as ``[`` or ``**`` in Markdown and ``<`` or ``&`` in HTML.
+            Sent with ``parse_mode`` set to :obj:`~pyrogram.enums.ParseMode.MARKDOWN`,
+            *caption.markdown* gives back the same caption and entities, except an entity Markdown
+            has no way to write, such as a backtick inside code. The default parse mode also reads
+            HTML, so a ``<`` or an ``&amp;`` in the caption can change there.
 
         contact (:obj:`~pyrogram.types.Contact`, *optional*):
             Message is a shared contact, information about the contact.
