@@ -8,6 +8,7 @@ from __future__ import annotations as _annotations
 
 import re
 import warnings
+from contextlib import contextmanager
 from enum import Enum
 from html import escape
 from typing import TYPE_CHECKING, Final, TypeAlias
@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING, Final, TypeAlias
 from pyrogram import enums, types, utils
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
 _AttributeValue: TypeAlias = str | int | float | bool | None
 
@@ -121,25 +122,49 @@ class RichMessageSerializer:
 
     def __init__(self) -> None:
         self._media: dict[str, types.InputRichMessageMedia] = {}
+        self._held_warnings: list[str] | None = None
 
     @property
     def media(self) -> list[types.InputRichMessageMedia]:
         """The files behind the ``tg://`` media links of the rendered text, in alias order."""
         return list(self._media.values())
 
-    @staticmethod
     def _warn(
+        self,
         node: types.Object,
         *,
         path: str,
         reason: str = "skipping unsupported content or formatting",
     ) -> None:
         name: str = getattr(node, "original_type", None) or type(node).__name__
+        self._report(f"Unsupported rich content {name} at {path}; {reason}; content={node!r}")
+
+    def _report(self, message: str) -> None:
+        if self._held_warnings is not None:
+            self._held_warnings.append(message)
+            return
+
         warnings.warn(
-            f"Unsupported rich content {name} at {path}; {reason}; content={node!r}",
+            message,
             UnsupportedRichContentWarning,
-            stacklevel=4,
+            stacklevel=5,
         )
+
+    @contextmanager
+    def _holding_warnings(self) -> Generator[list[str]]:
+        """Hold back the warnings of a Markdown attempt that may be discarded for its HTML form."""
+        outer = self._held_warnings
+        held: list[str] = []
+        self._held_warnings = held
+
+        try:
+            yield held
+        finally:
+            self._held_warnings = outer
+
+    def _release(self, held: list[str]) -> None:
+        for message in held:
+            self._report(message)
 
     def render(
         self,
@@ -436,14 +461,22 @@ class RichMessageSerializer:
         path: str,
     ) -> str:
         inline_syntax = _as_html(syntax)
-        content = self.text(
-            node.text,
-            syntax=inline_syntax if delimiter is None else syntax,
-            path=path,
-        )
 
         if syntax is not _Syntax.MARKDOWN or delimiter is None:
+            content = self.text(
+                node.text,
+                syntax=inline_syntax,
+                path=path,
+            )
+
             return _tag(tag, content=content)
+
+        with self._holding_warnings() as held:
+            content = self.text(
+                node.text,
+                syntax=syntax,
+                path=path,
+            )
 
         # Delimiters cannot open or close next to whitespace. Use HTML when
         #  nesting the same delimiter would make the syntax ambiguous.
@@ -456,6 +489,8 @@ class RichMessageSerializer:
                     path=path,
                 ),
             )
+
+        self._release(held)
 
         return delimiter + content + delimiter
 
@@ -634,14 +669,21 @@ class RichMessageSerializer:
         text_path = f"{path}.text"
 
         if kind is types.RichBlockParagraph:
-            content = self.text(
-                node.text,
-                syntax=syntax,
-                path=text_path,
-            )
-
             if is_html:
+                content = self.text(
+                    node.text,
+                    syntax=syntax,
+                    path=text_path,
+                )
+
                 return _tag("p", content=content)
+
+            with self._holding_warnings() as held:
+                content = self.text(
+                    node.text,
+                    syntax=syntax,
+                    path=text_path,
+                )
 
             if not content or content.startswith((" ", "\t")):
                 return _tag(
@@ -652,6 +694,8 @@ class RichMessageSerializer:
                         path=text_path,
                     ),
                 )
+
+            self._release(held)
 
             return content
 
@@ -1078,9 +1122,12 @@ class RichMessageSerializer:
         )
 
         if syntax is _Syntax.MARKDOWN and not caption and self._is_simple_table(node):
-            markdown = self._markdown_table(node, path=path)
+            with self._holding_warnings() as held:
+                markdown = self._markdown_table(node, path=path)
 
             if markdown is not None:
+                self._release(held)
+
                 return markdown
 
         content = caption

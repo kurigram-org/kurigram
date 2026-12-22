@@ -21,6 +21,11 @@ _PHOTO_ID: Final[str] = (
     "AgACAgIAAx0CAAGgr9AAAgmZX7b7IPLRl8NcV3EJkzHwI1gwT-oAAq2nMRuBpLlJPJY-URZfhTkgfeqKEAADAQADAgADeQAD_54BAAEeBA"
 )
 
+_UNSUPPORTED_TEXT: Final[types.RichTextUnsupported] = types.RichTextUnsupported(
+    original_type="TextFuture",
+    text="x",
+)
+
 
 def _message(blocks: list[types.RichBlock]) -> types.RichMessage:
     return types.RichMessage(blocks=blocks)
@@ -1030,3 +1035,63 @@ def test_to_input_media_keeps_the_file_type(
             ),
         ),
     ]
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        pytest.param(
+            types.RichBlockParagraph(text=types.RichTextBold(text=[" lead", _UNSUPPORTED_TEXT])),
+            id="styled-falls-back",
+        ),
+        pytest.param(
+            types.RichBlockParagraph(text=types.RichTextBold(text=["lead", _UNSUPPORTED_TEXT])),
+            id="styled-stays-markdown",
+        ),
+        pytest.param(
+            types.RichBlockParagraph(text=[" lead", _UNSUPPORTED_TEXT]),
+            id="paragraph-falls-back",
+        ),
+        pytest.param(
+            types.RichBlockParagraph(text=["lead", _UNSUPPORTED_TEXT]),
+            id="paragraph-stays-markdown",
+        ),
+        pytest.param(
+            types.RichBlockTable(
+                cells=[
+                    [
+                        types.RichBlockTableCell(
+                            text="h",
+                            is_header=True,
+                        ),
+                    ],
+                    [
+                        types.RichBlockTableCell(
+                            text=[types.RichTextCode(text="a|b"), " ", _UNSUPPORTED_TEXT]
+                        )
+                    ],
+                ],
+            ),
+            id="table-falls-back",
+        ),
+        pytest.param(
+            types.RichBlockTable(
+                cells=[
+                    [
+                        types.RichBlockTableCell(
+                            text="h",
+                            is_header=True,
+                        ),
+                    ],
+                    [types.RichBlockTableCell(text=_UNSUPPORTED_TEXT)],
+                ],
+            ),
+            id="table-stays-markdown",
+        ),
+    ],
+)
+def test_markdown_warns_once_per_unsupported_node(*, block: types.RichBlock) -> None:
+    with pytest.warns(UnsupportedRichContentWarning) as caught:
+        _ = _message([block]).markdown
+
+    assert len(caught) == 1
