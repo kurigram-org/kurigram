@@ -20,28 +20,35 @@
 
 from __future__ import annotations as _annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pyrogram
 from pyrogram import raw, enums, types
 
-_ACTIONS: Final[dict[enums.ChatAction, type[types.ChatAction]]] = {
-    enums.ChatAction.TYPING: types.ChatActionTyping,
-    enums.ChatAction.UPLOAD_PHOTO: types.ChatActionUploadPhoto,
-    enums.ChatAction.RECORD_VIDEO: types.ChatActionRecordVideo,
-    enums.ChatAction.UPLOAD_VIDEO: types.ChatActionUploadVideo,
-    enums.ChatAction.RECORD_AUDIO: types.ChatActionRecordAudio,
-    enums.ChatAction.UPLOAD_AUDIO: types.ChatActionUploadAudio,
-    enums.ChatAction.UPLOAD_DOCUMENT: types.ChatActionUploadDocument,
-    enums.ChatAction.FIND_LOCATION: types.ChatActionFindLocation,
-    enums.ChatAction.RECORD_VIDEO_NOTE: types.ChatActionRecordVideoNote,
-    enums.ChatAction.UPLOAD_VIDEO_NOTE: types.ChatActionUploadVideoNote,
-    enums.ChatAction.PLAYING: types.ChatActionPlaying,
-    enums.ChatAction.CHOOSE_CONTACT: types.ChatActionChooseContact,
-    enums.ChatAction.SPEAKING: types.ChatActionSpeaking,
-    enums.ChatAction.IMPORT_HISTORY: types.ChatActionImportHistory,
-    enums.ChatAction.CHOOSE_STICKER: types.ChatActionChooseSticker,
-    enums.ChatAction.CANCEL: types.ChatActionCancel,
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+# Every `enums.ChatAction` member maps to exactly one raw constructor here, so
+#  building the raw action never has to inspect the enum member's name at
+#  runtime, and each lambda is checked against its own concrete raw type
+#  instead of the `raw.base.SendMessageAction` union `action.value` carries.
+_ACTIONS: Final[dict[enums.ChatAction, Callable[[], raw.base.SendMessageAction]]] = {
+    enums.ChatAction.TYPING: raw.types.SendMessageTypingAction,
+    enums.ChatAction.UPLOAD_PHOTO: lambda: raw.types.SendMessageUploadPhotoAction(progress=0),
+    enums.ChatAction.RECORD_VIDEO: raw.types.SendMessageRecordVideoAction,
+    enums.ChatAction.UPLOAD_VIDEO: lambda: raw.types.SendMessageUploadVideoAction(progress=0),
+    enums.ChatAction.RECORD_AUDIO: raw.types.SendMessageRecordAudioAction,
+    enums.ChatAction.UPLOAD_AUDIO: lambda: raw.types.SendMessageUploadAudioAction(progress=0),
+    enums.ChatAction.UPLOAD_DOCUMENT: lambda: raw.types.SendMessageUploadDocumentAction(progress=0),
+    enums.ChatAction.FIND_LOCATION: raw.types.SendMessageGeoLocationAction,
+    enums.ChatAction.RECORD_VIDEO_NOTE: raw.types.SendMessageRecordRoundAction,
+    enums.ChatAction.UPLOAD_VIDEO_NOTE: lambda: raw.types.SendMessageUploadRoundAction(progress=0),
+    enums.ChatAction.PLAYING: raw.types.SendMessageGamePlayAction,
+    enums.ChatAction.CHOOSE_CONTACT: raw.types.SendMessageChooseContactAction,
+    enums.ChatAction.SPEAKING: raw.types.SpeakingInGroupCallAction,
+    enums.ChatAction.IMPORT_HISTORY: lambda: raw.types.SendMessageHistoryImportAction(progress=0),
+    enums.ChatAction.CHOOSE_STICKER: raw.types.SendMessageChooseStickerAction,
+    enums.ChatAction.CANCEL: raw.types.SendMessageCancelAction,
 }
 
 
@@ -63,9 +70,8 @@ class SendChatAction:
                 For a contact that exists in your Telegram address book you can use his phone number (str).
 
             action (:obj:`~pyrogram.enums.ChatAction` | :obj:`~pyrogram.types.ChatAction`):
-                Type of action to broadcast. An enum member broadcasts the action with its default
-                fields; a :obj:`~pyrogram.types.ChatAction` instance carries the fields the caller
-                chose, and is the only way to send the actions that require them, such as
+                Type of action to broadcast. An enum member sends an action without fields;
+                a :obj:`~pyrogram.types.ChatAction` instance sends one that needs them, such as
                 :obj:`~pyrogram.types.ChatActionEmojiInteraction`.
 
             business_connection_id (``str``, *optional*):
@@ -82,8 +88,8 @@ class SendChatAction:
                 # Send "typing" chat action
                 await app.send_chat_action(chat_id, enums.ChatAction.TYPING)
 
-                # Send "upload_video" chat action with an explicit progress
-                await app.send_chat_action(chat_id, types.ChatActionUploadVideo(progress=42))
+                # Send "upload_video" chat action
+                await app.send_chat_action(chat_id, enums.ChatAction.UPLOAD_VIDEO)
 
                 # Report two taps on an animated emoji sent in message 1234
                 await app.send_chat_action(
@@ -103,12 +109,14 @@ class SendChatAction:
         """
 
         if isinstance(action, enums.ChatAction):
-            action = _ACTIONS[action]()
+            raw_action = _ACTIONS[action]()
+        else:
+            raw_action = action.write()
 
         return await self.invoke(
             raw.functions.messages.SetTyping(
                 peer=await self.resolve_peer(chat_id),
-                action=action.write(),
+                action=raw_action,
             ),
             business_connection_id=business_connection_id,
         )

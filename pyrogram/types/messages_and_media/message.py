@@ -8342,9 +8342,8 @@ class Message(Object, Update):
 
         Parameters:
             action (:obj:`~pyrogram.enums.ChatAction` | :obj:`~pyrogram.types.ChatAction`):
-                Type of action to broadcast. An enum member broadcasts the action with its default
-                fields; a :obj:`~pyrogram.types.ChatAction` instance carries the fields the caller
-                chose, and is the only way to send the actions that require them, such as
+                Type of action to broadcast. An enum member sends an action without fields;
+                a :obj:`~pyrogram.types.ChatAction` instance sends one that needs them, such as
                 :obj:`~pyrogram.types.ChatActionEmojiInteraction`.
 
         Returns:

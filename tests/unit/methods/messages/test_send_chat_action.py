@@ -63,9 +63,9 @@ class FakeClient(SendChatAction):
     [pytest.param(member, id=member.name.lower().replace("_", "-")) for member in enums.ChatAction],
 )
 async def test_every_enum_member_resolves_to_its_raw_action(action: enums.ChatAction) -> None:
-    # `_ACTIONS` is a hand-written map from every `enums.ChatAction` member to its
-    #  `types.ChatAction` class; parametrizing over the enum itself makes a member added
-    #  without an entry, or mapped to a class writing another constructor, fail here.
+    # `_ACTIONS` is a hand-written map from every `enums.ChatAction` member to its raw
+    #  constructor; parametrizing over the enum itself makes a member added without an
+    #  entry, or mapped to another constructor, fail here.
     client = FakeClient()
 
     result = await client.send_chat_action(
@@ -77,7 +77,7 @@ async def test_every_enum_member_resolves_to_its_raw_action(action: enums.ChatAc
     assert type(client.captured) is action.value
 
     # An enum member carries no fields, so the upload and import actions it builds report
-    #  no progress; this pins the enum path the `types.ChatAction` family leaves as it was.
+    #  no progress.
     assert getattr(client.captured, "progress", 0) == 0
 
 
@@ -107,17 +107,3 @@ async def test_a_chat_action_instance_is_sent_as_it_writes_itself() -> None:
         msg_id=1234,
         interaction=raw.types.DataJSON(data=_INTERACTION),
     )
-
-
-async def test_a_chat_action_instance_carries_the_fields_the_caller_chose() -> None:
-    client = FakeClient()
-
-    result = await client.send_chat_action(
-        chat_id=7,
-        action=types.ChatActionUploadVideo(progress=42),
-    )
-
-    assert result is True
-
-    assert type(client.captured) is raw.types.SendMessageUploadVideoAction
-    assert client.captured == raw.types.SendMessageUploadVideoAction(progress=42)
