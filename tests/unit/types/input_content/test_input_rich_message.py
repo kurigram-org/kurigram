@@ -180,5 +180,50 @@ async def test_a_markdown_message_serializes_a_document_media_as_a_document_file
 async def test_an_empty_message_is_rejected() -> None:
     message = types.InputRichMessage()
 
-    with pytest.raises(ValueError, match="either blocks, markdown or html"):
+    with pytest.raises(ValueError, match="exactly one of blocks, markdown or html"):
+        await message.write(client=None)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(
+            {
+                "blocks": [types.InputRichBlockParagraph(text="from blocks")],
+                "html": "<b>from html</b>",
+            },
+            id="blocks-and-html",
+        ),
+        pytest.param(
+            {
+                "blocks": [types.InputRichBlockParagraph(text="from blocks")],
+                "markdown": "**from markdown**",
+            },
+            id="blocks-and-markdown",
+        ),
+        pytest.param(
+            {
+                "html": "<b>from html</b>",
+                "markdown": "**from markdown**",
+            },
+            id="html-and-markdown",
+        ),
+    ],
+)
+async def test_a_message_with_two_contents_is_rejected_before_its_media_is_written(
+    *,
+    content: dict[str, str | list[types.InputRichBlock]],
+) -> None:
+    # Writing this local photo would reach the missing client and raise `AttributeError`.
+    message = types.InputRichMessage(
+        **content,
+        media=[
+            types.InputRichMessageMedia(
+                id="pic",
+                media=types.InputMediaPhoto("photo.jpg"),
+            ),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="exactly one of blocks, markdown or html"):
         await message.write(client=None)
