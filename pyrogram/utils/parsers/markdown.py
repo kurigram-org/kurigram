@@ -115,6 +115,9 @@ _QUOTE_AFTER_NEWLINE_RE: Final[re.Pattern[str]] = re.compile(r"(?<=\n)>")
 #  bold delimiter just wrote, which a following `>` would turn into `**>`.
 _MARKER_PRONE_PREFIXES: Final[frozenset[str]] = frozenset({"", "**"})
 
+# Splitting on the capture keeps every `\X` pair as its own odd-indexed piece.
+_BACKSLASH_PAIR_RE: Final[re.Pattern[str]] = re.compile(r"(\\.)")
+
 
 def _markdown_re(
     escapable: str,
@@ -300,10 +303,6 @@ def _advance_line_prefix(
     return combined[:3]
 
 
-# Splitting on the capture keeps every `\X` pair as its own odd-indexed piece.
-_BACKSLASH_PAIR_RE: Final[re.Pattern[str]] = re.compile(r"(\\.)")
-
-
 def _escape(
     line: str,
     *,
@@ -419,6 +418,7 @@ def _wrap_blockquotes(
                 content[: -len(BLOCKQUOTE_EXPANDABLE_END)],
                 strict=strict,
             )
+
             quoted.append(last_line)
             lines.append(_blockquote(quoted, expandable=True))
 
@@ -867,6 +867,7 @@ def _pieces(
                 start=start,
                 end=cut,
             )
+
             pieces.append(piece)
 
         start = cut + 1
@@ -877,6 +878,7 @@ def _pieces(
             start=start,
             end=entity.offset + entity.length,
         )
+
         pieces.append(piece)
 
     return pieces
@@ -974,12 +976,14 @@ def _writable(
         pieces = [
             _pieces(entity, cuts=cuts.get(index, set())) for index, entity in enumerate(entities)
         ]
+
         written = [piece for group in pieces for piece in group]
         read = _read_back(
             _write(text, entities=written),
             pieces=pieces,
             text=text,
         )
+
         score = _Score(
             wrong=len(read.misread) + sum(not group for group in pieces) + (not read.text_kept),
             quotes_wrong=sum(
@@ -1090,6 +1094,7 @@ def _write(
         line_prefix=line_prefix,
         following="",
     )
+
     parts.append(tail)
 
     return utils.remove_surrogates("".join(parts))
