@@ -27,7 +27,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast, overload
 
-import aiofiles
 import aiofiles.os
 
 import pyrogram
@@ -362,7 +361,11 @@ class DownloadMedia:
 
             await aiofiles.os.makedirs(directory, exist_ok=True)
 
-            async with aiofiles.open(Path(directory) / file_name, "wb") as file:
+            async with utils.open_file(
+                Path(directory) / file_name,
+                mode="wb",
+                discard_on_error=True,
+            ) as file:
                 await file.write(thumb.getbuffer())
 
             return str(Path(directory) / file_name)

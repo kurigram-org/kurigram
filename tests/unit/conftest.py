@@ -20,8 +20,11 @@
 
 from __future__ import annotations as _annotations
 
-from typing import TYPE_CHECKING, BinaryIO, Final
+import threading
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, BinaryIO, Final
 
+import aiofiles.threadpool
 import pytest
 
 from pyrogram import Client, raw
@@ -39,7 +42,7 @@ from pyrogram.methods.messages.send_voice import SendVoice
 from pyrogram.parser import Parser
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Generator, Sequence
     from pathlib import Path
 
     from pyrogram._typing import PathType
@@ -131,3 +134,38 @@ def local_file(tmp_path: Path) -> str:
     path.write_bytes(b"x")
 
     return str(path)
+
+
+@dataclass(frozen=True)
+class HeldOpen:
+    """An `aiofiles.open` that stops in its worker thread right after the real `open()`."""
+
+    opened: threading.Event = field(default_factory=threading.Event)
+    release: threading.Event = field(default_factory=threading.Event)
+    files: list[BinaryIO] = field(default_factory=list)
+
+
+@pytest.fixture
+def held_open(monkeypatch: pytest.MonkeyPatch) -> Generator[HeldOpen]:
+    """Holds every `aiofiles.open` until the test sets `release`, so a cancel lands mid-open."""
+    held = HeldOpen()
+    real_open = open
+
+    # `aiofiles` passes its whole `open()` signature through to this.
+    def open_and_hold(
+        *args: Any,
+        **kwargs: Any,
+    ) -> BinaryIO:
+        file = real_open(*args, **kwargs)
+        held.files.append(file)
+        held.opened.set()
+        held.release.wait()
+
+        return file
+
+    monkeypatch.setattr(aiofiles.threadpool, "sync_open", open_and_hold)
+
+    yield held
+
+    # A test that failed before releasing must not leave a worker thread blocked forever.
+    held.release.set()

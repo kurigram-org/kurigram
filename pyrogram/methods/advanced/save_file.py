@@ -31,10 +31,8 @@ import os
 from hashlib import md5
 from typing import TYPE_CHECKING, BinaryIO, overload
 
-import aiofiles
-
 import pyrogram
-from pyrogram import StopTransmission, raw
+from pyrogram import StopTransmission, raw, utils
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -194,7 +192,7 @@ class SaveFile:
             part_size = 512 * 1024
 
             if isinstance(path, (str, os.PathLike)):
-                file = await stack.enter_async_context(aiofiles.open(path, "rb"))
+                file = await stack.enter_async_context(utils.open_file(path, mode="rb"))
             elif isinstance(path, io.IOBase):
                 file = _ThreadedReader(path)
             else:

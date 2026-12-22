@@ -27,7 +27,6 @@ import logging
 import os
 import platform
 import re
-import shutil
 import sys
 import time
 from collections import deque
@@ -41,7 +40,6 @@ from mimetypes import MimeTypes
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-import aiofiles
 import aiofiles.os
 
 import pyrogram
@@ -78,8 +76,6 @@ from .session.internals import MsgId
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Sequence
 
-    from aiofiles.threadpool.binary import AsyncBufferedIOBase
-
     from pyrogram._typing import PathType
     from pyrogram.connection import Proxy
 
@@ -88,39 +84,6 @@ log = logging.getLogger(__name__)
 
 class _ChunkWriter(Protocol):
     async def __call__(self, chunk: bytes, /) -> int: ...
-
-
-async def _close_and_remove(
-    file: AsyncBufferedIOBase,
-    *,
-    path: str,
-) -> None:
-    await file.close()
-    await aiofiles.os.remove(path)
-
-
-async def _discard_download(
-    file: AsyncBufferedIOBase,
-    *,
-    path: str,
-) -> None:
-    """Close and delete a half-written download, waiting it out through any cancellation."""
-    # A second `task.cancel()` landing on `file.close()` would end the cleanup before
-    #  the remove and leave the `.temp` file on disk, so the cleanup runs as its own
-    #  task and the cancellation is raised only once it has finished.
-    cleanup = asyncio.ensure_future(_close_and_remove(file, path=path))
-    cancelled: bool = False
-
-    while True:
-        try:
-            await asyncio.shield(cleanup)
-        except asyncio.CancelledError:
-            cancelled = True
-        else:
-            break
-
-    if cancelled:
-        raise asyncio.CancelledError
 
 
 def _plugin_handlers(target: Any) -> Sequence[tuple[Handler, int]] | None:
@@ -1385,21 +1348,18 @@ class Client(Methods):
             + ".temp"
         )
 
-        file = await aiofiles.open(temp_file_path, "wb")
-
         try:
-            await self._write_download(chunks, write=file.write)
-            await file.close()
-        except BaseException as e:
-            await _discard_download(file, path=temp_file_path)
-
-            if isinstance(e, pyrogram.StopTransmission):
-                return None
-
-            raise
+            async with utils.open_file(
+                temp_file_path,
+                mode="wb",
+                discard_on_error=True,
+            ) as file:
+                await self._write_download(chunks, write=file.write)
+        except pyrogram.StopTransmission:
+            return None
 
         file_path = str(Path(temp_file_path).with_suffix(""))
-        shutil.move(temp_file_path, file_path)
+        await aiofiles.os.replace(temp_file_path, file_path)
         return file_path
 
     async def _write_download(

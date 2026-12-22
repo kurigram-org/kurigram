@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pyrogram.connection.proxy import Proxy, ProxyDict
+    from tests.unit.conftest import HeldOpen
 
 _PLUGIN_SOURCE: Final[str] = """
 from pyrogram import Client
@@ -448,6 +449,23 @@ async def test_a_download_cancelled_while_closing_its_finished_file_leaves_nothi
     await asyncio.wait([task])
 
     assert task.cancelled()
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
+async def test_a_download_cancelled_while_its_temp_file_opens_leaves_nothing(
+    tmp_path: Path,
+    held_open: HeldOpen,
+) -> None:
+    packet = (_document_file_id(), str(tmp_path), "f.bin", False, _PAYLOAD_SIZE, None, ())
+    task = asyncio.create_task(Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet))
+    await asyncio.to_thread(held_open.opened.wait)
+
+    task.cancel()
+    held_open.release.set()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert [file.closed for file in held_open.files] == [True]
     assert await aiofiles.os.listdir(tmp_path) == []
 
 

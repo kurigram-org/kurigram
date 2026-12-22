@@ -35,6 +35,8 @@ if TYPE_CHECKING:
     from concurrent.futures import Executor
     from pathlib import Path
 
+    from tests.unit.conftest import HeldOpen
+
 _PART_SIZE: Final[int] = 512 * 1024
 
 # `rnd_id()` below answers with this too, so a re-upload addresses the same file as the
@@ -281,3 +283,21 @@ async def test_a_refused_path_is_closed_before_the_error_reaches_the_caller(
 
     with pytest.raises(ValueError, match=message):
         await uploader(Media()).save_file(path)
+
+
+@pytest.mark.asyncio
+async def test_an_upload_cancelled_while_its_file_opens_closes_it(
+    three_parts: str,
+    held_open: HeldOpen,
+) -> None:
+    media = Media()
+    task = asyncio.create_task(uploader(media).save_file(three_parts))
+    await asyncio.to_thread(held_open.opened.wait)
+
+    task.cancel()
+    held_open.release.set()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert [file.closed for file in held_open.files] == [True]
+    assert media.saved_parts == []
