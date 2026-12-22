@@ -50,7 +50,11 @@ async def parse_text_entities(
     }
 
 
-async def parse_text_with_entities(client, message: raw.types.TextWithEntities, users):
+async def parse_text_with_entities(
+    client: pyrogram.Client,
+    message: raw.types.TextWithEntities | None,
+    users: dict[int, raw.base.User],
+) -> dict[str, Str | types.List | None]:
     entities = types.List(
         filter(
             lambda x: x is not None,
@@ -67,7 +71,10 @@ async def parse_text_with_entities(client, message: raw.types.TextWithEntities, 
     }
 
 
-def split_text(text: str, max_length: int = 4096) -> list[str]:
+def split_text(
+    text: str,
+    max_length: int = 4096,
+) -> list[str]:
     """Split text into chunks no longer than max_length"""
     if len(text) <= max_length:
         return [text]
@@ -108,7 +115,8 @@ def get_first_url(text):
     text = re.sub(r"\s*(</[\w</>]*>)\s*$", r"\1", text)
 
     matches = re.findall(
-        r"(https?):\/\/([\w_-]+(?:(?:\.[\w_-]+)+))([\w.,@?^=%&:\/~+#-]*[\w@?^=%&\/~+#-])", text
+        r"(https?):\/\/([\w_-]+(?:(?:\.[\w_-]+)+))([\w.,@?^=%&:\/~+#-]*[\w@?^=%&\/~+#-])",
+        text,
     )
 
     return f"{matches[0][0]}://{matches[0][1]}{matches[0][2]}" if matches else None
