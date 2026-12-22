@@ -361,10 +361,11 @@ class SendVideo:
         file = None
         vcover_file = None
         vcover_media = None
-        peer = await self.resolve_peer(chat_id)
 
         try:
             if video_cover is not None:
+                peer = await self.resolve_peer(chat_id)
+
                 if isinstance(video_cover, (str, os.PathLike)):
                     if os.path.isfile(video_cover):
                         vcover_media = await self.invoke(
@@ -477,7 +478,11 @@ class SendVideo:
                 try:
                     if ephemeral_message_parameters:
                         rpc = raw.functions.ephemeral.SendMessage(
-                            peer=peer,
+                            peer=await utils.get_ephemeral_peer(
+                                self,
+                                chat_id=chat_id,
+                                receiver_user_id=ephemeral_message_parameters.receiver_user_id,
+                            ),
                             receiver_id=await utils.get_ephemeral_receiver(
                                 self,
                                 receiver_user_id=ephemeral_message_parameters.receiver_user_id,
@@ -500,7 +505,7 @@ class SendVideo:
                         )
                     else:
                         rpc = raw.functions.messages.SendMedia(
-                            peer=peer,
+                            peer=await self.resolve_peer(chat_id),
                             media=media,
                             silent=disable_notification,
                             invert_media=show_caption_above_media,

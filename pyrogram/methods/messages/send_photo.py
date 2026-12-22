@@ -338,11 +338,13 @@ class SendPhoto:
 
             while True:
                 try:
-                    peer = await self.resolve_peer(chat_id)
-
                     if ephemeral_message_parameters:
                         rpc = raw.functions.ephemeral.SendMessage(
-                            peer=peer,
+                            peer=await utils.get_ephemeral_peer(
+                                self,
+                                chat_id=chat_id,
+                                receiver_user_id=ephemeral_message_parameters.receiver_user_id,
+                            ),
                             receiver_id=await utils.get_ephemeral_receiver(
                                 self,
                                 receiver_user_id=ephemeral_message_parameters.receiver_user_id,
@@ -365,7 +367,7 @@ class SendPhoto:
                         )
                     else:
                         rpc = raw.functions.messages.SendMedia(
-                            peer=peer,
+                            peer=await self.resolve_peer(chat_id),
                             media=media,
                             silent=disable_notification,
                             invert_media=show_caption_above_media,

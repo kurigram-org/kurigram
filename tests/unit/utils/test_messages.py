@@ -67,3 +67,32 @@ async def test_get_ephemeral_receiver(
     )
 
     assert receiver == expected
+
+
+@pytest.mark.parametrize(
+    ("receiver_user_id", "expected"),
+    [
+        pytest.param(None, None, id="omitted"),
+        pytest.param(
+            42,
+            raw.types.InputPeerUser(
+                user_id=7,
+                access_hash=0,
+            ),
+            id="given",
+        ),
+    ],
+)
+async def test_get_ephemeral_peer(
+    client: Client,
+    *,
+    receiver_user_id: int | None,
+    expected: raw.base.InputPeer | None,
+) -> None:
+    peer = await utils.get_ephemeral_peer(
+        client,
+        chat_id=7,
+        receiver_user_id=receiver_user_id,
+    )
+
+    assert peer == expected

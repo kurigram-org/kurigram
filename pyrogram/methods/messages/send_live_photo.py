@@ -198,14 +198,16 @@ class SendLivePhoto:
             case the upload is deliberately stopped with :meth:`~pyrogram.Client.stop_transmission`, None is returned.
         """
         file = None
-        peer = await self.resolve_peer(chat_id)
-
         try:
             while True:
                 try:
                     if ephemeral_message_parameters:
                         rpc = raw.functions.ephemeral.SendMessage(
-                            peer=peer,
+                            peer=await utils.get_ephemeral_peer(
+                                self,
+                                chat_id=chat_id,
+                                receiver_user_id=ephemeral_message_parameters.receiver_user_id,
+                            ),
                             receiver_id=await utils.get_ephemeral_receiver(
                                 self,
                                 receiver_user_id=ephemeral_message_parameters.receiver_user_id,
@@ -241,7 +243,7 @@ class SendLivePhoto:
                         )
                     else:
                         rpc = raw.functions.messages.SendMedia(
-                            peer=peer,
+                            peer=await self.resolve_peer(chat_id),
                             media=await types.InputMediaLivePhoto(
                                 media=live_photo,
                                 photo=photo,

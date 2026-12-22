@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from pyrogram import Client, raw, types
+from pyrogram.errors import PeerIdInvalid
 from pyrogram.file_id import FileId, FileType, ThumbnailSource
 
 if TYPE_CHECKING:
@@ -47,6 +48,11 @@ _CALLBACK_QUERY_REPLY: Final[types.EphemeralMessageParameters] = types.Ephemeral
 )
 
 
+async def _refuse_peer(peer_id: int | str) -> raw.base.InputPeer:
+    """Stands in for `resolve_peer` on a chat the bot never met, such as an inline message's."""
+    raise PeerIdInvalid
+
+
 def _file_id(file_type: FileType) -> str:
     return FileId(
         file_type=file_type,
@@ -57,26 +63,23 @@ def _file_id(file_type: FileType) -> str:
     ).encode()
 
 
-async def test_a_callback_query_reply_is_sent_to_an_empty_receiver(
+async def test_a_callback_query_reply_is_sent_to_no_chat_and_an_empty_receiver(
     client: Client,
     capture: Capture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(client, "rnd_id", lambda: 1)
+    monkeypatch.setattr(client, "resolve_peer", _refuse_peer)
 
     query = await capture(
         client.send_message(
-            chat_id=7,
+            chat_id="unknown_chat",
             text="hi",
             ephemeral_message_parameters=_CALLBACK_QUERY_REPLY,
         )
     )
 
     assert query == raw.functions.ephemeral.SendMessage(
-        peer=raw.types.InputPeerUser(
-            user_id=1,
-            access_hash=1,
-        ),
         receiver_id=raw.types.InputUserEmpty(),
         random_id=1,
         query_id=1,
@@ -156,17 +159,24 @@ async def test_a_callback_query_reply_is_sent_to_an_empty_receiver(
 async def test_every_send_method_takes_a_callback_query_reply_without_a_receiver(
     client: Client,
     capture: Capture,
+    monkeypatch: pytest.MonkeyPatch,
     *,
     method_name: str,
     arguments: dict[str, str | float | types.InputRichMessage],
 ) -> None:
+    monkeypatch.setattr(client, "resolve_peer", _refuse_peer)
+
     query = await capture(
         getattr(client, method_name)(
-            chat_id=7,
+            chat_id="unknown_chat",
             ephemeral_message_parameters=_CALLBACK_QUERY_REPLY,
             **arguments,
         )
     )
 
     assert isinstance(query, raw.functions.ephemeral.SendMessage)
-    assert (query.receiver_id, query.query_id) == (raw.types.InputUserEmpty(), 1)
+    assert (query.peer, query.receiver_id, query.query_id) == (
+        None,
+        raw.types.InputUserEmpty(),
+        1,
+    )

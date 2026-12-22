@@ -127,7 +127,11 @@ class SendRichMessage:
         """
         if ephemeral_message_parameters:
             rpc = raw.functions.ephemeral.SendMessage(
-                peer=await self.resolve_peer(chat_id),
+                peer=await utils.get_ephemeral_peer(
+                    self,
+                    chat_id=chat_id,
+                    receiver_user_id=ephemeral_message_parameters.receiver_user_id,
+                ),
                 receiver_id=await utils.get_ephemeral_receiver(
                     self,
                     receiver_user_id=ephemeral_message_parameters.receiver_user_id,

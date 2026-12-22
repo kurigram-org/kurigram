@@ -198,6 +198,24 @@ async def get_ephemeral_receiver(
     return await client.resolve_peer(receiver_user_id)
 
 
+async def get_ephemeral_peer(
+    client: pyrogram.Client,
+    *,
+    chat_id: int | str,
+    receiver_user_id: int | str | None,
+) -> raw.base.InputPeer | None:
+    """Get the `peer` of an ephemeral message, none for a callback query reply.
+
+    A callback query reply goes to whoever pressed the button, so `chat_id` is not resolved:
+    TDLib sends it with no `peer`.
+    https://github.com/tdlib/td/blob/03220f6b3043c6fd7785fbf0901d63f19ad19974/td/telegram/MessageQueryManager.cpp#L1498
+    """
+    if receiver_user_id is None:
+        return None
+
+    return await client.resolve_peer(chat_id)
+
+
 async def get_reply_to(
     client: pyrogram.Client,
     reply_parameters: types.ReplyParameters | None = None,

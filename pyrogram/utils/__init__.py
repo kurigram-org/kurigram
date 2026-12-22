@@ -41,6 +41,7 @@ from .gifts import get_input_stargift
 from .inline import pack_inline_message_id, unpack_inline_message_id
 from .json_values import jsonvalue_to_obj, obj_to_jsonvalue
 from .messages import (
+    get_ephemeral_peer,
     get_ephemeral_receiver,
     get_reply_to,
     parse_deleted_messages,
@@ -86,6 +87,7 @@ __all__ = [
     "from_inline_bytes",
     "from_nano",
     "get_channel_id",
+    "get_ephemeral_peer",
     "get_ephemeral_receiver",
     "get_file_name",
     "get_first_url",
