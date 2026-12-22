@@ -20,11 +20,10 @@
 
 from __future__ import annotations as _annotations
 
-import re
-
 import pyrogram
 from pyrogram import raw, enums
 from pyrogram import types
+from pyrogram.parser.entities import date_time_flags
 from ..object import Object
 
 
@@ -178,31 +177,6 @@ class MessageEntity(Object):
             entity = raw.types.InputMessageEntityMentionName
         elif entity is raw.types.MessageEntityFormattedDate:
             args["date"] = unix_time
-            args["relative"] = False
-            args["short_time"] = False
-            args["long_time"] = False
-            args["short_date"] = False
-            args["long_date"] = False
-            args["day_of_week"] = False
-
-            if date_time_format:
-                if not re.fullmatch(r"r|w?[dD]?[tT]?", date_time_format):
-                    raise ValueError(f"Invalid date-time format string: '{date_time_format}'")
-
-                if date_time_format == "r":
-                    args["relative"] = True
-                else:
-                    if "w" in date_time_format:
-                        args["day_of_week"] = True
-
-                    if "d" in date_time_format:
-                        args["short_date"] = True
-                    elif "D" in date_time_format:
-                        args["long_date"] = True
-
-                    if "t" in date_time_format:
-                        args["short_time"] = True
-                    elif "T" in date_time_format:
-                        args["long_time"] = True
+            args.update(date_time_flags(date_time_format or ""))
 
         return entity(**args)

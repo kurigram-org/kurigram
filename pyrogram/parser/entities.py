@@ -72,8 +72,11 @@ def valid_date_time_format(date_time_format: str) -> bool:
     return _DATE_TIME_FORMAT_RE.fullmatch(date_time_format) is not None
 
 
-def _date_time_flags(date_time_format: str) -> _EntityArgumentsType:
-    """The six `messageEntityFormattedDate` flags a format string stands for."""
+def date_time_flags(date_time_format: str) -> dict[str, bool]:
+    """The six `messageEntityFormattedDate` flags a format string stands for.
+
+    Raises ``ValueError`` on a format the Bot API does not define.
+    """
     if not valid_date_time_format(date_time_format):
         raise ValueError(f"Invalid date-time format string: '{date_time_format}'")
 
@@ -337,7 +340,7 @@ class _DateTimeSpec(EntitySpec):
     def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
         return {
             "date": int(attributes["unix"]),
-            **_date_time_flags(attributes.get("format", "")),
+            **date_time_flags(attributes.get("format", "")),
         }
 
     def html_open(self, entity: types.MessageEntity) -> str:
