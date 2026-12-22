@@ -5,12 +5,15 @@ on:
   #  unfiltered `push` ran the whole workflow a second time for the same commit.
   push:
     branches: [main]
+
   pull_request:
+
   # Every job above installs from `uv.lock`, so a dependency release published after the last
   #  `uv lock` is exercised by nothing until somebody happens to relock. `test-ceil` resolves
   #  fresh and is what catches it, which only helps if something runs it without a push.
   schedule:
     - cron: "0 6 * * 1"
+
   workflow_dispatch:
 
 jobs:
