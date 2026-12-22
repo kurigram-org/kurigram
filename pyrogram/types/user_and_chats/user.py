@@ -200,7 +200,7 @@ class User(Object, Update):
             The number of recently (monthly) active users of the bot.
 
         inline_need_location (``bool``, *optional*):
-            True, if the bot supports inline `user location <https://core.telegram.org/bots/inline#location-based-results>`_ requests. Returned only in get_me.
+            True, if the bot supports inline `user location <https://core.telegram.org/bots/inline#location-based-results>`_ requests.
 
         inline_query_placeholder (``str``, *optional*):
             Placeholder for inline queries (displayed on the application input field).
@@ -221,10 +221,10 @@ class User(Object, Update):
             True, if the bot can be connected to a Telegram Business account to receive its messages.
 
         can_manage_bots (``bool``, *optional*):
-            True, if other bots can be created to be controlled by the bot. Returned only in :meth:`~pyrogram.Client.get_me`.
+            True, if other bots can be created to be controlled by the bot.
 
         has_main_web_app (``bool``, *optional*):
-            True, if the bot has a main Web App. Returned only in :meth:`~pyrogram.Client.get_me`.
+            True, if the bot has a main Web App.
 
         has_topics (``bool``, *optional*):
             True, if the bot has topics.
