@@ -1244,6 +1244,54 @@ def test_markdown_warns_once_per_unsupported_node(*, block: types.RichBlock) -> 
             '<table><tr><th>h</th></tr><tr><td align="center">c</td></tr></table>',
             id="body-cell-aligned-unlike-its-header",
         ),
+        pytest.param(
+            [
+                [
+                    types.RichBlockTableCell(
+                        text="A",
+                        is_header=True,
+                        colspan=2,
+                    ),
+                    types.RichBlockTableCell(
+                        text="B",
+                        is_header=True,
+                    ),
+                ],
+                [
+                    types.RichBlockTableCell(text="x"),
+                    types.RichBlockTableCell(
+                        text="y",
+                        colspan=2,
+                    ),
+                ],
+            ],
+            '<table><tr><th colspan="2">A</th><th>B</th></tr><tr><td>x</td><td colspan="2">y</td></tr></table>',
+            id="merged-columns",
+        ),
+        pytest.param(
+            [
+                [
+                    types.RichBlockTableCell(
+                        text="A",
+                        is_header=True,
+                    ),
+                    types.RichBlockTableCell(
+                        text="B",
+                        is_header=True,
+                    ),
+                ],
+                [
+                    types.RichBlockTableCell(
+                        text="x",
+                        rowspan=2,
+                    ),
+                    types.RichBlockTableCell(text="y"),
+                ],
+                [types.RichBlockTableCell(text="z"), types.RichBlockTableCell(text="w")],
+            ],
+            '<table><tr><th>A</th><th>B</th></tr><tr><td rowspan="2">x</td><td>y</td></tr><tr><td>z</td><td>w</td></tr></table>',
+            id="merged-rows",
+        ),
     ],
 )
 def test_markdown_keeps_a_table_markdown_cannot_say_as_html(
