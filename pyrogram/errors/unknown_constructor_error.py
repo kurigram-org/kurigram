@@ -55,5 +55,5 @@ class UnknownConstructorError(ValueError):
 
     @property
     def request_ids(self) -> Sequence[int]:
-        """The requests this packet answered, whose answers are lost with it."""
+        """The requests whose own answer in this packet could not be read."""
         return self._request_ids
