@@ -138,6 +138,7 @@ class InputMediaLivePhoto(InputMedia):
                     ),
                 ),
             )
+
             video = raw.types.InputDocument(
                 id=uploaded_media.document.id,
                 access_hash=uploaded_media.document.access_hash,
@@ -164,6 +165,7 @@ class InputMediaLivePhoto(InputMedia):
                     ),
                 ),
             )
+
             photo = raw.types.InputPhoto(
                 id=uploaded_photo.photo.id,
                 access_hash=uploaded_photo.photo.access_hash,

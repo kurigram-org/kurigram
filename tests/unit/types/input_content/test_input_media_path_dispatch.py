@@ -268,6 +268,7 @@ class _UploadingClient:
             progress=progress,
             progress_args=progress_args,
         )
+
         self._saved.append(saved_file)
 
         return raw.types.InputFile(
@@ -291,6 +292,7 @@ class _UploadingClient:
                 dc_id=2,
                 attributes=[],
             )
+
             return raw.types.MessageMediaDocument(document=document)
 
         photo = raw.types.Photo(
@@ -301,6 +303,7 @@ class _UploadingClient:
             sizes=[],
             dc_id=2,
         )
+
         return raw.types.MessageMediaPhoto(photo=photo)
 
 
@@ -420,6 +423,7 @@ async def test_live_photo_write_keeps_the_spoiler_on_both_uploads_and_the_result
         name="upload",
         md5_checksum="",
     )
+
     assert client.queries == [
         raw.functions.messages.UploadMedia(
             peer=raw.types.InputPeerSelf(),
@@ -463,6 +467,7 @@ async def test_live_photo_write_uploads_an_open_photo_file(tmp_path: Path) -> No
         live_photo=True,
         video=_VIDEO_FROM_FILE_ID,
     )
+
     assert client.saved == [
         _SavedFile(
             path=photo_file,
