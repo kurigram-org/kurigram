@@ -273,10 +273,12 @@ unresolved-attribute = "ignore"
 
 # A file already clean of a rule ignored above enforces it, so a fix that only a type
 #  checker sees keeps a gate: `test_peers.py` fails here if `get_raw_peer_id` stops accepting `None`,
-#  and `bot_verification.py` if `BotVerification.bot` goes back to `int` while `_parse` passes a `User`.
+#  `bot_verification.py` if `BotVerification.bot` goes back to `int` while `_parse` passes a `User`,
+#  and `test_bot_verification.py` if `BotVerification._parse` stops accepting `None`.
 [[tool.ty.overrides]]
 include = [
     "pyrogram/types/user_and_chats/bot_verification.py",
+    "tests/unit/types/user_and_chats/test_bot_verification.py",
     "tests/unit/utils/test_peers.py",
 ]
 
