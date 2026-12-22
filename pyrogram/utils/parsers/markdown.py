@@ -836,7 +836,7 @@ def _own_cuts(
 
         return cuts
 
-    if spec is CODE:
+    if spec in {CODE, PRE}:
         return {
             *_between(boundaries.expandable_ends, span=span),
             *_between(boundaries.block_starts, span=span),
@@ -939,10 +939,11 @@ def _writable(
     Only an entity the markup reads back wrong is cut: at its own candidates below while
     any is left, then at the newlines already cut from the entities around it:
 
-    - a spoiler, a code run or a link running past the end of an expandable quote: a
-      spoiler's `||` is read as that end, a code run or a link label swallows it;
-    - code holding the newline before a quote or a fence: the marker or the fence must
-      open its line, and inside a code run it is text;
+    - a spoiler, a code run, a fence or a link running past the end of an expandable
+      quote: a spoiler's `||` is read as that end, a code run, a fence or a link label
+      swallows it;
+    - code or a fence holding the newline before a quote or a fence: the marker or the
+      fence must open its line, and inside code or a fence it is text;
     - a spoiler opening on line breaks inside an expandable quote: its `||` can end the
       line there and be read as the end of the quote, so it loses every break it opens
       with, and a spoiler of nothing else is dropped.
@@ -962,7 +963,7 @@ def _writable(
             text=text,
         )
         for index, entity in enumerate(entities)
-        if spec_for_type(entity.type) not in {BLOCKQUOTE, PRE}
+        if spec_for_type(entity.type) is not BLOCKQUOTE
     }
 
     if not any(own.values()):
