@@ -118,6 +118,13 @@ def test_the_sweep_reads_the_pointers_it_claims_to() -> None:
             id="pointer-with-block",
         ),
         pytest.param(
+            "Upload.\n\n    Parameters:\n        progress (``Callable``):\n"
+            "            Look at Other Parameters below,\n"
+            "            see Other Parameters: current, total.\n",
+            ["example.py:1: upload"],
+            id="heading-only-inline",
+        ),
+        pytest.param(
             "Upload.\n",
             [],
             id="no-pointer",
