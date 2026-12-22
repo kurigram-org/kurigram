@@ -19,6 +19,7 @@
 #  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
+
 import pytest
 
 from pyrogram import enums, raw, types
