@@ -31,7 +31,7 @@ import pytest
 
 from pyrogram import raw, types, utils
 from pyrogram.file_id import FileId, FileType
-from tests.unit.test_client import Downloader
+from tests.unit.downloads import Downloader
 
 # Different sizes, so a download of the sticker in place of its effect ends short.
 _STICKER_SIZE: Final[int] = 40_000

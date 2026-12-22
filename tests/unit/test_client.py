@@ -40,16 +40,15 @@ from typing import TYPE_CHECKING, Final, Protocol
 import pytest
 
 import pyrogram.client
-from pyrogram import Client, StopTransmission, filters, raw
+from pyrogram import Client, StopTransmission, filters
 from pyrogram.client import _plugin_handlers
 from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
 from pyrogram.errors import IncompleteDownload
 from pyrogram.file_id import FileId, FileType
 from pyrogram.handlers import MessageHandler
+from tests.unit.downloads import Downloader, MediaSession, file_part
 
 if TYPE_CHECKING:
-    from concurrent.futures import Executor
-
     from pyrogram.connection.proxy import Proxy, ProxyDict
 
 _PLUGIN_SOURCE: Final[str] = """
@@ -250,77 +249,6 @@ _CHUNK_SIZE: Final[int] = 1024 * 1024
 _PAYLOAD_SIZE: Final[int] = 3 * _CHUNK_SIZE + _CHUNK_SIZE // 2
 
 
-def _file_part(data: bytes) -> raw.types.upload.File:
-    return raw.types.upload.File(
-        type=raw.types.storage.FileUnknown(),
-        mtime=0,
-        bytes=data,
-    )
-
-
-class MediaSession:
-    """A media session serving one fixed payload in 1 MiB chunks."""
-
-    def __init__(
-        self,
-        payload: bytes,
-        answers: dict[int, raw.types.upload.File] | None = None,
-        *,
-        thumbnails: dict[str, bytes] | None = None,
-    ) -> None:
-        self.payload = payload
-
-        # Given in place of the chunk at that byte offset.
-        self._answers: dict[int, raw.types.upload.File] = answers or {}
-
-        # Served instead of `payload` when the request names that `thumb_size`.
-        self._thumbnails: dict[str, bytes] = thumbnails or {}
-
-    async def invoke(
-        self,
-        query: raw.functions.upload.GetFile,
-        *,
-        sleep_threshold: int = 0,
-    ) -> raw.types.upload.File:
-        if query.offset in self._answers:
-            return self._answers[query.offset]
-
-        payload = self._thumbnails.get(query.location.thumb_size, self.payload)
-
-        return _file_part(payload[query.offset : query.offset + query.limit])
-
-
-class Downloader:
-    """A client cut down to the download path: the real loop over a stubbed network."""
-
-    handle_download = Client.handle_download
-    get_file = Client.get_file
-
-    def __init__(
-        self,
-        payload: bytes,
-        answers: dict[int, raw.types.upload.File] | None = None,
-        *,
-        thumbnails: dict[str, bytes] | None = None,
-    ) -> None:
-        self.payload = payload
-        self._answers = answers
-        self._thumbnails = thumbnails
-        self.get_file_semaphore = asyncio.Semaphore(1)
-        self.executor: Executor | None = None
-
-    @property
-    def loop(self) -> asyncio.AbstractEventLoop:
-        return asyncio.get_event_loop()
-
-    async def get_session(self, dc_id: int, *, is_media: bool = False) -> MediaSession:
-        return MediaSession(
-            self.payload,
-            self._answers,
-            thumbnails=self._thumbnails,
-        )
-
-
 def _document_file_id() -> FileId:
     return FileId(
         file_type=FileType.DOCUMENT,
@@ -385,7 +313,7 @@ async def test_stop_transmission_from_a_progress_callback_ends_a_download(
 def _downloader_cut_short_at(offset: int) -> Downloader:
     payload: bytes = b"x" * _PAYLOAD_SIZE
 
-    return Downloader(payload, {offset: _file_part(payload[offset : offset + _CHUNK_SIZE // 2])})
+    return Downloader(payload, {offset: file_part(payload[offset : offset + _CHUNK_SIZE // 2])})
 
 
 async def test_a_download_shorter_than_its_known_size_fails(tmp_path: Path) -> None:
