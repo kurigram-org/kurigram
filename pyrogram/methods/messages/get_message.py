@@ -36,6 +36,10 @@ class GetMessage:
     ) -> types.Message:
         """Get one message from a chat, or raise if there is no such message.
 
+        The pinned message of a chat and the message a message replies to are searches rather than
+        identifiers, and "there is none" is a real answer to both. Ask
+        :meth:`~pyrogram.Client.get_messages` for those and read the ``None`` it gives back.
+
         .. include:: /_includes/usable-by/users-bots.rst
 
         Parameters:
@@ -66,10 +70,6 @@ class GetMessage:
 
                 await app.get_message(chat_id=chat_id, message_id=12345)
                 await app.get_message(message_id="https://t.me/pyrogram/49")
-
-        The pinned message of a chat and the message a message replies to are searches rather than
-        identifiers, and "there is none" is a real answer to both. Ask
-        :meth:`~pyrogram.Client.get_messages` for those and read the ``None`` it gives back.
         """
 
         message = await self.get_messages(
