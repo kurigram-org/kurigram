@@ -86,8 +86,8 @@ def test_the_decorators_page_names_every_decorator(pages: GeneratedPages) -> Non
     )
 
     assert len(decorators) > 30
-    assert sorted(_DECORATORS_INDEX_ENTRY.findall(page)) == decorators
-    assert sorted(_DECORATORS_DETAILS_ENTRY.findall(page)) == decorators
+    assert _DECORATORS_INDEX_ENTRY.findall(page) == decorators
+    assert _DECORATORS_DETAILS_ENTRY.findall(page) == decorators
 
 
 def test_the_handlers_page_names_every_handler_but_the_base_class(pages: GeneratedPages) -> None:
@@ -100,5 +100,5 @@ def test_the_handlers_page_names_every_handler_but_the_base_class(pages: Generat
     )
 
     assert len(handlers) > 30
-    assert sorted(_HANDLERS_INDEX_ENTRY.findall(page)) == handlers
-    assert sorted(_HANDLERS_DETAILS_ENTRY.findall(page)) == handlers
+    assert _HANDLERS_INDEX_ENTRY.findall(page) == handlers
+    assert _HANDLERS_DETAILS_ENTRY.findall(page) == handlers
