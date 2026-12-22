@@ -53,9 +53,13 @@ def test_an_unknown_constructor_error_survives_a_rebuild(
         0x1234,
         request_ids=[1, 2],
     )
+    # `add_note()` exists from Python 3.11 only and appends to this same attribute.
+    #  https://docs.python.org/3/library/exceptions.html#BaseException.add_note
+    error.__notes__ = ["while syncing chat 42"]
 
     rebuilt = rebuild(error)
 
     assert type(rebuilt) is UnknownConstructorError
     assert str(rebuilt) == "The server sent an unknown constructor: 0x1234"
     assert rebuilt.request_ids == [1, 2]
+    assert rebuilt.__notes__ == ["while syncing chat 42"]

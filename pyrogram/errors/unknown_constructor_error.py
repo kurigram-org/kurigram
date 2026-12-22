@@ -42,15 +42,16 @@ class UnknownConstructorError(ValueError):
         self._request_ids = request_ids
 
     # `pickle` and `copy` rebuild an exception as `type(e)(*e.args)`, which drops the
-    #  keyword-only `request_ids` and raises `TypeError`.
+    #  keyword-only `request_ids` and raises `TypeError`. The third item keeps `__dict__`
+    #  (notes included), as the default does.
     #  https://github.com/python/cpython/blob/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Objects/exceptions.c#L220-L227
-    def __reduce__(self) -> tuple[partial[UnknownConstructorError], tuple[int]]:
+    def __reduce__(self) -> tuple[partial[UnknownConstructorError], tuple[int], dict[str, object]]:
         rebuild = partial(
             type(self),
             request_ids=self._request_ids,
         )
 
-        return rebuild, (self._constructor_id,)
+        return rebuild, (self._constructor_id,), self.__dict__
 
     @property
     def request_ids(self) -> Sequence[int]:
