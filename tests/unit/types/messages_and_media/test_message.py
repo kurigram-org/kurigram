@@ -276,6 +276,7 @@ async def test_a_reply_in_a_known_chat_is_still_taken_from_the_message_cache() -
         users={},
         chats=chats,
     )
+
     parsed = await types.Message._parse(
         shared_client,
         message(
