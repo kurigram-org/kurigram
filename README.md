@@ -9,9 +9,9 @@
     <br />
     <b>Telegram MTProto API Framework for Python</b>
     <br />
-    <a href="https://kurigram.icu"> Homepage </a>
+    <a href="https://kurigram.dev"> Homepage </a>
     •
-    <a href="https://docs.kurigram.icu"> Documentation </a>
+    <a href="https://docs.kurigram.dev"> Documentation </a>
     •
     <a href="https://t.me/kurigram_news"> News </a>
     •
@@ -69,7 +69,7 @@ async def hello(client, message):
 app.run()
 ```
 
-**Kurigram** is a modern, elegant and asynchronous [MTProto API](https://docs.kurigram.icu/topics/mtproto-vs-botapi)
+**Kurigram** is a modern, elegant and asynchronous [MTProto API](https://docs.kurigram.dev/topics/mtproto-vs-botapi)
 framework. It enables you to easily interact with the main Telegram API through a user account (custom client) or a bot
 identity (bot API alternative) using Python.
 
@@ -115,7 +115,7 @@ pip install kurigram[qrcode]   # QR code login support
 
 ### Resources
 
-- Check out the [docs](https://docs.kurigram.icu) to learn more about Kurigram, get started right
+- Check out the [docs](https://docs.kurigram.dev) to learn more about Kurigram, get started right
 away and discover more in-depth material for building your client applications.
 - Join the [official channel](https://t.me/kurigram_news) and stay tuned for news, updates and announcements.
 - Join the [official chat](https://t.me/kurigram_chat) to communicate with people.
