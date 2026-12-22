@@ -26,23 +26,26 @@ import pyrogram
 from pyrogram.parser.markdown import Markdown
 
 
-# expected: the expected unparsed Markdown
-# text: original text without entities
-# entities: message entities coming from the server
-
-
 def test_markdown_unparse_bold() -> None:
     expected: str = "**bold**"
     text: str = "bold"
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BOLD, offset=0, length=4
+                type=pyrogram.enums.MessageEntityType.BOLD,
+                offset=0,
+                length=4,
             )
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_italic() -> None:
@@ -51,12 +54,20 @@ def test_markdown_unparse_italic() -> None:
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.ITALIC, offset=0, length=6
+                type=pyrogram.enums.MessageEntityType.ITALIC,
+                offset=0,
+                length=6,
             )
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_strike() -> None:
@@ -65,12 +76,20 @@ def test_markdown_unparse_strike() -> None:
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.STRIKETHROUGH, offset=0, length=6
+                type=pyrogram.enums.MessageEntityType.STRIKETHROUGH,
+                offset=0,
+                length=6,
             )
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_spoiler() -> None:
@@ -79,12 +98,20 @@ def test_markdown_unparse_spoiler() -> None:
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.SPOILER, offset=0, length=7
+                type=pyrogram.enums.MessageEntityType.SPOILER,
+                offset=0,
+                length=7,
             )
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_url() -> None:
@@ -101,7 +128,13 @@ def test_markdown_unparse_url() -> None:
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_emoji() -> None:
@@ -118,7 +151,13 @@ def test_markdown_unparse_emoji() -> None:
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_code() -> None:
@@ -127,12 +166,20 @@ def test_markdown_unparse_code() -> None:
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.CODE, offset=0, length=4
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=0,
+                length=4,
             )
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_pre() -> None:
@@ -147,12 +194,21 @@ for i in range(10):
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.PRE, offset=0, length=32, language="python"
+                type=pyrogram.enums.MessageEntityType.PRE,
+                offset=0,
+                length=32,
+                language="python",
             )
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_blockquote() -> None:
@@ -166,15 +222,25 @@ def test_markdown_unparse_blockquote() -> None:
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE, offset=0, length=10
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=10,
             ),
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE, offset=12, length=9
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=12,
+                length=9,
             ),
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_mixed() -> None:
@@ -186,27 +252,45 @@ def test_markdown_unparse_mixed() -> None:
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BOLD, offset=0, length=13
+                type=pyrogram.enums.MessageEntityType.BOLD,
+                offset=0,
+                length=13,
             ),
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.ITALIC, offset=7, length=6
+                type=pyrogram.enums.MessageEntityType.ITALIC,
+                offset=7,
+                length=6,
             ),
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.STRIKETHROUGH, offset=13, length=13
+                type=pyrogram.enums.MessageEntityType.STRIKETHROUGH,
+                offset=13,
+                length=13,
             ),
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.SPOILER, offset=21, length=5
+                type=pyrogram.enums.MessageEntityType.SPOILER,
+                offset=21,
+                length=5,
             ),
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.SPOILER, offset=26, length=10
+                type=pyrogram.enums.MessageEntityType.SPOILER,
+                offset=26,
+                length=10,
             ),
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.CODE, offset=40, length=10
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=40,
+                length=10,
             ),
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_no_entities() -> None:
@@ -214,7 +298,13 @@ def test_markdown_unparse_no_entities() -> None:
     text: str = "text"
     entities: list[pyrogram.types.MessageEntity] = []
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_markdown_unparse_html() -> None:
@@ -223,7 +313,9 @@ def test_markdown_unparse_html() -> None:
     entities = pyrogram.types.List(
         [
             pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.ITALIC, offset=0, length=19
+                type=pyrogram.enums.MessageEntityType.ITALIC,
+                offset=0,
+                length=19,
             )
         ]
     )
