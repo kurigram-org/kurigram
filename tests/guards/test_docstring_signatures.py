@@ -70,21 +70,6 @@ _RECEIVERS: Final[frozenset[str]] = frozenset({"self", "cls"})
 # Every type takes the client that parsed it, to back its bound methods; no type documents it.
 _CONSTRUCTOR_WIRING: Final[frozenset[str]] = frozenset({"client"})
 
-_AIOFILES: Final[str] = "in review: local file I/O moves to `aiofiles`"
-
-# Whole modules whose drifting entries sit beside a hunk of a branch in review, so a fix here
-#  would conflict with it. Fix the entries and drop the module once that branch lands;
-#  `test_every_exemption_still_names_a_module_that_drifts` fails on one with nothing to exempt.
-_EXEMPT: Final[dict[str, str]] = {
-    "pyrogram/types/input_content/input_media_animation.py": _AIOFILES,
-    "pyrogram/types/input_content/input_media_audio.py": _AIOFILES,
-    "pyrogram/types/input_content/input_media_document.py": _AIOFILES,
-    "pyrogram/types/input_content/input_media_live_photo.py": _AIOFILES,
-    "pyrogram/types/input_content/input_media_photo.py": _AIOFILES,
-    "pyrogram/types/input_content/input_media_video.py": _AIOFILES,
-    "pyrogram/types/input_content/input_media_voice_note.py": _AIOFILES,
-}
-
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class DocumentedParameter:
@@ -359,12 +344,8 @@ def marker_drift() -> list[Drift]:
     return [drift for found in documented_functions() for drift in block_marker_drift(found)]
 
 
-def not_exempt(drifts: list[Drift]) -> list[str]:
-    return sorted(str(drift) for drift in drifts if drift.module not in _EXEMPT)
-
-
 def test_every_documented_parameter_is_a_parameter_and_every_parameter_is_documented() -> None:
-    disagreeing = not_exempt(name_drift())
+    disagreeing = sorted(str(drift) for drift in name_drift())
 
     assert not disagreeing, "{} documented names disagree with their signature:\n{}".format(
         len(disagreeing),
@@ -373,29 +354,12 @@ def test_every_documented_parameter_is_a_parameter_and_every_parameter_is_docume
 
 
 def test_every_optional_marker_agrees_with_the_default() -> None:
-    disagreeing = not_exempt(marker_drift())
+    disagreeing = sorted(str(drift) for drift in marker_drift())
 
     assert not disagreeing, "{} markers disagree with their default:\n{}".format(
         len(disagreeing),
         "\n".join(disagreeing),
     )
-
-
-def test_every_exemption_still_names_a_module_that_drifts() -> None:
-    """An exemption whose pull request has merged silences a file that is now free."""
-    drifting = {drift.module for drift in name_drift() + marker_drift()}
-    stale = sorted(set(_EXEMPT) - drifting)
-
-    assert not stale, "{} exemptions have nothing left to exempt:\n{}".format(
-        len(stale),
-        "\n".join(stale),
-    )
-
-
-def test_every_exemption_names_a_module_that_exists() -> None:
-    missing = sorted(module for module in _EXEMPT if not (REPOSITORY_ROOT / module).is_file())
-
-    assert missing == []
 
 
 def test_the_sweep_reads_the_blocks_it_claims_to() -> None:

@@ -57,6 +57,9 @@ class InputMediaLivePhoto(InputMedia):
             pass a binary file-like object with its attribute “.name” set for in-memory uploads or
             pass an HTTP URL as a string for Telegram to get a video from the Internet.
 
+        thumb (``str`` | ``os.PathLike``, *optional*):
+            Accepted and ignored: the live photo is sent without a thumbnail.
+
         caption (``str``, *optional*):
             Caption of the video to be sent, 0-1024 characters.
             If not specified, the original caption is kept. Pass "" (empty string) to remove the caption.
@@ -65,7 +68,7 @@ class InputMediaLivePhoto(InputMedia):
             By default, texts are parsed using both Markdown and HTML styles.
             You can combine both syntaxes together.
 
-        caption_entities (List of :obj:`~pyrogram.types.MessageEntity`):
+        caption_entities (List of :obj:`~pyrogram.types.MessageEntity`, *optional*):
             List of special entities that appear in the caption, which can be specified instead of *parse_mode*.
 
         show_caption_above_media (``bool``, *optional*):
