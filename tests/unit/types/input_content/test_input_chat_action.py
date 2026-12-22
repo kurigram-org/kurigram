@@ -31,11 +31,11 @@ _INTERACTION: Final[str] = '{"v": 1, "a": [{"i": 1, "t": 0.0}]}'
 
 def test_the_base_action_refuses_to_write() -> None:
     with pytest.raises(NotImplementedError):
-        types.ChatAction().write()
+        types.InputChatAction().write()
 
 
 def test_emoji_interaction_writes_the_emoticon_the_message_and_the_payload() -> None:
-    action = types.ChatActionEmojiInteraction(
+    action = types.InputChatActionEmojiInteraction(
         "👍",
         message_id=1234,
         interaction=_INTERACTION,
@@ -52,7 +52,7 @@ def test_emoji_interaction_writes_the_emoticon_the_message_and_the_payload() -> 
 
 
 def test_emoji_interaction_seen_writes_only_the_emoticon() -> None:
-    result = types.ChatActionEmojiInteractionSeen("👍").write()
+    result = types.InputChatActionEmojiInteractionSeen("👍").write()
 
     assert type(result) is raw.types.SendMessageEmojiInteractionSeen
     assert result == raw.types.SendMessageEmojiInteractionSeen(emoticon="👍")

@@ -56,7 +56,7 @@ class SendChatAction:
     async def send_chat_action(
         self: pyrogram.Client,
         chat_id: int | str,
-        action: enums.ChatAction | types.ChatAction,
+        action: enums.ChatAction | types.InputChatAction,
         business_connection_id: str | None = None,
     ) -> bool:
         """Tell the other party that something is happening on your side.
@@ -69,10 +69,10 @@ class SendChatAction:
                 For your personal cloud (Saved Messages) you can simply use "me" or "self".
                 For a contact that exists in your Telegram address book you can use his phone number (str).
 
-            action (:obj:`~pyrogram.enums.ChatAction` | :obj:`~pyrogram.types.ChatAction`):
+            action (:obj:`~pyrogram.enums.ChatAction` | :obj:`~pyrogram.types.InputChatAction`):
                 Type of action to broadcast. An enum member sends an action without fields;
-                a :obj:`~pyrogram.types.ChatAction` instance sends one that needs them, such as
-                :obj:`~pyrogram.types.ChatActionEmojiInteraction`.
+                a :obj:`~pyrogram.types.InputChatAction` instance sends one that needs them, such as
+                :obj:`~pyrogram.types.InputChatActionEmojiInteraction`.
 
             business_connection_id (``str``, *optional*):
                 Unique identifier of the business connection on behalf of which the message will be sent.
@@ -94,7 +94,7 @@ class SendChatAction:
                 # Report two taps on an animated emoji sent in message 1234
                 await app.send_chat_action(
                     chat_id,
-                    types.ChatActionEmojiInteraction(
+                    types.InputChatActionEmojiInteraction(
                         "👍",
                         message_id=1234,
                         interaction='{"v": 1, "a": [{"i": 1, "t": 0.0}, {"i": 3, "t": 0.4}]}',
@@ -102,7 +102,7 @@ class SendChatAction:
                 )
 
                 # Acknowledge the animation the other party sent back
-                await app.send_chat_action(chat_id, types.ChatActionEmojiInteractionSeen("👍"))
+                await app.send_chat_action(chat_id, types.InputChatActionEmojiInteractionSeen("👍"))
 
                 # Cancel any current chat action
                 await app.send_chat_action(chat_id, enums.ChatAction.CANCEL)

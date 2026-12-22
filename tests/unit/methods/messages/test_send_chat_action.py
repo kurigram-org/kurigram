@@ -90,7 +90,7 @@ async def test_a_chat_action_instance_is_sent_as_it_writes_itself() -> None:
 
     result = await client.send_chat_action(
         chat_id=7,
-        action=types.ChatActionEmojiInteraction(
+        action=types.InputChatActionEmojiInteraction(
             "👍",
             message_id=1234,
             interaction=_INTERACTION,

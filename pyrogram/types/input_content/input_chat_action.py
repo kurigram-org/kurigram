@@ -25,22 +25,22 @@ from pyrogram import raw
 from ..object import Object
 
 
-class ChatAction(Object):
+class InputChatAction(Object):
     """Content of a chat action that carries fields, sent with :meth:`~pyrogram.Client.send_chat_action`.
 
     An action without fields is a :obj:`~pyrogram.enums.ChatAction` member instead.
 
     It should be one of:
 
-    - :obj:`~pyrogram.types.ChatActionEmojiInteraction`
-    - :obj:`~pyrogram.types.ChatActionEmojiInteractionSeen`
+    - :obj:`~pyrogram.types.InputChatActionEmojiInteraction`
+    - :obj:`~pyrogram.types.InputChatActionEmojiInteractionSeen`
     """
 
     def write(self) -> raw.base.SendMessageAction:
         raise NotImplementedError
 
 
-class ChatActionEmojiInteraction(ChatAction):
+class InputChatActionEmojiInteraction(InputChatAction):
     """Interacting with an animated emoji.
 
     Parameters:
@@ -78,7 +78,7 @@ class ChatActionEmojiInteraction(ChatAction):
         )
 
 
-class ChatActionEmojiInteractionSeen(ChatAction):
+class InputChatActionEmojiInteractionSeen(InputChatAction):
     """Watched an animated emoji interaction.
 
     Parameters:

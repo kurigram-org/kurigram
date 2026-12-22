@@ -8333,7 +8333,7 @@ class Message(Object, Update):
 
     async def reply_chat_action(
         self,
-        action: enums.ChatAction | types.ChatAction,
+        action: enums.ChatAction | types.InputChatAction,
     ) -> bool:
         """Shortcut for method :obj:`~pyrogram.Client.send_chat_action` will automatically fill method attributes:
 
@@ -8341,10 +8341,10 @@ class Message(Object, Update):
         * business_connection_id
 
         Parameters:
-            action (:obj:`~pyrogram.enums.ChatAction` | :obj:`~pyrogram.types.ChatAction`):
+            action (:obj:`~pyrogram.enums.ChatAction` | :obj:`~pyrogram.types.InputChatAction`):
                 Type of action to broadcast. An enum member sends an action without fields;
-                a :obj:`~pyrogram.types.ChatAction` instance sends one that needs them, such as
-                :obj:`~pyrogram.types.ChatActionEmojiInteraction`.
+                a :obj:`~pyrogram.types.InputChatAction` instance sends one that needs them, such as
+                :obj:`~pyrogram.types.InputChatActionEmojiInteraction`.
 
         Returns:
             ``bool``: On success, True is returned.
