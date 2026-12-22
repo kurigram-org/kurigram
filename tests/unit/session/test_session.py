@@ -1272,6 +1272,36 @@ async def test_a_readable_answer_beside_an_unreadable_one_leaves_its_request_wai
     assert isinstance(unreadable_result.exception, UnknownConstructorError)
 
 
+async def test_an_unknown_message_shaped_like_a_container_fails_no_request() -> None:
+    session = _started_session()
+    request_id = await session.msg_factory.allocate_message_identity()
+    result = Result()
+    session.results[request_id] = result
+
+    unreadable_answer = await _unreadable_answer(
+        session=session,
+        request_id=request_id,
+        in_container=False,
+    )
+
+    # Read as a container, the body after the constructor is one message answering
+    #  `request_id`.
+    unknown_message = await _written_server_message(
+        session=session,
+        body=Int(_UNKNOWN_CONSTRUCTOR, False) + Int(1) + unreadable_answer,
+    )
+
+    await session.handle_packet(
+        _seal_as_server(
+            unknown_message,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    assert not result.event.is_set()
+
+
 async def test_a_bad_msg_notification_answer_is_raised_not_returned() -> None:
     session = _started_session()
     session.connection = AnsweringConnection(
