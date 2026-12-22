@@ -61,7 +61,7 @@ def _tag(
     attributes: Mapping[str, _AttributeValue] | None = None,
 ) -> str:
     rendered = "".join(
-        f" {key}" if value is True else f' {key}="{escape(str(value), quote=True)}"'
+        f" {key}" if value is True else f' {key}="{_attribute(value)}"'
         for key, value in (attributes or {}).items()
         if value is not None and value is not False
     )
@@ -70,6 +70,11 @@ def _tag(
         return f"<{name}{rendered}/>"
 
     return f"<{name}{rendered}>{content}</{name}>"
+
+
+def _attribute(value: _AttributeValue) -> str:
+    # A raw newline in a tag would end a Markdown heading, and a blank line any block.
+    return escape(str(value), quote=True).replace("\n", "&#10;")
 
 
 def _entities(text: str) -> str:
@@ -100,10 +105,15 @@ def _verbatim(
     *,
     syntax: _Syntax,
 ) -> str:
-    # Code and formulas keep their newlines and backslashes as written.
+    # Code and formulas keep their newlines and backslashes as written. Inside
+    #  Markdown a newline is an entity: a raw one ends a heading or list item,
+    #  and a blank line ends any block, HTML blocks such as `<p>` included.
     text = escape(text, quote=False)
 
-    return text if syntax is _Syntax.HTML else _entities(text)
+    if syntax is _Syntax.HTML:
+        return text
+
+    return _entities(text).replace("\n", "&#10;")
 
 
 def _longest_backtick_run(text: str) -> int:
@@ -1205,7 +1215,7 @@ class RichMessageSerializer:
             ]
 
             # Inline HTML in cells safely handles pipes in code and links too.
-            if any("|" in value.replace("\\|", "") or "\n" in value for value in values):
+            if any("|" in value.replace("\\|", "") for value in values):
                 return None
 
             lines.append(f"| {' | '.join(values)} |")

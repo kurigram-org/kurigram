@@ -808,7 +808,7 @@ def test_markdown_falls_back_to_html_where_markdown_cannot_say_it(
         ),
         pytest.param(
             types.RichTextCode(text="a*b*\nc"),
-            "<code>a&#42;b&#42;\nc</code>",
+            "<code>a&#42;b&#42;&#10;c</code>",
             id="code-with-newline",
         ),
         pytest.param(
@@ -831,6 +831,81 @@ def test_markdown_protects_code_and_formula_content(
     expected: str,
 ) -> None:
     assert _message([types.RichBlockParagraph(text=text)]).markdown == expected
+
+
+# A raw newline would end the heading or list item, and a blank line the paragraph.
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        pytest.param(
+            types.RichBlockSectionHeading(
+                text=["Title ", types.RichTextCode(text="a\nb")],
+                size=2,
+            ),
+            "## Title <code>a&#10;b</code>",
+            id="heading-with-code",
+        ),
+        pytest.param(
+            types.RichBlockSectionHeading(
+                text=["f ", types.RichTextMathematicalExpression(expression="a\nb")],
+                size=1,
+            ),
+            "# f <tg-math>a&#10;b</tg-math>",
+            id="heading-with-formula",
+        ),
+        pytest.param(
+            types.RichBlockSectionHeading(
+                text=types.RichTextUrl(
+                    text="u",
+                    url="https://t.me/a\nb",
+                ),
+                size=2,
+            ),
+            '## <a href="https://t.me/a&#10;b">u</a>',
+            id="heading-with-link-address",
+        ),
+        pytest.param(
+            types.RichBlockParagraph(text=["x ", types.RichTextCode(text="a\n\nb")]),
+            "x <code>a&#10;&#10;b</code>",
+            id="paragraph-with-code",
+        ),
+        pytest.param(
+            types.RichBlockList(
+                items=[
+                    types.RichBlockListItem(
+                        label="•",
+                        blocks=[
+                            types.RichBlockParagraph(text=["x ", types.RichTextCode(text="a\n\nb")])
+                        ],
+                    )
+                ]
+            ),
+            "- x <code>a&#10;&#10;b</code>",
+            id="list-item-with-code",
+        ),
+        pytest.param(
+            types.RichBlockTable(
+                cells=[
+                    [
+                        types.RichBlockTableCell(
+                            text="h",
+                            is_header=True,
+                        ),
+                    ],
+                    [types.RichBlockTableCell(text=types.RichTextCode(text="a\nb"))],
+                ]
+            ),
+            "| h |\n| :--- |\n| <code>a&#10;b</code> |",
+            id="table-cell-with-code",
+        ),
+    ],
+)
+def test_markdown_keeps_a_newline_in_code_inside_its_block(
+    *,
+    block: types.RichBlock,
+    expected: str,
+) -> None:
+    assert _message([block]).markdown == expected
 
 
 def test_html_keeps_code_and_formula_content_literal() -> None:
@@ -1168,19 +1243,6 @@ def test_markdown_warns_once_per_unsupported_node(*, block: types.RichBlock) -> 
             ],
             '<table><tr><th>h</th></tr><tr><td align="center">c</td></tr></table>',
             id="body-cell-aligned-unlike-its-header",
-        ),
-        pytest.param(
-            [
-                [
-                    types.RichBlockTableCell(
-                        text="h",
-                        is_header=True,
-                    ),
-                ],
-                [types.RichBlockTableCell(text=types.RichTextCode(text="a\nb"))],
-            ],
-            "<table><tr><th>h</th></tr><tr><td><code>a\nb</code></td></tr></table>",
-            id="code-cell-with-a-newline",
         ),
     ],
 )
