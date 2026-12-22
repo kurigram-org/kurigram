@@ -115,12 +115,14 @@ def test_the_sweep_reads_both_halves_of_what_it_asks() -> None:
     assert (
         path_line_citations("# `keyboardButtonStyle` in `compiler/api/source/main_api.tl`\n") == []
     )
+
     assert (
         path_line_citations(
             "# https://github.com/tdlib/td/blob/d1085f9cebc5a62379991ae1652673954f229c1f/td/mtproto/TlsInit.cpp#L253\n"
         )
         == []
     )
+
     assert path_line_citations("# https://proxy.example.com:1080/path\n") == []
     # Any scheme is a URL, and a proxy one is the likeliest to carry a port.
     assert path_line_citations("# socks5://proxy.example.com:1080\n") == []
