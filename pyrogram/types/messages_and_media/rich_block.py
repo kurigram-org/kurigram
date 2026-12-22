@@ -683,7 +683,7 @@ class RichBlockListItem(RichBlock):
         documents: dict[int, raw.base.Document] | None = None,
         users: dict[int, raw.base.User] | None = None,
         chats: dict[int, raw.base.Chat] | None = None,
-    ) -> RichBlockListItem:
+    ) -> RichBlockListItem | RichBlockUnsupported:
         if isinstance(list_item, raw.types.PageListItemBlocks):
             blocks = types.List(
                 [
@@ -873,11 +873,12 @@ class RichBlockList(RichBlock):
     """A list of blocks, corresponding to the HTML tag ``<ul>`` or ``<ol>`` with multiple nested tags ``<li>``.
 
     Parameters:
-        items (List of :obj:`pyrogram.types.RichBlockListItem`):
-            Items of the list.
+        items (List of :obj:`~pyrogram.types.RichBlockListItem` | :obj:`~pyrogram.types.RichBlockUnsupported`):
+            Items of the list; an item of a kind the library cannot represent is a
+            :obj:`~pyrogram.types.RichBlockUnsupported`.
     """
 
-    def __init__(self, items: list[types.RichBlockListItem]):
+    def __init__(self, items: list[types.RichBlockListItem | types.RichBlockUnsupported]) -> None:
         super().__init__()
 
         self.items = items
