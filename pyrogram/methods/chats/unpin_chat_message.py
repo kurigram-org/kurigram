@@ -1,32 +1,34 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import errors, raw
 
 
 class UnpinChatMessage:
     async def unpin_chat_message(
         self: pyrogram.Client,
         chat_id: int | str,
-        message_id: int = 0,
+        message_id: int | None = None,
         business_connection_id: str | None = None,
     ) -> bool:
         """Unpin a message in a group, channel or your own chat.
@@ -54,10 +56,24 @@ class UnpinChatMessage:
 
                 await app.unpin_chat_message(chat_id, message_id)
         """
+        peer = await self.resolve_peer(chat_id)
+
+        if message_id is None and not business_connection_id:
+            if isinstance(peer, raw.types.InputPeerChannel):
+                r = await self.invoke(raw.functions.channels.GetFullChannel(channel=peer))
+                message_id = r.full_chat.pinned_msg_id
+            elif isinstance(peer, raw.types.InputPeerChat):
+                r = await self.invoke(raw.functions.messages.GetFullChat(chat_id=peer.chat_id))
+                message_id = r.full_chat.pinned_msg_id
+            else:
+                r = await self.invoke(raw.functions.users.GetFullUser(id=peer))
+                message_id = r.full_user.pinned_msg_id
+
+            if not message_id:
+                raise errors.MessageIdInvalid
+
         await self.invoke(
-            raw.functions.messages.UpdatePinnedMessage(
-                peer=await self.resolve_peer(chat_id), id=message_id, unpin=True
-            ),
+            raw.functions.messages.UpdatePinnedMessage(peer=peer, id=message_id, unpin=True),
             business_connection_id=business_connection_id,
         )
 

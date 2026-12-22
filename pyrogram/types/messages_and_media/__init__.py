@@ -235,8 +235,34 @@ from .widget import Widget
 from .web_app_data import WebAppData
 from .web_page import WebPage
 from .write_access_allowed import WriteAccessAllowed
+from .newsfeed import (
+    NewsfeedPosition,
+    NewsfeedItemMessage,
+    NewsfeedItemMessageAlbum,
+    NewsfeedItemInterestCategories,
+    NewsfeedRecommendations,
+    NewsfeedInterestCategory,
+    NewsfeedInterestCategories,
+)
+from .newsfeed_sponsored_messages import (
+    NewsfeedSponsoredMessage,
+    NewsfeedSponsoredMessages,
+    SponsoredMessageReportOption,
+    SponsoredMessageReportResult,
+)
 
 __all__ = [
+    "NewsfeedSponsoredMessage",
+    "NewsfeedSponsoredMessages",
+    "SponsoredMessageReportOption",
+    "SponsoredMessageReportResult",
+    "NewsfeedPosition",
+    "NewsfeedItemMessage",
+    "NewsfeedItemMessageAlbum",
+    "NewsfeedItemInterestCategories",
+    "NewsfeedRecommendations",
+    "NewsfeedInterestCategory",
+    "NewsfeedInterestCategories",
     "TonConnectRequestState",
     "TonConnectRequestStatePending",
     "TonConnectRequestStateAccepted",

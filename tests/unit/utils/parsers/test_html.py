@@ -18,9 +18,12 @@
 
 from __future__ import annotations as _annotations
 
+from typing import NoReturn
+
 import pytest
 
 import pyrogram
+from pyrogram.errors import PeerIdInvalid
 from pyrogram.utils.parsers.html import HTML
 
 
@@ -253,6 +256,24 @@ def test_html_unparse_no_entities() -> None:
     assert HTML.unparse(text=text, entities=entities) == expected
 
 
+def test_html_unparse_drops_an_empty_entity() -> None:
+    entities = [
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.BOLD,
+            offset=1,
+            length=0,
+        ),
+    ]
+
+    assert (
+        HTML.unparse(
+            text="ab",
+            entities=entities,
+        )
+        == "ab"
+    )
+
+
 def test_html_unparse_escapes_the_text_outside_every_entity() -> None:
     expected: str = "&lt;a&gt; <b>&lt;b&gt;</b> &lt;c&gt;"
     text: str = "<a> <b> <c>"
@@ -296,7 +317,70 @@ def test_html_unparse_takes_entities_positionally() -> None:
 
 
 # The parse side. `HTML.parse` needs a client only to resolve a `tg://user` mention,
-#  so `None` is enough for everything below.
+#  so every test past the two mention tests passes `None`.
+
+
+async def test_html_parse_resolves_a_mention_through_the_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = pyrogram.Client(
+        name="html_parse_mention",
+        in_memory=True,
+    )
+    resolved: list[int | str] = []
+
+    async def resolve_peer(peer_id: int | str) -> pyrogram.raw.types.InputPeerUser:
+        resolved.append(peer_id)
+
+        return pyrogram.raw.types.InputPeerUser(
+            user_id=123,
+            access_hash=456,
+        )
+
+    monkeypatch.setattr(client, "resolve_peer", resolve_peer)
+
+    parsed = await HTML(client).parse('<a href="tg://user?id=123">x</a>')
+
+    assert resolved == [123]
+    assert parsed["message"] == "x"
+    assert [repr(entity) for entity in parsed["entities"]] == [
+        repr(
+            pyrogram.raw.types.InputMessageEntityMentionName(
+                offset=0,
+                length=1,
+                user_id=pyrogram.raw.types.InputPeerUser(
+                    user_id=123,
+                    access_hash=456,
+                ),
+            )
+        ),
+    ]
+
+
+async def test_html_parse_drops_a_mention_the_client_cannot_resolve(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = pyrogram.Client(
+        name="html_parse_mention",
+        in_memory=True,
+    )
+
+    async def resolve_peer(peer_id: int | str) -> NoReturn:
+        raise PeerIdInvalid
+
+    monkeypatch.setattr(client, "resolve_peer", resolve_peer)
+
+    parsed = await HTML(client).parse('<a href="tg://user?id=123">x</a> <b>y</b>')
+
+    assert parsed["message"] == "x y"
+    assert [repr(entity) for entity in parsed["entities"]] == [
+        repr(
+            pyrogram.raw.types.MessageEntityBold(
+                offset=2,
+                length=1,
+            )
+        ),
+    ]
 
 
 async def test_html_parse_spoiler() -> None:
@@ -590,6 +674,55 @@ async def test_html_crossed_entities_round_trip() -> None:
             pyrogram.raw.types.MessageEntityItalic(
                 offset=3,
                 length=7,
+            )
+        ),
+    ]
+
+
+async def test_html_crossed_entity_closing_where_a_same_type_entity_opens_round_trip() -> None:
+    entities = [
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.BOLD,
+            offset=0,
+            length=5,
+        ),
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.ITALIC,
+            offset=3,
+            length=5,
+        ),
+        pyrogram.types.MessageEntity(
+            type=pyrogram.enums.MessageEntityType.BOLD,
+            offset=5,
+            length=2,
+        ),
+    ]
+
+    parsed = await HTML(None).parse(
+        HTML.unparse(
+            text="abcdefghij",
+            entities=entities,
+        )
+    )
+
+    assert parsed["message"] == "abcdefghij"
+    assert [repr(entity) for entity in parsed["entities"]] == [
+        repr(
+            pyrogram.raw.types.MessageEntityBold(
+                offset=0,
+                length=5,
+            )
+        ),
+        repr(
+            pyrogram.raw.types.MessageEntityItalic(
+                offset=3,
+                length=5,
+            )
+        ),
+        repr(
+            pyrogram.raw.types.MessageEntityBold(
+                offset=5,
+                length=2,
             )
         ),
     ]

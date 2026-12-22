@@ -304,7 +304,11 @@ def _advance_line_prefix(
 _BACKSLASH_PAIR_RE: Final[re.Pattern[str]] = re.compile(r"(\\.)")
 
 
-def _escape(line: str, *, strict: bool) -> str:
+def _escape(
+    line: str,
+    *,
+    strict: bool,
+) -> str:
     if not strict:
         return line
 
@@ -316,20 +320,32 @@ def _escape(line: str, *, strict: bool) -> str:
     return "".join(piece if index % 2 else html.escape(piece) for index, piece in enumerate(pieces))
 
 
-def _strip_marker(line: str, *, marker: str) -> str:
+def _strip_marker(
+    line: str,
+    *,
+    marker: str,
+) -> str:
     if not line.startswith(marker):
         return line
 
     return line[len(marker) :].removeprefix(" ")
 
 
-def _blockquote(lines: list[str], *, expandable: bool) -> str:
+def _blockquote(
+    lines: list[str],
+    *,
+    expandable: bool,
+) -> str:
     attribute = " expandable" if expandable else ""
 
     return f"<blockquote{attribute}>{chr(10).join(lines)}</blockquote>"
 
 
-def _wrap_blockquotes(text: str, *, strict: bool) -> str:
+def _wrap_blockquotes(
+    text: str,
+    *,
+    strict: bool,
+) -> str:
     """Every quoted run becomes one `<blockquote>`, and in strict mode the text is escaped.
 
     `split` rather than `splitlines`, which drops a trailing newline and shifts every offset
@@ -399,12 +415,11 @@ def _wrap_blockquotes(text: str, *, strict: bool) -> str:
                 continue
 
             end_markers += 1
-            quoted.append(
-                _escape(
-                    content[: -len(BLOCKQUOTE_EXPANDABLE_END)],
-                    strict=strict,
-                )
+            last_line = _escape(
+                content[: -len(BLOCKQUOTE_EXPANDABLE_END)],
+                strict=strict,
             )
+            quoted.append(last_line)
             lines.append(_blockquote(quoted, expandable=True))
 
             quoted = []
@@ -447,7 +462,12 @@ def _spoiler_delimiter_ends(text: str) -> list[int]:
     return ends
 
 
-def _fixed_width_run(text: str, *, delimiter: str, position: int) -> list[re.Match[str]]:
+def _fixed_width_run(
+    text: str,
+    *,
+    delimiter: str,
+    position: int,
+) -> list[re.Match[str]]:
     """The matches of a fixed-width run up to its closing delimiter, or none if none closes it."""
     run: list[re.Match[str]] = []
 
@@ -561,7 +581,12 @@ def _fixed_width_spans(
     return spans
 
 
-def _link_markup(label: str, *, url: str, image: bool) -> str | None:
+def _link_markup(
+    label: str,
+    *,
+    url: str,
+    image: bool,
+) -> str | None:
     """The HTML a `[label](url)` pair becomes, or `None` where it is not markup at all."""
     if not image:
         entity = types.MessageEntity(
@@ -618,7 +643,11 @@ def _link_markup(label: str, *, url: str, image: bool) -> str | None:
     return None
 
 
-def _delimiter_entity(spec: EntitySpec, *, language: str) -> types.MessageEntity:
+def _delimiter_entity(
+    spec: EntitySpec,
+    *,
+    language: str,
+) -> types.MessageEntity:
     return types.MessageEntity(
         type=spec.type,
         offset=0,
@@ -1067,14 +1096,21 @@ def _write(
 
 
 class Markdown:
-    def __init__(self, client: pyrogram.Client | None):
+    def __init__(self, client: pyrogram.Client | None) -> None:
         self.html = HTML(client)
 
-    async def parse(self, text: str, strict: bool = False) -> dict:
+    async def parse(
+        self,
+        text: str,
+        strict: bool = False,
+    ) -> dict:
         return await self.html.parse(_convert_inline(_wrap_blockquotes(text, strict=strict)))
 
     @staticmethod
-    def unparse(text: str, entities: list[types.MessageEntity]) -> str:
+    def unparse(
+        text: str,
+        entities: list[types.MessageEntity],
+    ) -> str:
         text = utils.add_surrogates(text)
 
         return _write(text, entities=_writable(entities, text=text))
