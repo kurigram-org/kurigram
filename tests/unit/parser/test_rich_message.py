@@ -1355,3 +1355,38 @@ async def test_an_ordered_item_without_a_label_is_a_plain_list_item() -> None:
 
     assert rich.html == '<ol><li type="1"><p>a</p></li></ol>'
     assert rich.markdown == rich.html
+
+
+@pytest.mark.parametrize("container", ["ordered-list", "credited-quote", "details"])
+def test_markdown_html_block_preserves_verbatim_blank_lines(container):
+    children = [
+        types.RichBlockParagraph(
+            text=[
+                "x ",
+                types.RichTextCode(text="a\n\nb"),
+                types.RichTextMathematicalExpression(expression="c\n\nd"),
+            ]
+        ),
+        types.RichBlockPreformatted(text="e\n\nf", language="python"),
+        types.RichBlockMathematicalExpression(expression="g\n\nh"),
+    ]
+    if container == "ordered-list":
+        block = types.RichBlockList(
+            items=[types.RichBlockListItem(label="1.", value=1, blocks=children)]
+        )
+    elif container == "credited-quote":
+        block = types.RichBlockBlockQuotation(blocks=children, credit="Author")
+    else:
+        block = types.RichBlockDetails(summary="More", blocks=children)
+
+    rich = _message([block])
+    for tag, first, second in (
+        ("code", "a", "b"),
+        ("tg-math", "c", "d"),
+        ("code", "e", "f"),
+        ("tg-math-block", "g", "h"),
+    ):
+        assert f"{first}&#10;&#10;{second}</{tag}>" in rich.markdown
+        assert f"{first}\n\n{second}</{tag}>" in rich.html
+
+    assert "\n\n" not in rich.markdown

@@ -33,6 +33,8 @@ _MARKDOWN_ALIGNMENT: Final[dict[str, str]] = {
 class _Syntax(Enum):
     MARKDOWN = "markdown"
     HTML = "html"
+    # Block markup embedded in Markdown still needs verbatim newlines escaped.
+    BLOCK_HTML = "block_html"
     # HTML inside Markdown: Telegram parses Markdown punctuation in it, so literals need entities.
     INLINE_HTML = "inline_html"
 
@@ -51,7 +53,11 @@ class _ButtonAction(Enum):
 
 
 def _as_html(syntax: _Syntax) -> _Syntax:
-    return _Syntax.HTML if syntax is _Syntax.HTML else _Syntax.INLINE_HTML
+    return _Syntax.INLINE_HTML if syntax is _Syntax.MARKDOWN else syntax
+
+
+def _as_block_html(syntax: _Syntax) -> _Syntax:
+    return _Syntax.HTML if syntax is _Syntax.HTML else _Syntax.BLOCK_HTML
 
 
 def _tag(
@@ -113,7 +119,10 @@ def _verbatim(
     if syntax is _Syntax.HTML:
         return text
 
-    return _entities(text).replace("\n", "&#10;")
+    if syntax is not _Syntax.BLOCK_HTML:
+        text = _entities(text)
+
+    return text.replace("\n", "&#10;")
 
 
 def _longest_backtick_run(text: str) -> int:
@@ -212,7 +221,7 @@ class RichMessageSerializer:
             # CommonMark joins two Markdown lists separated only by a blank line into one.
             part = self.block(
                 block,
-                syntax=_Syntax.HTML if is_list and follows_list else syntax,
+                syntax=_Syntax.BLOCK_HTML if is_list and follows_list else syntax,
                 path=f"{path}[{index}]",
             )
 
@@ -625,6 +634,7 @@ class RichMessageSerializer:
         self,
         node: types.RichBlockCaption | types.RichText | None,
         *,
+        syntax: _Syntax,
         path: str,
         tag: str = "figcaption",
     ) -> str:
@@ -632,15 +642,15 @@ class RichMessageSerializer:
         if isinstance(node, types.RichBlockCaption):
             content = self.text(
                 node.text,
-                syntax=_Syntax.HTML,
+                syntax=_as_block_html(syntax),
                 path=f"{path}.text",
             )
 
-            content += self.cite(node, path=path)
+            content += self.cite(node, syntax=syntax, path=path)
         else:
             content = self.text(
                 node,
-                syntax=_Syntax.HTML,
+                syntax=_as_block_html(syntax),
                 path=path,
             )
 
@@ -654,11 +664,12 @@ class RichMessageSerializer:
         | types.RichBlockExpandableBlockQuotation
         | types.RichBlockPullQuotation,
         *,
+        syntax: _Syntax,
         path: str,
     ) -> str:
         content = self.text(
             node.credit,
-            syntax=_Syntax.HTML,
+            syntax=_as_block_html(syntax),
             path=f"{path}.credit",
         )
 
@@ -697,7 +708,7 @@ class RichMessageSerializer:
                     "p",
                     content=self.text(
                         node.text,
-                        syntax=_Syntax.HTML,
+                        syntax=_as_block_html(syntax),
                         path=text_path,
                     ),
                 )
@@ -742,7 +753,7 @@ class RichMessageSerializer:
         if kind is types.RichBlockMathematicalExpression:
             return _tag(
                 "tg-math-block",
-                content=escape(node.expression, quote=False),
+                content=_verbatim(node.expression, syntax=_as_block_html(syntax)),
             )
 
         if kind in (types.RichBlockFooter, types.RichBlockThinking):
@@ -750,7 +761,7 @@ class RichMessageSerializer:
                 "footer" if kind is types.RichBlockFooter else "tg-thinking",
                 content=self.text(
                     node.text,
-                    syntax=_Syntax.HTML,
+                    syntax=_as_block_html(syntax),
                     path=text_path,
                 ),
             )
@@ -766,7 +777,7 @@ class RichMessageSerializer:
             content = "".join(
                 self.button(
                     button,
-                    syntax=_Syntax.HTML,
+                    syntax=_as_block_html(syntax),
                     path=f"{path}.buttons[{index}]",
                 )
                 for index, button in enumerate(node.buttons)
@@ -781,11 +792,11 @@ class RichMessageSerializer:
         if kind is types.RichBlockExpandableBlockQuotation:
             content = self.text(
                 node.text,
-                syntax=_Syntax.HTML,
+                syntax=_as_block_html(syntax),
                 path=text_path,
             )
 
-            content += self.cite(node, path=path)
+            content += self.cite(node, syntax=syntax, path=path)
 
             return _tag(
                 "blockquote",
@@ -796,11 +807,11 @@ class RichMessageSerializer:
         if kind is types.RichBlockPullQuotation:
             content = self.text(
                 node.text,
-                syntax=_Syntax.HTML,
+                syntax=_as_block_html(syntax),
                 path=text_path,
             )
 
-            content += self.cite(node, path=path)
+            content += self.cite(node, syntax=syntax, path=path)
 
             return _tag("aside", content=content)
 
@@ -814,7 +825,7 @@ class RichMessageSerializer:
             content = _tag("summary", content=summary)
             content += self.blocks(
                 node.blocks,
-                syntax=_Syntax.HTML,
+                syntax=_as_block_html(syntax),
                 path=f"{path}.blocks",
             )
 
@@ -827,11 +838,11 @@ class RichMessageSerializer:
         if kind in (types.RichBlockCollage, types.RichBlockSlideshow):
             content = self.blocks(
                 node.blocks,
-                syntax=_Syntax.HTML,
+                syntax=_as_block_html(syntax),
                 path=f"{path}.blocks",
             )
 
-            content += self.caption(node.caption, path=f"{path}.caption")
+            content += self.caption(node.caption, syntax=syntax, path=f"{path}.caption")
 
             return _tag(
                 "tg-collage" if kind is types.RichBlockCollage else "tg-slideshow",
@@ -861,6 +872,7 @@ class RichMessageSerializer:
 
             return self.caption(
                 node.caption,
+                syntax=syntax,
                 path=f"{path}.caption",
                 tag="p",
             )
@@ -875,7 +887,7 @@ class RichMessageSerializer:
                 },
             )
 
-            caption = self.caption(node.caption, path=f"{path}.caption")
+            caption = self.caption(node.caption, syntax=syntax, path=f"{path}.caption")
 
             return _tag("figure", content=content + caption) if caption else content
 
@@ -900,7 +912,7 @@ class RichMessageSerializer:
         syntax: _Syntax,
     ) -> str:
         if syntax is not _Syntax.MARKDOWN or any(character in language for character in "`\r\n"):
-            code = escape(content, quote=False)
+            code = _verbatim(content, syntax=_as_block_html(syntax))
 
             if language:
                 code = _tag(
@@ -922,13 +934,13 @@ class RichMessageSerializer:
         syntax: _Syntax,
         path: str,
     ) -> str:
-        cite = self.cite(node, path=path)
+        cite = self.cite(node, syntax=syntax, path=path)
         blocks_path = f"{path}.blocks"
 
         if syntax is not _Syntax.MARKDOWN or cite:
             content = self.blocks(
                 node.blocks,
-                syntax=_Syntax.HTML,
+                syntax=_as_block_html(syntax),
                 path=blocks_path,
             )
 
@@ -976,7 +988,7 @@ class RichMessageSerializer:
 
         source = f"tg://{scheme}?id={alias}"
         spoiler = getattr(node, "has_spoiler", None)
-        caption = self.caption(node.caption, path=f"{path}.caption")
+        caption = self.caption(node.caption, syntax=syntax, path=f"{path}.caption")
 
         if syntax is _Syntax.MARKDOWN and not caption and not spoiler:
             return f"![]({source})"
@@ -1060,6 +1072,7 @@ class RichMessageSerializer:
             list_item = self._html_list_item(
                 item,
                 is_ordered=is_ordered,
+                syntax=syntax,
                 path=item_path,
             )
 
@@ -1094,11 +1107,12 @@ class RichMessageSerializer:
         item: types.RichBlockListItem,
         *,
         is_ordered: bool,
+        syntax: _Syntax,
         path: str,
     ) -> str:
         content = self.blocks(
             item.blocks,
-            syntax=_Syntax.HTML,
+            syntax=_as_block_html(syntax),
             path=f"{path}.blocks",
         )
 
@@ -1137,6 +1151,7 @@ class RichMessageSerializer:
     ) -> str:
         caption = self.caption(
             node.caption,
+            syntax=syntax,
             path=f"{path}.caption",
             tag="caption",
         )
@@ -1156,6 +1171,7 @@ class RichMessageSerializer:
             cells = (
                 self._html_table_cell(
                     cell,
+                    syntax=syntax,
                     path=f"{path}.cells[{row_index}][{column_index}]",
                 )
                 for column_index, cell in enumerate(row)
@@ -1230,6 +1246,7 @@ class RichMessageSerializer:
         self,
         cell: types.RichBlockTableCell,
         *,
+        syntax: _Syntax,
         path: str,
     ) -> str:
         if type(cell) is not types.RichBlockTableCell:
@@ -1241,7 +1258,7 @@ class RichMessageSerializer:
             "th" if cell.is_header else "td",
             content=self.text(
                 cell.text,
-                syntax=_Syntax.HTML,
+                syntax=_as_block_html(syntax),
                 path=f"{path}.text",
             ),
             attributes={
