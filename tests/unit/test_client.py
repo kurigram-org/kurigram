@@ -208,6 +208,7 @@ async def receiving_client(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Cl
         name="updates_probe",
         in_memory=True,
     )
+
     await client.storage.open()
 
     # `resolve_peer()` refuses a client that is not connected, and the dispatcher's gate is
@@ -292,6 +293,7 @@ async def test_a_channel_difference_lost_to_the_network_still_dispatches_the_bat
     assert [type(query) for query in invoke.queries] == [
         raw.functions.updates.GetChannelDifference,
     ]
+
     assert _queued_updates(receiving_client) == [channel_message, typing]
     assert caplog.record_tuples == [
         (

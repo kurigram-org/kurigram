@@ -53,10 +53,10 @@ from pyrogram.errors import (
     ChannelPrivate,
     PersistentTimestampInvalid,
     PersistentTimestampOutdated,
+    RPCError,
     SessionPasswordNeeded,
     Unauthorized,
     VolumeLocNotFound,
-    RPCError,
 )
 from pyrogram.handlers.handler import Handler
 from pyrogram.methods import Methods
@@ -935,7 +935,7 @@ class Client(Methods):
 
         return is_min
 
-    async def handle_updates(self, updates: raw.base.Updates) -> None:
+    async def handle_updates(self, updates):
         self.last_update_time = datetime.now()
 
         if isinstance(updates, (raw.types.Updates, raw.types.UpdatesCombined)):

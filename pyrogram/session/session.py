@@ -475,7 +475,7 @@ class Session:
             if self._must_stay_stopped:
                 await self._stop()
 
-    async def handle_packet(self, packet: bytes) -> None:
+    async def handle_packet(self, packet):
         try:
             data = await asyncio.get_running_loop().run_in_executor(
                 self.connection.protocol.crypto_executor,
@@ -491,7 +491,7 @@ class Session:
             return
         except ValueError as e:
             log.debug(e)
-            log.info("Restarting session due to - %s - %s", type(e).__name__, e)
+            log.info("Restarting session due to - %s - %s", e.__class__.__name__, e)
             asyncio.create_task(self.restart())
             return
 
@@ -524,7 +524,8 @@ class Session:
             if msg.seq_no % 2 != 0:
                 if msg.msg_id in self.pending_acks:
                     continue
-                self.pending_acks.add(msg.msg_id)
+                else:
+                    self.pending_acks.add(msg.msg_id)
 
             try:
                 if len(self.stored_msg_ids) > Session.STORED_MSG_IDS_MAX_SIZE:
@@ -570,7 +571,7 @@ class Session:
                 self.ignore_count += 1
 
                 if self.ignore_count >= self.MAX_CONSECUTIVE_IGNORED:
-                    log.info("Restarting session due to - %s - %s", type(e).__name__, e)
+                    log.info("Restarting session due to - %s - %s", e.__class__.__name__, e)
                     asyncio.create_task(self.restart())
 
                 # A container mixes re-sent messages with new ones, so the rest of it,
