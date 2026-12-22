@@ -75,6 +75,7 @@ class UpgradedGiftOriginalDetails(Object):
             if isinstance(attr.sender_id, raw.types.PeerUser)
             else None
         )
+
         raw_receiver = (
             users.get(attr.recipient_id.user_id)
             if isinstance(attr.recipient_id, raw.types.PeerUser)

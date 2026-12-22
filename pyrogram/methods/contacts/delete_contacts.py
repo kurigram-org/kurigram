@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 from typing import overload
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class DeleteContacts:
@@ -70,6 +70,8 @@ class DeleteContacts:
         if not r.updates:
             return None
 
-        users = types.List([await types.User._parse(self, i) for i in r.users])
+        users = types.List(
+            [await types.User._parse(self, user) for user in utils.users_by_id(r.users).values()]
+        )
 
-        return users if is_list else users[0]
+        return users if is_list else users[0] if users else None

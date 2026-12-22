@@ -48,11 +48,13 @@ async def test_only_a_user_peer_is_taken_for_a_user(
         api_hash="0" * 32,
         in_memory=True,
     )
+
     user = raw.types.User(
         id=_RAW_ID,
         first_name="User",
         access_hash=0,
     )
+
     details = raw.types.StarGiftAttributeOriginalDetails(
         sender_id=peer,
         recipient_id=peer,

@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetChatInviteLink:
@@ -53,7 +53,7 @@ class GetChatInviteLink:
             )
         )
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
         if not isinstance(r.invite, raw.types.ChatInviteExported):
             return None

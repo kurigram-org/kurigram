@@ -24,7 +24,7 @@ import logging
 from typing import TYPE_CHECKING, overload
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -82,8 +82,8 @@ class GetDirectMessagesTopicsByID:
             )
         )
 
-        users = {i.id: i for i in r.users}
-        chats = {i.id: i for i in r.chats}
+        users = utils.users_by_id(r.users)
+        chats = utils.chats_by_id(r.chats)
 
         topics = types.List()
 

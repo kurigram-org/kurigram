@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetChatAdminsWithInviteLinks:
@@ -48,7 +48,7 @@ class GetChatAdminsWithInviteLinks:
             raw.functions.messages.GetAdminsWithInvites(peer=await self.resolve_peer(chat_id))
         )
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
         return types.List(
             [await types.ChatAdminWithInviteLinks._parse(self, admin, users) for admin in r.admins]

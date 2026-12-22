@@ -160,6 +160,7 @@ class Folder(Object):
                     users=users,
                     chats=chats,
                 )
+
                 chat_list.append(
                     await types.Chat._parse_chat(client, raw_chat) if raw_chat is not None else None
                 )

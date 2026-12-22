@@ -30,7 +30,7 @@ class PurchasedPaidMedia(Object, Update):
     """This object represents information about purchased paid media.
 
     Parameters:
-        from_user (:obj:`~pyrogram.types.User`, *optional*):
+        from_user (:obj:`~pyrogram.types.User`):
             User who bought the paid media.
 
         payload (``str``):
@@ -39,7 +39,7 @@ class PurchasedPaidMedia(Object, Update):
 
     def __init__(
         self,
-        from_user: types.User | None,
+        from_user: types.User,
         payload: str,
     ) -> None:
         super().__init__()
@@ -51,11 +51,7 @@ class PurchasedPaidMedia(Object, Update):
     async def _parse(
         client, purchased_media: raw.types.UpdateBotPurchasedPaidMedia, users
     ) -> PurchasedPaidMedia:
-        raw_from_user = users.get(purchased_media.user_id)
-
         return PurchasedPaidMedia(
-            from_user=await types.User._parse(client, raw_from_user)
-            if raw_from_user is not None
-            else None,
+            from_user=await types.User._parse_by_id(client, users, purchased_media.user_id),
             payload=purchased_media.payload,
         )

@@ -67,6 +67,7 @@ class ProximityAlertTriggered(Object):
         raw_traveler: raw.base.User | raw.base.Chat | None = users.get(from_id) or chats.get(
             from_id
         )
+
         raw_watcher: raw.base.User | raw.base.Chat | None = users.get(to_id) or chats.get(to_id)
 
         return ProximityAlertTriggered(

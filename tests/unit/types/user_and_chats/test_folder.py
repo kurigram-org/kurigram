@@ -37,6 +37,7 @@ async def test_a_folder_holding_self_keeps_an_empty_slot_for_it() -> None:
         include_peers=[raw.types.InputPeerSelf()],
         exclude_peers=[],
     )
+
     client = pyrogram.Client(
         "test",
         api_id=1,
@@ -67,6 +68,7 @@ async def test_a_folder_holding_an_empty_user_or_chat_keeps_an_empty_slot_for_it
         ],
         exclude_peers=[],
     )
+
     client = pyrogram.Client(
         "test",
         api_id=1,

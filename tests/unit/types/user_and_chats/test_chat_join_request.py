@@ -73,7 +73,7 @@ def _record_calls(
 
 @_ANSWER_METHODS
 @pytest.mark.asyncio
-async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_raw_user_id(
+async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_its_user_id(
     client: pyrogram.Client,
     client_method_name: str,
     request_method_name: str,
@@ -84,6 +84,7 @@ async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_
         client_method_name=client_method_name,
         monkeypatch=monkeypatch,
     )
+
     update = raw.types.UpdateBotChatInviteRequester(
         peer=raw.types.PeerChat(chat_id=_CHAT_ID),
         date=1,
@@ -92,6 +93,7 @@ async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_
         invite=raw.types.ChatInvitePublicJoinRequests(),
         qts=1,
     )
+
     chat = raw.types.Chat(
         id=_CHAT_ID,
         title="group",
@@ -100,6 +102,7 @@ async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_
         date=1,
         version=1,
     )
+
     request = await types.ChatJoinRequest._parse(
         client,
         update,
@@ -107,7 +110,7 @@ async def test_a_request_from_a_user_missing_from_the_update_is_answered_by_the_
         chats={_CHAT_ID: chat},
     )
 
-    assert request.from_user is None
+    assert request.from_user == types.User(id=_USER_ID)
     assert await getattr(request, request_method_name)() is True
     assert calls == [{"chat_id": -_CHAT_ID, "user_id": _USER_ID}]
 
@@ -125,6 +128,7 @@ async def test_a_request_built_by_hand_is_answered_by_the_id_of_its_user(
         client_method_name=client_method_name,
         monkeypatch=monkeypatch,
     )
+
     request = types.ChatJoinRequest(
         client=client,
         chat=types.Chat(id=-_CHAT_ID),

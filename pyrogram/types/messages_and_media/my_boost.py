@@ -43,7 +43,7 @@ class MyBoost(Object):
         expire_date (:py:obj:`~datetime.datetime`):
             Point in time when the boost will expire.
 
-        chat (:obj:`~pyrogram.types.Chat`):
+        chat (:obj:`~pyrogram.types.Chat`, *optional*):
             Conversation the boost belongs to.
 
         cooldown_until_date (:py:obj:`~datetime.datetime`):

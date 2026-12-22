@@ -52,10 +52,12 @@ from .peers import (
     PEERS_WITH_A_USER_ID,
     ZERO_CHANNEL_ID,
     ZERO_SECRET_CHAT_ID,
+    chats_by_id,
     get_channel_id,
     get_peer_id,
     get_peer_type,
     get_raw_peer_id,
+    users_by_id,
 )
 from .text import get_first_url, parse_text_entities, parse_text_with_entities, split_text
 
@@ -73,6 +75,7 @@ __all__ = [
     "ZERO_SECRET_CHAT_ID",
     "ainput",
     "btoi",
+    "chats_by_id",
     "compute_password_check",
     "compute_password_hash",
     "datetime_to_timestamp",
@@ -105,6 +108,7 @@ __all__ = [
     "timestamp_to_datetime",
     "to_nano",
     "unpack_inline_message_id",
+    "users_by_id",
     "xor",
     "zero_datetime",
 ]

@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import raw, utils
 from pyrogram import types
 
 
@@ -56,7 +56,7 @@ class RetractVote:
             )
         )
 
-        users = {i.id: i for i in r.users}
-        chats = {i.id: i for i in r.chats}
+        users = utils.users_by_id(r.users)
+        chats = utils.chats_by_id(r.chats)
 
         return await types.Poll._parse(self, r.updates[0], None, users=users, chats=chats)

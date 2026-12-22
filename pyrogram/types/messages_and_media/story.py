@@ -254,7 +254,8 @@ class Story(Object, Update):
                 r = await client.invoke(
                     raw.functions.users.GetUsers(id=[raw.types.InputPeerSelf(), peer])
                 )
-                users.update({i.id: i for i in r})
+
+                users.update(utils.users_by_id(r))
         elif isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID):
             peer_id = peer.channel_id
 
@@ -265,16 +266,23 @@ class Story(Object, Update):
             raise ValueError(f"Invalid peer type: {type(peer)}")
 
         # User and channel ids overlap, so a channel story never looks among the users.
-        raw_user = None if isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID) else users.get(peer_id)
-        from_user = await types.User._parse(client, raw_user) if raw_user is not None else None
-        sender_chat = (
-            await types.Chat._parse_channel_chat(client, chats[peer_id])
-            if raw_user is None
-            else None
-        )
-        chat = (
-            sender_chat if raw_user is None else await types.Chat._parse_user_chat(client, raw_user)
-        )
+        if isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID):
+            from_user: types.User | None = None
+            sender_chat = await types.Chat._parse_channel_chat(client, chats[peer_id])
+            chat = sender_chat
+        else:
+            raw_user = users.get(peer_id)
+            from_user = await types.User._parse_by_id(client, users, peer_id)
+            sender_chat = None
+            chat = (
+                await types.Chat._parse_user_chat(client, raw_user)
+                if isinstance(raw_user, raw.types.User)
+                else types.Chat(
+                    id=peer_id,
+                    type=enums.ChatType.PRIVATE,
+                    client=client,
+                )
+            )
 
         if isinstance(story, raw.types.StoryItemDeleted):
             return Story(
@@ -293,8 +301,8 @@ class Story(Object, Update):
                     )
                 )
 
-                users.update({i.id: i for i in r.users})
-                chats.update({i.id: i for i in r.chats})
+                users.update(utils.users_by_id(r.users))
+                chats.update(utils.chats_by_id(r.chats))
 
                 if r.stories:
                     story = r.stories[0]
@@ -326,8 +334,8 @@ class Story(Object, Update):
                             )
                         )
 
-                        users.update({i.id: i for i in r.users})
-                        chats.update({i.id: i for i in r.chats})
+                        users.update(utils.users_by_id(r.users))
+                        chats.update(utils.chats_by_id(r.chats))
 
                         if r.stories:
                             story = r.stories[0]
@@ -344,8 +352,8 @@ class Story(Object, Update):
                     )
                 )
 
-                users.update({i.id: i for i in r.users})
-                chats.update({i.id: i for i in r.chats})
+                users.update(utils.users_by_id(r.users))
+                chats.update(utils.chats_by_id(r.chats))
 
                 if r.stories:
                     story = r.stories[0]

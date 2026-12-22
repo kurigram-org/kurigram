@@ -31,7 +31,7 @@ class Dialog(Object):
     """A user's dialog.
 
     Parameters:
-        chat (:obj:`~pyrogram.types.Chat`):
+        chat (:obj:`~pyrogram.types.Chat`, *optional*):
             Conversation the dialog belongs to.
 
         top_message (:obj:`~pyrogram.types.Message`):

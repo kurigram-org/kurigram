@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import raw, utils
 from pyrogram import types
 
 
@@ -69,5 +69,8 @@ class StartBot:
         for i in r.updates:
             if isinstance(i, raw.types.UpdateNewMessage):
                 return await types.Message._parse(
-                    self, i.message, {i.id: i for i in r.users}, {i.id: i for i in r.chats}
+                    self,
+                    i.message,
+                    utils.users_by_id(r.users),
+                    utils.chats_by_id(r.chats),
                 )

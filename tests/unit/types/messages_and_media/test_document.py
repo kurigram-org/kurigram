@@ -60,6 +60,7 @@ def test_a_document_without_thumbnails_keeps_thumbs_none(
         attributes=[],
         thumbs=thumbs,
     )
+
     app = pyrogram.Client(
         "test",
         api_id=1,

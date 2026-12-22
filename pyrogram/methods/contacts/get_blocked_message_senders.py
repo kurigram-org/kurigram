@@ -76,8 +76,8 @@ class GetBlockedMessageSenders:
             if not r.blocked:
                 return
 
-            users = {i.id: i for i in r.users}
-            chats = {i.id: i for i in r.chats}
+            users = utils.users_by_id(r.users)
+            chats = utils.chats_by_id(r.chats)
 
             offset += len(r.blocked)
 

@@ -22,7 +22,7 @@ from __future__ import annotations as _annotations
 
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class CreateUserWallet:
@@ -50,6 +50,6 @@ class CreateUserWallet:
         if not r.addresses:
             return None
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
         return await types.UserTonWalletAddress._parse(self, r.addresses[0], users)

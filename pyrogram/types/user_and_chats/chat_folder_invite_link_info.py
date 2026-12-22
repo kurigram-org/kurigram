@@ -74,7 +74,7 @@ class ChatFolderInviteLinkInfo(Object):
             )
 
         if isinstance(invite, raw.types.chatlists.ChatlistInviteAlready):
-            chats = {i.id: i for i in invite.chats}
+            chats = utils.chats_by_id(invite.chats)
 
             return ChatFolderInviteLinkInfo(
                 chat_folder_info=types.Folder(

@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import enums, raw, types
+from pyrogram import enums, raw, types, utils
 
 
 class EditStoryPrivacy:
@@ -127,7 +127,11 @@ class EditStoryPrivacy:
         for i in r.updates:
             if isinstance(i, raw.types.UpdateStory):
                 return await types.Story._parse(
-                    self, i.story, i.peer, {i.id: i for i in r.users}, {i.id: i for i in r.chats}
+                    self,
+                    i.story,
+                    i.peer,
+                    utils.users_by_id(r.users),
+                    utils.chats_by_id(r.chats),
                 )
 
         raise ValueError("The response contains no story update")
