@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 _CHANNEL_ID: Final[int] = 42
 
 # `utils.get_channel_id(1)`: channel-space ids are the raw id below `-10**12`.
-_COMMUNITY_CHAT_ID: Final[int] = -1000000000001
+_CHANNEL_SPACE_CHAT_ID: Final[int] = -1000000000001
 
 _COMMUNITY: Final[raw.types.Community] = raw.types.Community(
     id=1,
@@ -49,6 +49,17 @@ _COMMUNITY_FORBIDDEN: Final[raw.types.CommunityForbidden] = raw.types.CommunityF
     id=1,
     title="Community",
     access_hash=2,
+)
+
+_CHANNEL_FORBIDDEN: Final[raw.types.ChannelForbidden] = raw.types.ChannelForbidden(
+    id=1,
+    title="Channel",
+    access_hash=2,
+)
+
+_CHAT_FORBIDDEN: Final[raw.types.ChatForbidden] = raw.types.ChatForbidden(
+    id=1,
+    title="Group",
 )
 
 
@@ -100,17 +111,19 @@ async def test_a_sliced_channel_result_is_resolved() -> None:
     assert chat.title == "Channel 42"
 
 
-class FakeCommunityInviteClient(GetChat):
-    """A client already in the community it is given, which only resolves its chat id."""
+class FakeJoinedChatInviteClient(GetChat):
+    """A client already in the chat it is given, which only resolves that chat's id."""
 
     INVITE_LINK_RE: Final[re.Pattern[str]] = pyrogram.Client.INVITE_LINK_RE
 
     def __init__(
         self,
         *,
-        community: raw.types.Community | raw.types.CommunityForbidden,
+        chat: raw.base.Chat,
+        chat_id: int,
     ) -> None:
-        self._community = community
+        self._chat = chat
+        self._chat_id = chat_id
 
     async def fetch_peers(
         self,
@@ -121,38 +134,43 @@ class FakeCommunityInviteClient(GetChat):
     async def resolve_peer(
         self,
         peer_id: int | str,
-    ) -> raw.types.InputPeerChannel:
-        if peer_id != _COMMUNITY_CHAT_ID:
-            raise LookupError(f"resolved {peer_id!r} instead of the community chat id")
+    ) -> raw.types.InputPeerChat | raw.types.InputPeerChannel:
+        if peer_id != self._chat_id:
+            raise LookupError(f"resolved {peer_id!r} instead of chat id {self._chat_id}")
+
+        if isinstance(self._chat, raw.types.ChatForbidden):
+            return raw.types.InputPeerChat(chat_id=self._chat.id)
 
         return raw.types.InputPeerChannel(
-            channel_id=self._community.id,
-            access_hash=self._community.access_hash,
+            channel_id=self._chat.id,
+            access_hash=self._chat.access_hash,
         )
 
     async def invoke(
         self,
-        query: raw.functions.messages.CheckChatInvite | raw.functions.channels.GetChannels,
+        query: raw.functions.messages.CheckChatInvite
+        | raw.functions.channels.GetChannels
+        | raw.functions.messages.GetChats,
     ) -> raw.types.ChatInviteAlready | raw.types.messages.Chats:
         if isinstance(query, raw.functions.messages.CheckChatInvite):
-            return raw.types.ChatInviteAlready(chat=self._community)
+            return raw.types.ChatInviteAlready(chat=self._chat)
 
-        return raw.types.messages.Chats(chats=[self._community])
+        return raw.types.messages.Chats(chats=[self._chat])
 
 
 # The link used to reach `resolve_peer` as is, which sent it to `contacts.ResolveUsername`.
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("community", "expected"),
+    ("chat", "expected"),
     [
         pytest.param(
             _COMMUNITY,
             types.Chat(
-                id=_COMMUNITY_CHAT_ID,
+                id=_CHANNEL_SPACE_CHAT_ID,
                 type=enums.ChatType.COMMUNITY,
                 title="Community",
                 community=types.Community(
-                    id=_COMMUNITY_CHAT_ID,
+                    id=_CHANNEL_SPACE_CHAT_ID,
                     have_access=True,
                     name="Community",
                     date=dt.datetime.fromtimestamp(1_700_000_000),
@@ -161,35 +179,57 @@ class FakeCommunityInviteClient(GetChat):
                 ),
                 raw=_COMMUNITY,
             ),
-            id="member",
+            id="community",
         ),
         pytest.param(
             _COMMUNITY_FORBIDDEN,
             types.Chat(
-                id=_COMMUNITY_CHAT_ID,
+                id=_CHANNEL_SPACE_CHAT_ID,
                 type=enums.ChatType.COMMUNITY,
                 title="Community",
                 is_banned=True,
                 community=types.Community(
-                    id=_COMMUNITY_CHAT_ID,
+                    id=_CHANNEL_SPACE_CHAT_ID,
                     have_access=False,
                     name="Community",
                     raw=_COMMUNITY_FORBIDDEN,
                 ),
                 raw=_COMMUNITY_FORBIDDEN,
             ),
-            id="forbidden",
+            id="community-forbidden",
+        ),
+        pytest.param(
+            _CHANNEL_FORBIDDEN,
+            types.Chat(
+                id=_CHANNEL_SPACE_CHAT_ID,
+                type=enums.ChatType.CHANNEL,
+                title="Channel",
+                is_banned=True,
+                raw=_CHANNEL_FORBIDDEN,
+            ),
+            id="channel-forbidden",
+        ),
+        pytest.param(
+            _CHAT_FORBIDDEN,
+            types.Chat(
+                id=-1,
+                type=enums.ChatType.GROUP,
+                title="Group",
+                is_banned=True,
+                raw=_CHAT_FORBIDDEN,
+            ),
+            id="chat-forbidden",
         ),
     ],
 )
-async def test_an_invite_link_to_a_joined_community_returns_the_community(
+async def test_an_invite_link_to_a_joined_chat_returns_the_chat(
     *,
-    community: raw.types.Community | raw.types.CommunityForbidden,
+    chat: raw.base.Chat,
     expected: types.Chat,
 ) -> None:
-    chat = await FakeCommunityInviteClient(community=community).get_chat(
-        "https://t.me/+AAAAAAAAAAAAAAAA",
-        force_full=False,
+    client = FakeJoinedChatInviteClient(
+        chat=chat,
+        chat_id=expected.id,
     )
 
-    assert chat == expected
+    assert await client.get_chat("https://t.me/+AAAAAAAAAAAAAAAA", force_full=False) == expected

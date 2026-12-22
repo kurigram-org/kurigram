@@ -69,12 +69,17 @@ class GetChat:
 
             await self.fetch_peers([r.chat])
 
-            if isinstance(r.chat, raw.types.Chat):
+            if isinstance(r.chat, (raw.types.Chat, raw.types.ChatForbidden)):
                 chat_id = -r.chat.id
 
             if isinstance(
                 r.chat,
-                (raw.types.Channel, raw.types.Community, raw.types.CommunityForbidden),
+                (
+                    raw.types.Channel,
+                    raw.types.ChannelForbidden,
+                    raw.types.Community,
+                    raw.types.CommunityForbidden,
+                ),
             ):
                 chat_id = utils.get_channel_id(r.chat.id)
 
