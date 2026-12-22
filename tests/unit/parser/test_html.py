@@ -562,6 +562,7 @@ async def test_html_parse_reads_a_mention_link_as_tdlib_does(
         pytest.param("tg://users?id=123", id="other-host"),
         pytest.param("tg://user#?id=123", id="query-in-fragment"),
         pytest.param("https://t.me/user?id=123", id="other-scheme"),
+        pytest.param("//user?id=123", id="no-scheme"),
         pytest.param("tg://user?id=1099511627776", id="id-past-max-user-id"),
         pytest.param("tg://user?id=99999999999999999999", id="id-past-64-bits"),
     ],

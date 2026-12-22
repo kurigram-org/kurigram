@@ -87,9 +87,9 @@ def _link_user_id(url: str) -> int:
         return 0
 
     address = url.removeprefix("tg:").removeprefix("//")
-    host, separator, query = address.partition("?")
+    host, _, query = address.partition("?")
 
-    if not separator or host not in ("user", "user/"):
+    if host not in ("user", "user/"):
         return 0
 
     query, _, _ = query.partition("#")
