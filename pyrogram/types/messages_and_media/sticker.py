@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 import pyrogram
 from pyrogram import enums, raw, types, utils
 from pyrogram.errors import StickersetInvalid
-from pyrogram.file_id import FileId, FileType, FileUniqueId, FileUniqueType
+from pyrogram.file_id import FileId, FileType, FileUniqueId, FileUniqueType, ThumbnailSource
 
 from ..object import Object
 
@@ -224,13 +224,20 @@ class Sticker(Object):
 
             main = videos[-1]
 
+            # The effect is a thumbnail of the sticker document. `FileId.encode()` keeps
+            #  `thumbnail_size` only for `PHOTO_TYPES`, so a `STICKER` id would fetch the sticker.
             premium_animation = Sticker(
                 file_id=FileId(
-                    file_type=FileType.STICKER,
+                    file_type=FileType.THUMBNAIL,
                     dc_id=sticker.dc_id,
                     media_id=sticker.id,
                     access_hash=sticker.access_hash,
                     file_reference=sticker.file_reference,
+                    thumbnail_file_type=FileType.THUMBNAIL,
+                    thumbnail_source=ThumbnailSource.THUMBNAIL,
+                    thumbnail_size=main.type,
+                    volume_id=0,
+                    local_id=0,
                 ).encode(),
                 file_unique_id=FileUniqueId(
                     file_unique_type=FileUniqueType.DOCUMENT, media_id=sticker.id

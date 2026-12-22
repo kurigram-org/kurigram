@@ -265,11 +265,16 @@ class MediaSession:
         self,
         payload: bytes,
         answers: dict[int, raw.types.upload.File] | None = None,
+        *,
+        thumbnails: dict[str, bytes] | None = None,
     ) -> None:
         self.payload = payload
 
         # Given in place of the chunk at that byte offset.
         self._answers: dict[int, raw.types.upload.File] = answers or {}
+
+        # Served instead of `payload` when the request names that `thumb_size`.
+        self._thumbnails: dict[str, bytes] = thumbnails or {}
 
     async def invoke(
         self,
@@ -280,7 +285,9 @@ class MediaSession:
         if query.offset in self._answers:
             return self._answers[query.offset]
 
-        return _file_part(self.payload[query.offset : query.offset + query.limit])
+        payload = self._thumbnails.get(query.location.thumb_size, self.payload)
+
+        return _file_part(payload[query.offset : query.offset + query.limit])
 
 
 class Downloader:
@@ -293,9 +300,12 @@ class Downloader:
         self,
         payload: bytes,
         answers: dict[int, raw.types.upload.File] | None = None,
+        *,
+        thumbnails: dict[str, bytes] | None = None,
     ) -> None:
         self.payload = payload
         self._answers = answers
+        self._thumbnails = thumbnails
         self.get_file_semaphore = asyncio.Semaphore(1)
         self.executor: Executor | None = None
 
@@ -304,7 +314,11 @@ class Downloader:
         return asyncio.get_event_loop()
 
     async def get_session(self, dc_id: int, *, is_media: bool = False) -> MediaSession:
-        return MediaSession(self.payload, self._answers)
+        return MediaSession(
+            self.payload,
+            self._answers,
+            thumbnails=self._thumbnails,
+        )
 
 
 def _document_file_id() -> FileId:
