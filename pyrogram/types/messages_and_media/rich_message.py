@@ -79,8 +79,16 @@ class RichMessage(Object):
         Parameters:
             format (``str``): Either "html" (default) or "markdown".
 
-        Unsupported content warns and is skipped. An entirely unsupported tree
-        produces empty content, which cannot be sent as a rich message.
+        The text format cannot carry everything a received message holds. These are dropped,
+        each with a ``pyrogram.parser.UnsupportedRichContentWarning``:
+
+        - callback data that is not valid UTF-8 (the button keeps only its text);
+        - the explicit ``bot_username`` of a login button (the button keeps only its text);
+        - unsupported blocks and formatting (skipped).
+
+        An entirely unsupported tree produces empty content, which cannot be sent as a rich message.
+        To send such content exactly, build the message from :obj:`~pyrogram.types.InputRichBlock`
+        objects with ``InputRichMessage(blocks=...)``.
         """
         if format not in ("html", "markdown"):
             raise ValueError('Rich message format must be "html" or "markdown"')
