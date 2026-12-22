@@ -39,7 +39,7 @@ class ChatJoinRequest(Object, Update):
         chat (:obj:`~pyrogram.types.Chat`):
             Chat to which the request was sent.
 
-        from_user (:obj:`~pyrogram.types.User`, *optional*):
+        from_user (:obj:`~pyrogram.types.User`):
             User that sent the join request.
 
         date (:py:obj:`~datetime.datetime`):
@@ -63,7 +63,7 @@ class ChatJoinRequest(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         chat: types.Chat,
-        from_user: types.User | None,
+        from_user: types.User,
         date: datetime,
         bio: str | None = None,
         invite_link: types.ChatInviteLink | None = None,
@@ -78,8 +78,6 @@ class ChatJoinRequest(Object, Update):
         self.invite_link = invite_link
         self.query_id = query_id
 
-        self._user_id = from_user.id if from_user is not None else None
-
     @staticmethod
     async def _parse(
         client: pyrogram.Client,
@@ -89,13 +87,9 @@ class ChatJoinRequest(Object, Update):
     ) -> ChatJoinRequest:
         chat_id = utils.get_raw_peer_id(update.peer)
 
-        raw_from_user = users.get(update.user_id)
-
-        request = ChatJoinRequest(
+        return ChatJoinRequest(
             chat=await types.Chat._parse_chat(client, chats[chat_id]),
-            from_user=await types.User._parse(client, raw_from_user)
-            if raw_from_user is not None
-            else None,
+            from_user=await types.User._parse_by_id(client, users, update.user_id),
             date=utils.timestamp_to_datetime(update.date),
             bio=update.about,
             invite_link=await types.ChatInviteLink._parse(client, update.invite, users)
@@ -104,11 +98,6 @@ class ChatJoinRequest(Object, Update):
             query_id=str(update.query_id) if update.query_id else None,
             client=client,
         )
-
-        # `users` may lack the requester, leaving `from_user` `None`; the update still carries the id.
-        request._user_id = update.user_id
-
-        return request
 
     async def approve(self) -> bool:
         """Bound method *approve* of :obj:`~pyrogram.types.ChatJoinRequest`.
@@ -135,7 +124,7 @@ class ChatJoinRequest(Object, Update):
         """
         return await self._client.approve_chat_join_request(
             chat_id=self.chat.id,
-            user_id=self._user_id,
+            user_id=self.from_user.id,
         )
 
     async def decline(self) -> bool:
@@ -163,5 +152,5 @@ class ChatJoinRequest(Object, Update):
         """
         return await self._client.decline_chat_join_request(
             chat_id=self.chat.id,
-            user_id=self._user_id,
+            user_id=self.from_user.id,
         )

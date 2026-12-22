@@ -30,7 +30,7 @@ class GameHighScore(Object):
     """One row of the high scores table for a game.
 
     Parameters:
-        user (:obj:`~pyrogram.types.User`, *optional*):
+        user (:obj:`~pyrogram.types.User`):
             User.
 
         score (``int``):
@@ -44,7 +44,7 @@ class GameHighScore(Object):
         self,
         *,
         client: pyrogram.Client | None = None,
-        user: types.User | None,
+        user: types.User,
         score: int,
         position: int | None = None,
     ):
@@ -55,11 +55,13 @@ class GameHighScore(Object):
         self.position = position
 
     @staticmethod
-    async def _parse(client, game_high_score: raw.types.HighScore, users: dict) -> GameHighScore:
-        users = {i.id: i for i in users}
-
+    async def _parse(
+        client: pyrogram.Client,
+        game_high_score: raw.types.HighScore,
+        users: dict[int, raw.base.User],
+    ) -> GameHighScore:
         return GameHighScore(
-            user=await types.User._parse(client, users[game_high_score.user_id]),
+            user=await types.User._parse_by_id(client, users, game_high_score.user_id),
             score=game_high_score.score,
             position=game_high_score.pos,
             client=client,
@@ -67,10 +69,10 @@ class GameHighScore(Object):
 
     @staticmethod
     async def _parse_action(client, service: raw.types.MessageService, users: dict):
-        raw_user = users.get(utils.get_raw_peer_id(service.from_id or service.peer_id))
+        user_id = utils.get_raw_peer_id(service.from_id or service.peer_id)
 
         return GameHighScore(
-            user=await types.User._parse(client, raw_user) if raw_user is not None else None,
+            user=await types.User._parse_by_id(client, users, user_id),
             score=service.action.score,
             client=client,
         )

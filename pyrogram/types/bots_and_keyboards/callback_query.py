@@ -48,7 +48,7 @@ class CallbackQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`, *optional*):
+        from_user (:obj:`~pyrogram.types.User`):
             Sender.
 
         chat_instance (``str``, *optional*):
@@ -82,7 +82,7 @@ class CallbackQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User | None,
+        from_user: types.User,
         chat_instance: str | None = None,
         message: types.Message | None = None,
         inline_message_id: str | None = None,
@@ -153,13 +153,9 @@ class CallbackQuery(Object, Update):
             except (UnicodeDecodeError, AttributeError):
                 pass
 
-        raw_from_user = users.get(callback_query.user_id)
-
         return CallbackQuery(
             id=str(callback_query.query_id),
-            from_user=await types.User._parse(client, raw_from_user)
-            if raw_from_user is not None
-            else None,
+            from_user=await types.User._parse_by_id(client, users, callback_query.user_id),
             message=message,
             inline_message_id=inline_message_id,
             chat_instance=str(callback_query.chat_instance)

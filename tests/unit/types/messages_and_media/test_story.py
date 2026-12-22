@@ -38,7 +38,7 @@ _RAW_ID: Final[int] = 7
         ),
         pytest.param(
             raw.types.PeerUser(user_id=_RAW_ID),
-            (_RAW_ID, None),
+            ("User", None),
             id="user",
         ),
     ],
@@ -47,7 +47,7 @@ _RAW_ID: Final[int] = 7
 async def test_the_poster_is_looked_up_by_the_peer_type(
     peer: raw.base.Peer,
     *,
-    expected: tuple[int | None, enums.ChatType | None],
+    expected: tuple[str | None, enums.ChatType | None],
 ) -> None:
     # User and channel ids overlap, so a lookup by raw id alone took the channel for the user.
     client = pyrogram.Client(
@@ -56,11 +56,13 @@ async def test_the_poster_is_looked_up_by_the_peer_type(
         api_hash="0" * 32,
         in_memory=True,
     )
+
     user = raw.types.User(
         id=_RAW_ID,
         first_name="User",
         access_hash=0,
     )
+
     channel = raw.types.Channel(
         id=_RAW_ID,
         title="Channel",
@@ -71,6 +73,7 @@ async def test_the_poster_is_looked_up_by_the_peer_type(
         usernames=[],
         restriction_reason=[],
     )
+
     story = raw.types.StoryItem(
         id=1,
         date=1,
@@ -88,6 +91,6 @@ async def test_the_poster_is_looked_up_by_the_peer_type(
     )
 
     assert (
-        parsed.from_user.id if parsed.from_user else None,
+        parsed.from_user.first_name if parsed.from_user else None,
         parsed.sender_chat.type if parsed.sender_chat else None,
     ) == expected

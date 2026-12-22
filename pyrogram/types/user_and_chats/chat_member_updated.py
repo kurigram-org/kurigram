@@ -39,7 +39,7 @@ class ChatMemberUpdated(Object, Update):
         chat (:obj:`~pyrogram.types.Chat`):
             Chat the user belongs to.
 
-        from_user (:obj:`~pyrogram.types.User`, *optional*):
+        from_user (:obj:`~pyrogram.types.User`):
             Performer of the action, which resulted in the change.
 
         date (:py:obj:`~datetime.datetime`):
@@ -63,7 +63,7 @@ class ChatMemberUpdated(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         chat: types.Chat,
-        from_user: types.User | None,
+        from_user: types.User,
         date: datetime,
         old_chat_member: types.ChatMember | None = None,
         new_chat_member: types.ChatMember | None = None,
@@ -114,13 +114,9 @@ class ChatMemberUpdated(Object, Update):
         if isinstance(update.invite, raw.types.ChatInvitePublicJoinRequests):
             via_join_request = True
 
-        raw_from_user = users.get(update.actor_id)
-
         return ChatMemberUpdated(
             chat=await types.Chat._parse_chat(client, chats[chat_id]),
-            from_user=await types.User._parse(client, raw_from_user)
-            if raw_from_user is not None
-            else None,
+            from_user=await types.User._parse_by_id(client, users, update.actor_id),
             date=utils.timestamp_to_datetime(update.date),
             old_chat_member=old_chat_member,
             new_chat_member=new_chat_member,

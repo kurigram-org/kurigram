@@ -501,7 +501,7 @@ class ChatEvent(Object):
         elif isinstance(action, raw.types.ChannelAdminLogEventActionParticipantEditRank):
             action_type = enums.ChatEventActionType.MEMBER_TAG_CHANGED
             member_tag_changed = types.ChatEventActionMemberTagChanged(
-                user=await types.User._parse(client=client, user=users[action.user_id]),
+                user=await types.User._parse_by_id(client, users, action.user_id),
                 old_tag=action.prev_rank,
                 new_tag=action.new_rank,
             )

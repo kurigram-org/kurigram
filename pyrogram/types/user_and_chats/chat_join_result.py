@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 from ..object import Object
 
@@ -49,10 +49,10 @@ class ChatJoinResult(Object):
                 chat=await types.Chat._parse_chat(client, result.updates.chats[0])
             )
         if isinstance(result, raw.types.messages.ChatInviteJoinResultWebView):
-            users = {i.id: i for i in result.users}
+            users = utils.users_by_id(result.users)
 
             return ChatJoinResultGuardBotApprovalRequired(
-                bot=await types.User._parse(client, users[result.bot_id]),
+                bot=await types.User._parse_by_id(client, users, result.bot_id),
                 url=result.webview.url,
                 query_id=str(result.webview.query_id) if result.webview.query_id else None,
             )

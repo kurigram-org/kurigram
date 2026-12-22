@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any, Final, Protocol
 
 import pytest
 
-from pyrogram import Client, raw
+from pyrogram import Client, enums, filters, raw
 from pyrogram.handlers import (
     CallbackQueryHandler,
     ChatJoinRequestHandler,
@@ -56,6 +56,7 @@ from pyrogram.handlers import (
     WidgetQueryHandler,
 )
 from pyrogram.storage import UpdateState
+from pyrogram.types import Chat, User
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterator
@@ -87,6 +88,9 @@ _GROUP: Final[raw.types.Chat] = raw.types.Chat(
     date=1,
     version=1,
 )
+
+# What a parser gives for a user the update names by id but does not list.
+_ID_ONLY_USER: Final[User] = User(id=_EMPTY_ID)
 
 
 # The dispatcher calls a handler callback positionally.
@@ -451,6 +455,7 @@ def _updates_with_an_empty_entity(kind: str) -> raw.types.Updates:
                 amount=1,
             ),
         )
+
         users: list[raw.base.User] = [raw.types.UserEmpty(id=_EMPTY_ID)]
         chats: list[raw.base.Chat] = [_GROUP]
     else:
@@ -465,6 +470,7 @@ def _updates_with_an_empty_entity(kind: str) -> raw.types.Updates:
             # What `Message.read` gives for an absent flag, and what the parser iterates.
             restriction_reason=[],
         )
+
         users = [
             raw.types.User(
                 id=_SENDER_ID,
@@ -472,6 +478,7 @@ def _updates_with_an_empty_entity(kind: str) -> raw.types.Updates:
                 access_hash=0,
             ),
         ]
+
         chats = [_GROUP, raw.types.ChatEmpty(id=_EMPTY_ID)]
 
     update = raw.types.UpdateNewMessage(
@@ -532,6 +539,7 @@ async def test_an_empty_entity_in_an_update_reaches_parsers_as_a_missing_one(
     empty_field = (
         message.ton_wallet_transfer.sender if kind == "user" else message.guest_bot_caller_chat
     )
+
     empty_name = "UserEmpty" if kind == "user" else "ChatEmpty"
 
     assert (message.chat.id, empty_field, empty_name in raw_entities) == (-_GROUP_ID, None, True)
@@ -560,11 +568,13 @@ async def test_a_user_a_parser_fetches_reaches_raw_handlers(
         first_name="Recipient",
         access_hash=0,
     )
+
     fetched_recipient = raw.types.User(
         id=_RECIPIENT_ID,
         first_name="Fetched recipient",
         access_hash=0,
     )
+
     sender = raw.types.User(
         id=_SENDER_ID,
         first_name="Sender",
@@ -619,6 +629,7 @@ async def test_a_user_a_parser_fetches_reaches_raw_handlers(
             seq=1,
         ),
     )
+
     await client_with_storage.dispatcher.stop()
 
     assert (raw_users[_SENDER_ID], raw_users[_RECIPIENT_ID]) == (sender, fetched_recipient)
@@ -674,6 +685,7 @@ async def test_a_channel_a_parser_fetches_reaches_raw_handlers(
             seq=1,
         ),
     )
+
     await client_with_storage.dispatcher.stop()
 
     assert raw_chats == {_GROUP_ID: channel}
@@ -714,7 +726,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         CallbackQueryHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="callback-query",
     ),
     pytest.param(
@@ -726,7 +738,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         InlineQueryHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="inline-query",
     ),
     pytest.param(
@@ -737,7 +749,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         ChosenInlineResultHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="chosen-inline-result",
     ),
     pytest.param(
@@ -750,7 +762,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         PreCheckoutQueryHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="pre-checkout-query",
     ),
     pytest.param(
@@ -769,7 +781,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         ShippingQueryHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="shipping-query",
     ),
     pytest.param(
@@ -783,7 +795,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         ChatJoinRequestHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="chat-join-request",
     ),
     pytest.param(
@@ -796,7 +808,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         ChatMemberUpdatedHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="chat-member-actor",
     ),
     pytest.param(
@@ -862,7 +874,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         MessageReactionHandler,
         "user",
-        None,
+        _ID_ONLY_USER,
         id="reaction-actor",
     ),
     pytest.param(
@@ -938,7 +950,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         MessageHandler,
         "game_high_score.user",
-        None,
+        _ID_ONLY_USER,
         id="game-high-score",
     ),
     pytest.param(
@@ -1011,7 +1023,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         WidgetQueryHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="widget-query-from-user",
     ),
     pytest.param(
@@ -1046,7 +1058,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         WidgetQueryHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="inline-widget-query",
     ),
     pytest.param(
@@ -1059,7 +1071,7 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         ),
         SharedWidgetQueryHandler,
         "from_user",
-        None,
+        _ID_ONLY_USER,
         id="shared-widget-query",
     ),
 )
@@ -1074,10 +1086,10 @@ async def test_an_update_naming_an_empty_entity_reaches_its_handler_without_it(
     update: raw.base.Update,
     handler_type: type[Handler[Any]],
     field: str,
-    expected: list[None] | None,
+    expected: list[None] | User | None,
 ) -> None:
     # The dispatcher drops `userEmpty` and `chatEmpty` from `users` and `chats`, and these
-    #  parsers indexed them by id, so the update raised `KeyError` and no handler ran; on `main` the field was `None`.
+    #  parsers indexed them by id, so the update raised `KeyError` and no handler ran.
     value = await _handled_field(
         client_with_storage,
         update=update,
@@ -1099,10 +1111,10 @@ async def test_an_update_naming_a_known_entity_reaches_its_handler_with_it(
     update: raw.base.Update,
     handler_type: type[Handler[Any]],
     field: str,
-    expected: list[None] | None,
+    expected: list[None] | User | None,
 ) -> None:
-    # The same parsers now give `None` when the entity is missing, so the entity has to
-    #  survive that check when the update lists it in full.
+    # The same parsers now give `None` or a user carrying only its id when the entity is
+    #  missing, so the entity has to survive that check when the update lists it in full.
     value = await _handled_field(
         client_with_storage,
         update=update,
@@ -1123,9 +1135,11 @@ async def test_an_update_naming_a_known_entity_reaches_its_handler_with_it(
         ),
     )
 
-    # A user id is positive and a basic group id is its negative, so both read as `_EMPTY_ID`.
-    ids = [abs(item.id) for item in value] if isinstance(value, list) else abs(value.id)
-    assert ids == ([_EMPTY_ID] if isinstance(expected, list) else _EMPTY_ID)
+    # A user id is positive and a basic group id is its negative, so both read as `_EMPTY_ID`;
+    #  the name tells the listed entity from a user carrying only its id.
+    items = value if isinstance(value, list) else [value]
+    seen = [(abs(item.id), getattr(item, "title", None) or item.first_name) for item in items]
+    assert seen == [(_EMPTY_ID, "Listed")]
 
 
 async def _handled_field(
@@ -1166,6 +1180,7 @@ async def _handled_field(
             seq=1,
         ),
     )
+
     await client.dispatcher.stop()
 
     [parsed] = received
@@ -1174,6 +1189,111 @@ async def _handled_field(
         value = value[int(name)] if name.isdigit() else getattr(value, name)
 
     return value
+
+
+async def test_a_story_from_a_user_telegram_answers_as_empty_reaches_its_handler(
+    client_with_storage: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The parser fetches the poster it lacks, and `users.getUsers` answers `userEmpty` for
+    #  an id with no user behind it; that answer raised `EmptyObjectError` and no handler
+    #  ran. A channel listed under the same raw id must not stand in for the user.
+    async def invoke(query: raw.functions.users.GetUsers) -> list[raw.base.User]:
+        return [raw.types.UserEmpty(id=_EMPTY_ID)]
+
+    monkeypatch.setattr(client_with_storage, "invoke", invoke)
+
+    received: list[Any] = []
+
+    async def record(
+        client: Client,
+        story: Any,
+        /,
+    ) -> None:
+        received.append(story)
+
+    client_with_storage.add_handler(StoryHandler(record))
+
+    await client_with_storage.dispatcher.start()
+    await client_with_storage.handle_updates(
+        raw.types.Updates(
+            updates=[
+                raw.types.UpdateStory(
+                    peer=raw.types.PeerUser(user_id=_EMPTY_ID),
+                    story=raw.types.StoryItemDeleted(id=1),
+                ),
+            ],
+            users=[raw.types.UserEmpty(id=_EMPTY_ID)],
+            chats=[
+                raw.types.Channel(
+                    id=_EMPTY_ID,
+                    title="Channel",
+                    photo=raw.types.ChatPhotoEmpty(),
+                    date=1,
+                    access_hash=0,
+                    usernames=[],
+                    restriction_reason=[],
+                ),
+            ],
+            date=1,
+            seq=1,
+        ),
+    )
+
+    await client_with_storage.dispatcher.stop()
+
+    [story] = received
+    assert (story.from_user, story.sender_chat, story.chat) == (
+        _ID_ONLY_USER,
+        None,
+        Chat(
+            id=_EMPTY_ID,
+            type=enums.ChatType.PRIVATE,
+        ),
+    )
+
+
+async def test_a_user_filter_matches_a_callback_query_whose_user_is_not_listed(
+    client_with_storage: Client,
+) -> None:
+    # A parser that gave `from_user=None` for a user missing from `users` made
+    #  `filters.user` reject the query, although the update carries the user id.
+    received: list[Any] = []
+
+    async def record(
+        client: Client,
+        query: Any,
+        /,
+    ) -> None:
+        received.append(query)
+
+    client_with_storage.add_handler(CallbackQueryHandler(record, filters.user(_EMPTY_ID)))
+
+    await client_with_storage.dispatcher.start()
+    await client_with_storage.handle_updates(
+        raw.types.Updates(
+            updates=[
+                raw.types.UpdateInlineBotCallbackQuery(
+                    query_id=1,
+                    user_id=_EMPTY_ID,
+                    msg_id=raw.types.InputBotInlineMessageID(
+                        dc_id=1,
+                        id=1,
+                        access_hash=1,
+                    ),
+                    chat_instance=1,
+                ),
+            ],
+            users=[],
+            chats=[],
+            date=1,
+            seq=1,
+        ),
+    )
+
+    await client_with_storage.dispatcher.stop()
+
+    assert [query.from_user for query in received] == [_ID_ONLY_USER]
 
 
 _CHANNEL_ID: Final[int] = 1000000000

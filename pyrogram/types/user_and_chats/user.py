@@ -779,6 +779,23 @@ class User(Object, Update):
         )
 
     @staticmethod
+    async def _parse_by_id(
+        client: pyrogram.Client,
+        users: dict[int, raw.base.User],
+        user_id: int,
+    ) -> User:
+        """The user ``users`` holds for ``user_id``, or one carrying only that id when Telegram left it out."""
+        raw_user = users.get(user_id)
+
+        if not isinstance(raw_user, raw.types.User):
+            return User(
+                id=user_id,
+                client=client,
+            )
+
+        return await User._parse(client, raw_user)
+
+    @staticmethod
     async def _parse_full(
         client,
         user: raw.types.UserFull,
@@ -879,6 +896,7 @@ class User(Object, Update):
             if user.business_intro is not None
             else None
         )
+
         parsed_user.birthday = (
             types.Birthday._parse(user.birthday) if user.birthday is not None else None
         )
@@ -920,6 +938,7 @@ class User(Object, Update):
         parsed_user.rating = (
             types.UserRating._parse(user.stars_rating) if user.stars_rating is not None else None
         )
+
         parsed_user.pending_rating = (
             types.UserRating._parse(user.stars_my_pending_rating)
             if user.stars_my_pending_rating is not None
@@ -928,6 +947,7 @@ class User(Object, Update):
         parsed_user.pending_rating_date = utils.timestamp_to_datetime(
             user.stars_my_pending_rating_date
         )
+
         parsed_user.accepted_gift_types = (
             types.AcceptedGiftTypes._parse(user.disallowed_gifts)
             if user.disallowed_gifts is not None

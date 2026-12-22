@@ -111,8 +111,7 @@ class MessageReactionUpdated(Object, Update):
         actor_peer_id = utils.get_peer_id(update.actor)
 
         if actor_peer_id > 0:
-            raw_user = users.get(raw_actor_peer_id)
-            user = await types.User._parse(client, raw_user) if raw_user is not None else None
+            user = await types.User._parse_by_id(client, users, raw_actor_peer_id)
         else:
             actor_chat = await types.Chat._parse_channel_chat(client, chats[raw_actor_peer_id])
 

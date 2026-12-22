@@ -41,7 +41,7 @@ class InlineQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`, *optional*):
+        from_user (:obj:`~pyrogram.types.User`):
             Sender.
 
         query (``str``):
@@ -66,7 +66,7 @@ class InlineQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User | None,
+        from_user: types.User,
         query: str,
         offset: str,
         chat_type: enums.ChatType,
@@ -101,13 +101,9 @@ class InlineQuery(Object, Update):
         elif isinstance(peer_type, raw.types.InlineQueryPeerTypeBroadcast):
             chat_type = enums.ChatType.CHANNEL
 
-        raw_from_user = users.get(inline_query.user_id)
-
         return InlineQuery(
             id=str(inline_query.query_id),
-            from_user=await types.User._parse(client, raw_from_user)
-            if raw_from_user is not None
-            else None,
+            from_user=await types.User._parse_by_id(client, users, inline_query.user_id),
             query=inline_query.query,
             offset=inline_query.offset,
             chat_type=chat_type,

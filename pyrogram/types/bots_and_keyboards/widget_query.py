@@ -37,7 +37,7 @@ class WidgetQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`, *optional*):
+        from_user (:obj:`~pyrogram.types.User`):
             Sender.
 
         chat (:obj:`~pyrogram.types.Chat`, *optional*):
@@ -75,7 +75,7 @@ class WidgetQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User | None,
+        from_user: types.User,
         chat: types.Chat | None = None,
         message_id: int | None = None,
         inline_message_id: str | None = None,
@@ -130,13 +130,9 @@ class WidgetQuery(Object, Update):
         except UnicodeDecodeError:
             data = query.data
 
-        raw_from_user = users.get(query.user_id)
-
         return WidgetQuery(
             id=str(query.query_id),
-            from_user=await types.User._parse(client, raw_from_user)
-            if raw_from_user is not None
-            else None,
+            from_user=await types.User._parse_by_id(client, users, query.user_id),
             chat=chat,
             message_id=message_id,
             inline_message_id=inline_message_id,
@@ -161,7 +157,7 @@ class SharedWidgetQuery(Object, Update):
         id (``str``):
             Unique identifier for this query.
 
-        from_user (:obj:`~pyrogram.types.User`, *optional*):
+        from_user (:obj:`~pyrogram.types.User`):
             Sender.
 
         type (:obj:`~pyrogram.types.WidgetQueryType`):
@@ -179,7 +175,7 @@ class SharedWidgetQuery(Object, Update):
         *,
         client: pyrogram.Client | None = None,
         id: str,
-        from_user: types.User | None,
+        from_user: types.User,
         type: types.WidgetQueryType,
         data: str | bytes,
         widget_id: str,
@@ -204,13 +200,9 @@ class SharedWidgetQuery(Object, Update):
         except UnicodeDecodeError:
             data = query.data
 
-        raw_from_user = users.get(query.user_id)
-
         return SharedWidgetQuery(
             id=str(query.query_id),
-            from_user=await types.User._parse(client, raw_from_user)
-            if raw_from_user is not None
-            else None,
+            from_user=await types.User._parse_by_id(client, users, query.user_id),
             type=await types.WidgetQueryType._parse(
                 client, query.query_type, query.wallet_card, users, chats
             ),

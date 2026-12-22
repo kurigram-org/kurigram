@@ -77,7 +77,10 @@ class BusinessRecipients(Object):
             exclude_selected=getattr(recipients, "exclude_selected", None),
             users=(
                 types.List(
-                    [await types.User._parse(client, users[i]) for i in recipients.users or []]
+                    [
+                        await types.User._parse_by_id(client, users, user_id)
+                        for user_id in recipients.users or []
+                    ]
                 )
                 or None
                 if users and getattr(recipients, "users", None)
