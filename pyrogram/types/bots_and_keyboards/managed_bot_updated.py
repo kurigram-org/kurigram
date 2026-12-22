@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -29,10 +31,10 @@ class ManagedBotUpdated(Object, Update):
     """This object contains information about the creation or token update of a bot that is managed by the current bot.
 
     Parameters:
-        user (:obj:`~pyrogram.types.User`):
+        user (:obj:`~pyrogram.types.User`, *optional*):
             User that created the bot.
 
-        bot (:obj:`~pyrogram.types.User`):
+        bot (:obj:`~pyrogram.types.User`, *optional*):
             Information about the bot.
             Token of the bot can be fetched using the method :meth:`~pyrogram.Client.get_managed_bot_token`.
     """
@@ -40,8 +42,8 @@ class ManagedBotUpdated(Object, Update):
     def __init__(
         self,
         *,
-        user: types.User,
-        bot: types.User,
+        user: types.User | None,
+        bot: types.User | None,
     ):
         super().__init__()
 

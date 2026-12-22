@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 """Registering a handler takes effect where it is called, whatever is running.
 
@@ -47,9 +49,11 @@ from pyrogram.handlers import (
     PollHandler,
     PreCheckoutQueryHandler,
     RawUpdateHandler,
+    SharedWidgetQueryHandler,
     ShippingQueryHandler,
     StartHandler,
     StoryHandler,
+    WidgetQueryHandler,
 )
 from pyrogram.storage import UpdateState
 
@@ -501,7 +505,11 @@ async def test_an_empty_entity_in_an_update_reaches_parsers_as_a_missing_one(
     messages: list[Message] = []
     raw_entities: list[str] = []
 
-    async def record_message(client: Client, message: Message, /) -> None:
+    async def record_message(
+        client: Client,
+        message: Message,
+        /,
+    ) -> None:
         messages.append(message)
 
     async def record_raw(
@@ -671,7 +679,11 @@ async def test_a_channel_a_parser_fetches_reaches_raw_handlers(
     assert raw_chats == {_GROUP_ID: channel}
 
 
-def _service_from(action: raw.base.MessageAction, *, sender_id: int) -> raw.types.UpdateNewMessage:
+def _service_from(
+    action: raw.base.MessageAction,
+    *,
+    sender_id: int,
+) -> raw.types.UpdateNewMessage:
     """A basic group service message, the shape every join, leave and invite action takes."""
     return raw.types.UpdateNewMessage(
         message=raw.types.MessageService(
@@ -986,6 +998,70 @@ _UPDATES_NAMING_AN_EMPTY_ENTITY: Final[tuple[Any, ...]] = (
         None,
         id="deleted-messages-basic-group",
     ),
+    pytest.param(
+        raw.types.UpdateBotWidgetQuery(
+            query_id=1,
+            query_type=raw.types.WidgetQueryTypeData(),
+            user_id=_EMPTY_ID,
+            peer=raw.types.PeerUser(user_id=_SENDER_ID),
+            msg_id=1,
+            chat_instance=1,
+            chat_type="",
+            data=b"data",
+        ),
+        WidgetQueryHandler,
+        "from_user",
+        None,
+        id="widget-query-from-user",
+    ),
+    pytest.param(
+        raw.types.UpdateBotWidgetQuery(
+            query_id=1,
+            query_type=raw.types.WidgetQueryTypeData(),
+            user_id=_SENDER_ID,
+            peer=raw.types.PeerChat(chat_id=_EMPTY_ID),
+            msg_id=1,
+            chat_instance=1,
+            chat_type="",
+            data=b"data",
+        ),
+        WidgetQueryHandler,
+        "chat",
+        None,
+        id="widget-query-chat",
+    ),
+    pytest.param(
+        raw.types.UpdateInlineBotWidgetQuery(
+            query_id=1,
+            query_type=raw.types.WidgetQueryTypeData(),
+            user_id=_EMPTY_ID,
+            inline_message_id=raw.types.InputBotInlineMessageID(
+                dc_id=1,
+                id=1,
+                access_hash=1,
+            ),
+            chat_instance=1,
+            chat_type="",
+            data=b"data",
+        ),
+        WidgetQueryHandler,
+        "from_user",
+        None,
+        id="inline-widget-query",
+    ),
+    pytest.param(
+        raw.types.UpdateBotWidgetCopyQuery(
+            query_id=1,
+            query_type=raw.types.WidgetQueryTypeData(),
+            user_id=_EMPTY_ID,
+            data=b"data",
+            widget_id=1,
+        ),
+        SharedWidgetQueryHandler,
+        "from_user",
+        None,
+        id="shared-widget-query",
+    ),
 )
 
 
@@ -1064,7 +1140,11 @@ async def _handled_field(
     """The field of what the handler got for an update listing these entities at `_EMPTY_ID`."""
     received: list[Any] = []
 
-    async def record(client: Client, parsed: Any, /) -> None:
+    async def record(
+        client: Client,
+        parsed: Any,
+        /,
+    ) -> None:
         received.append(parsed)
 
     client.add_handler(handler_type(record))

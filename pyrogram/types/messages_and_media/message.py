@@ -1791,8 +1791,11 @@ class Message(Object, Update):
                 photo = types.Photo._parse(client, media.photo, media.ttl_seconds)
                 has_media_spoiler = media.spoiler
             elif isinstance(media, raw.types.MessageMediaGeo):
-                if isinstance(media.geo, raw.types.GeoPoint):
-                    location = types.Location._parse(media.geo)
+                location = (
+                    types.Location._parse(media.geo)
+                    if isinstance(media.geo, raw.types.GeoPoint)
+                    else None
+                )
 
                 media_type = enums.MessageMediaType.LOCATION
             elif isinstance(media, raw.types.MessageMediaGeoLive):
@@ -1883,15 +1886,21 @@ class Message(Object, Update):
             elif isinstance(media, raw.types.MessageMediaWebPage):
                 media_type = enums.MessageMediaType.WEB_PAGE
 
-                if not isinstance(media.webpage, raw.types.WebPageNotModified):
-                    web_page = types.WebPage._parse(client, media)
+                web_page = (
+                    types.WebPage._parse(client, media)
+                    if not isinstance(media.webpage, raw.types.WebPageNotModified)
+                    else None
+                )
             elif isinstance(media, raw.types.MessageMediaPoll):
                 poll = await types.Poll._parse(
                     client,
                     media,
                     description=await types.FormattedText._parse(
                         client,
-                        raw.types.TextWithEntities(text=message.message, entities=message.entities),
+                        raw.types.TextWithEntities(
+                            text=message.message,
+                            entities=message.entities or [],
+                        ),
                     )
                     if message.message
                     else None,
@@ -2056,7 +2065,7 @@ class Message(Object, Update):
             pinned=message.pinned,
             restriction_reason=types.List(
                 types.RestrictionReason._parse(reason)
-                for reason in getattr(message, "restriction_reason", [])
+                for reason in getattr(message, "restriction_reason", None) or []
             )
             or None,
             fact_check=await types.FactCheck._parse(client, message.factcheck, users)
@@ -2274,8 +2283,11 @@ class Message(Object, Update):
                 photo = types.Photo._parse(client, media.photo, media.ttl_seconds)
                 has_media_spoiler = media.spoiler
             elif isinstance(media, raw.types.MessageMediaGeo):
-                if isinstance(media.geo, raw.types.GeoPoint):
-                    location = types.Location._parse(media.geo)
+                location = (
+                    types.Location._parse(media.geo)
+                    if isinstance(media.geo, raw.types.GeoPoint)
+                    else None
+                )
 
                 media_type = enums.MessageMediaType.LOCATION
             elif isinstance(media, raw.types.MessageMediaGeoLive):
@@ -2366,15 +2378,21 @@ class Message(Object, Update):
             elif isinstance(media, raw.types.MessageMediaWebPage):
                 media_type = enums.MessageMediaType.WEB_PAGE
 
-                if not isinstance(media.webpage, raw.types.WebPageNotModified):
-                    web_page = types.WebPage._parse(client, media)
+                web_page = (
+                    types.WebPage._parse(client, media)
+                    if not isinstance(media.webpage, raw.types.WebPageNotModified)
+                    else None
+                )
             elif isinstance(media, raw.types.MessageMediaPoll):
                 poll = await types.Poll._parse(
                     client,
                     media,
                     description=await types.FormattedText._parse(
                         client,
-                        raw.types.TextWithEntities(text=message.message, entities=message.entities),
+                        raw.types.TextWithEntities(
+                            text=message.message,
+                            entities=message.entities or [],
+                        ),
                     )
                     if message.message
                     else None,

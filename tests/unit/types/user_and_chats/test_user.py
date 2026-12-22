@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -24,6 +26,7 @@ from typing import Final, Protocol
 
 import pytest
 
+import pyrogram
 from pyrogram import enums, raw, types
 from pyrogram.errors import EmptyObjectError
 from pyrogram.types.user_and_chats.user import Link
@@ -108,3 +111,47 @@ async def test_parse_maps_only_a_full_emoji_status(
     parsed = await types.User._parse(None, user)
 
     assert getattr(parsed.emoji_status, "custom_emoji_id", None) == expected
+
+
+@pytest.mark.asyncio
+async def test_parse_full_without_optional_fields_leaves_them_none() -> None:
+    raw_user = raw.types.User(
+        id=7,
+        first_name="User 7",
+        access_hash=0,
+    )
+    # Every optional field left absent, the way a plain account with no business
+    #  profile, birthday or wallpaper comes back.
+    full_user = raw.types.UserFull(
+        id=7,
+        settings=raw.types.PeerSettings(),
+        notify_settings=raw.types.PeerNotifySettings(),
+        common_chats_count=0,
+    )
+
+    user = await types.User._parse_full(
+        pyrogram.Client(
+            "test",
+            api_id=1,
+            api_hash="0" * 32,
+            in_memory=True,
+        ),
+        full_user,
+        {7: raw_user},
+        {},
+    )
+
+    fields = (
+        "chat_background",
+        "business_work_hours",
+        "business_location",
+        "business_greeting_message",
+        "business_away_message",
+        "business_intro",
+        "birthday",
+        "bot_verification",
+        "rating",
+        "pending_rating",
+        "accepted_gift_types",
+    )
+    assert {field: getattr(user, field) for field in fields} == dict.fromkeys(fields)
