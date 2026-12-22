@@ -182,3 +182,32 @@ async def test_replies_sharing_a_message_id_in_different_chats_go_to_their_own_m
         (10, "from the channel"),
         (11, "from the private chat"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_replies_in_the_same_chat_go_to_their_own_messages_and_a_missing_one_to_none(
+    scripted_client: Client,
+    telegram: TelegramDouble,
+) -> None:
+    # Telegram leaves a deleted message out of its answer, so message 7 never comes back.
+    telegram.answer = _batch([_message(5, message="five"), _message(6, message="six")])
+
+    parsed = await utils.parse_messages(
+        client=scripted_client,
+        messages=_batch(
+            [
+                _message(10, reply_to=raw.types.MessageReplyHeader(reply_to_msg_id=6)),
+                _message(11, reply_to=raw.types.MessageReplyHeader(reply_to_msg_id=5)),
+                _message(12, reply_to=raw.types.MessageReplyHeader(reply_to_msg_id=7)),
+            ]
+        ),
+    )
+
+    assert [
+        (message.id, message.reply_to_message and message.reply_to_message.text)
+        for message in parsed
+    ] == [
+        (10, "six"),
+        (11, "five"),
+        (12, None),
+    ]
