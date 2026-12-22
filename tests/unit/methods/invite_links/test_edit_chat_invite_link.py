@@ -25,7 +25,8 @@ from typing import TYPE_CHECKING
 from pyrogram import raw
 
 if TYPE_CHECKING:
-    from .conftest import AnsweringClient, InviteCase
+    from ..conftest import AnsweringClient
+    from .conftest import InviteCase
 
 
 async def test_only_an_exported_invite_gives_a_link(

@@ -23,7 +23,8 @@ from __future__ import annotations as _annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .conftest import AnsweringClient, InviteCase
+    from ..conftest import AnsweringClient
+    from .conftest import InviteCase
 
 
 async def test_only_an_exported_invite_gives_a_link(

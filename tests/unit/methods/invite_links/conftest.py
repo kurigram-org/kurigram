@@ -17,19 +17,15 @@
 #
 #  You should have received a copy of the GNU Lesser General Public License
 #  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
-"""A client answering every request with one canned answer, and the invites it may carry."""
+"""The invites Telegram may answer an invite link method with."""
 
 from __future__ import annotations as _annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
 
 import pytest
 
-from pyrogram import Client, raw
-
-if TYPE_CHECKING:
-    from pyrogram.raw.core import TLObject
+from pyrogram import raw
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -38,12 +34,6 @@ class InviteCase:
 
     invite: raw.base.ExportedChatInvite
     expected_link: str | None
-
-
-class AnsweringClient(Protocol):
-    """Builds a client whose every request gets this answer."""
-
-    def __call__(self, answer: TLObject, /) -> Client: ...
 
 
 @pytest.fixture(
@@ -71,27 +61,3 @@ class AnsweringClient(Protocol):
 )
 def invite_case(request: pytest.FixtureRequest) -> InviteCase:
     return request.param
-
-
-@pytest.fixture
-def answering_client(monkeypatch: pytest.MonkeyPatch) -> AnsweringClient:
-    def client_answering_with(answer: TLObject, /) -> Client:
-        client = Client(
-            name="invite_links",
-            in_memory=True,
-        )
-
-        async def invoke(query: TLObject) -> TLObject:
-            return answer
-
-        async def resolve_peer(peer_id: int | str) -> raw.types.InputPeerChannel:
-            return raw.types.InputPeerChannel(
-                channel_id=1,
-                access_hash=0,
-            )
-
-        monkeypatch.setattr(client, "invoke", invoke)
-        monkeypatch.setattr(client, "resolve_peer", resolve_peer)
-        return client
-
-    return client_answering_with
