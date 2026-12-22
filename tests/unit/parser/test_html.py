@@ -175,6 +175,7 @@ def test_html_unparse_mixed() -> None:
         "<tg-spoiler>ddeee</tg-spoiler></s><tg-spoiler>eeeeeeefff</tg-spoiler>ffff"
         "<code>fffggggggg</code>ggghhhhhhhhhh"
     )
+
     text: str = "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggggggggghhhhhhhhhh"
     entities = pyrogram.types.List(
         [
@@ -253,7 +254,13 @@ def test_html_unparse_no_entities() -> None:
     text: str = "text"
     entities: list[pyrogram.types.MessageEntity] = []
 
-    assert HTML.unparse(text=text, entities=entities) == expected
+    assert (
+        HTML.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 def test_html_unparse_drops_an_empty_entity() -> None:
@@ -327,6 +334,7 @@ async def test_html_parse_resolves_a_mention_through_the_client(
         name="html_parse_mention",
         in_memory=True,
     )
+
     resolved: list[int | str] = []
 
     async def resolve_peer(peer_id: int | str) -> pyrogram.raw.types.InputPeerUser:

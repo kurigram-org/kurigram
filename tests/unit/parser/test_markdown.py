@@ -179,6 +179,7 @@ def test_markdown_unparse_mixed() -> None:
     expected: str = (
         "**aaaaaaa__aaabbb**__~~dddddddd||ddeee~~||||eeeeeeefff||ffff`fffggggggg`ggghhhhhhhhhh"
     )
+
     text: str = "aaaaaaaaaabbbddddddddddeeeeeeeeeeffffffffffgggggggggghhhhhhhhhh"
     entities = pyrogram.types.List(
         [
@@ -225,7 +226,13 @@ def test_markdown_unparse_html() -> None:
         ]
     )
 
-    assert Markdown.unparse(text=text, entities=entities) == expected
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == expected
+    )
 
 
 # The parse side. `strict` is what `ParseMode.MARKDOWN` passes; the default is
@@ -263,11 +270,13 @@ async def test_markdown_parse_keeps_the_line_after_a_blockquote() -> None:
         offset=0,
         length=1,
     )
+
     quote = pyrogram.raw.types.MessageEntityBlockquote(
         offset=2,
         length=5,
         collapsed=False,
     )
+
     second = pyrogram.raw.types.MessageEntityBold(
         offset=8,
         length=1,
@@ -642,6 +651,7 @@ async def test_markdown_parse_expandable_blockquote_right_after_a_plain_one() ->
         length=1,
         collapsed=False,
     )
+
     expandable = pyrogram.raw.types.MessageEntityBlockquote(
         offset=2,
         length=1,

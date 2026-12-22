@@ -59,6 +59,9 @@ from .html import HTML
 
 _DELIMITER_PATTERN: Final[str] = "|".join(re.escape(delimiter) for delimiter in MARKDOWN_DELIMITERS)
 
+# Splitting on the capture keeps every `\X` pair as its own odd-indexed piece.
+_BACKSLASH_PAIR_RE: Final[re.Pattern[str]] = re.compile(r"(\\.)")
+
 
 def _markdown_re(escapable: str) -> re.Pattern[str]:
     return re.compile(
@@ -83,10 +86,6 @@ _FIXED_WIDTH_RE: Final[re.Pattern[str]] = _markdown_re(
         if character not in "".join(FIXED_WIDTH_DELIMITERS)
     )
 )
-
-
-# Splitting on the capture keeps every `\X` pair as its own odd-indexed piece.
-_BACKSLASH_PAIR_RE: Final[re.Pattern[str]] = re.compile(r"(\\.)")
 
 
 def _escape(
@@ -174,6 +173,7 @@ def _wrap_blockquotes(
                 content[: -len(BLOCKQUOTE_EXPANDABLE_END)],
                 strict=strict,
             )
+
             quoted.append(last_line)
             lines.append(_blockquote(quoted, expandable=True))
 

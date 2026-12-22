@@ -225,6 +225,7 @@ class _BlockquoteSpec(EntitySpec):
                 text=f"{marker} ",
                 offset=offset,
             )
+
             insertions.append(line_start)
             offset += len(line) + 1
 
@@ -233,6 +234,7 @@ class _BlockquoteSpec(EntitySpec):
                 text=BLOCKQUOTE_EXPANDABLE_END,
                 offset=end,
             )
+
             insertions.append(expandable_end)
 
         return insertions
@@ -364,57 +366,69 @@ BOLD: Final[EntitySpec] = EntitySpec(
     html_tags=("b", "strong"),
     markdown_delimiter="**",
 )
+
 ITALIC: Final[EntitySpec] = EntitySpec(
     type=MessageEntityType.ITALIC,
     html_tags=("i", "em"),
     markdown_delimiter="__",
 )
+
 UNDERLINE: Final[EntitySpec] = EntitySpec(
     type=MessageEntityType.UNDERLINE,
     html_tags=("u", "ins"),
     markdown_delimiter="--",
 )
+
 STRIKETHROUGH: Final[EntitySpec] = EntitySpec(
     type=MessageEntityType.STRIKETHROUGH,
     html_tags=("s", "del", "strike"),
     markdown_delimiter="~~",
 )
+
 SPOILER: Final[EntitySpec] = _SpoilerSpec(
     type=MessageEntityType.SPOILER,
     html_tags=("tg-spoiler", "spoiler", "span"),
     markdown_delimiter="||",
 )
+
 CODE: Final[EntitySpec] = EntitySpec(
     type=MessageEntityType.CODE,
     html_tags=("code",),
     markdown_delimiter="`",
 )
+
 PRE: Final[EntitySpec] = _PreSpec(
     type=MessageEntityType.PRE,
     html_tags=("pre",),
     markdown_delimiter="```",
 )
+
 BLOCKQUOTE: Final[EntitySpec] = _BlockquoteSpec(
     type=MessageEntityType.BLOCKQUOTE,
     html_tags=("blockquote",),
 )
+
 MENTION: Final[EntitySpec] = _MentionSpec(
     type=MessageEntityType.TEXT_MENTION,
     html_tags=("a",),
 )
+
 EMAIL: Final[EntitySpec] = _EmailSpec(
     type=MessageEntityType.EMAIL,
     html_tags=("a",),
     writes_markup=False,
 )
+
 TEXT_LINK: Final[EntitySpec] = _TextLinkSpec(
     type=MessageEntityType.TEXT_LINK,
     html_tags=("a",),
 )
+
 CUSTOM_EMOJI: Final[EntitySpec] = _CustomEmojiSpec(
     type=MessageEntityType.CUSTOM_EMOJI,
     html_tags=("tg-emoji", "emoji"),
 )
+
 DATE_TIME: Final[EntitySpec] = _DateTimeSpec(
     type=MessageEntityType.DATE_TIME,
     html_tags=("tg-time",),

@@ -114,6 +114,7 @@ class Parser(HTMLParser):
             0,
             *(index + 1 for index, character in enumerate(markup) if character == "\n"),
         ]
+
         starts = [line_starts[line - 1] + column for line, column in self._positions]
         ends = [*starts, len(markup)][1:]
 
@@ -298,6 +299,7 @@ def _build(tokens: list[_TokenType]) -> _ParsedMarkup:
                 length=0,
                 **token.spec.raw_arguments(attributes),
             )
+
             closing[end_index] = entity
             entities.append(entity)
             continue
@@ -350,6 +352,7 @@ class HTML:
             (entity for entity in entities if entity.length),
             key=lambda entity: (entity.offset, -entity.length),
         )
+
         openings: list[Insertion] = []
         closings: list[Insertion] = []
 
@@ -371,6 +374,7 @@ class HTML:
                 text=spec.html_open(entity),
                 offset=entity.offset,
             )
+
             openings.append(opening)
 
             inner_index: int = entity_index + 1
@@ -382,6 +386,7 @@ class HTML:
                 text=spec.html_close(entity),
                 offset=end,
             )
+
             closings.append(closing)
 
             return inner_index - entity_index
