@@ -50,14 +50,14 @@ def _message(
     message_id: int,
     *,
     peer_id: raw.base.Peer = _PRIVATE_CHAT,
-    text: str = "hi",
+    message: str = "hi",
     reply_to: raw.base.MessageReplyHeader | None = None,
 ) -> raw.types.Message:
     return raw.types.Message(
         id=message_id,
         peer_id=peer_id,
         date=0,
-        message=text,
+        message=message,
         reply_to=reply_to,
     )
 
@@ -153,11 +153,11 @@ async def test_replies_sharing_a_message_id_in_different_chats_go_to_their_own_m
                 _message(
                     5,
                     peer_id=raw.types.PeerChannel(channel_id=_CHANNEL.id),
-                    text="from the channel",
+                    message="from the channel",
                 )
             ]
         ),
-        raw.functions.messages.GetMessages: _batch([_message(5, text="from the private chat")]),
+        raw.functions.messages.GetMessages: _batch([_message(5, message="from the private chat")]),
     }
 
     reply_in_the_channel = raw.types.MessageReplyHeader(
