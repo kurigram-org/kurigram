@@ -50,6 +50,7 @@ class InputTextMessageContent(InputMessageContent):
         disable_web_page_preview (``bool``, *optional*):
             Disables link previews for links in this message.
             This parameter is deprecated and should not be used.
+            Use ``link_preview_options`` instead. When set, it replaces any ``link_preview_options`` passed.
     """
 
     def __init__(
