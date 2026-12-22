@@ -51,6 +51,11 @@ _COMMUNITY_FORBIDDEN: Final[raw.types.CommunityForbidden] = raw.types.CommunityF
     access_hash=2,
 )
 
+_HASHLESS_COMMUNITY_FORBIDDEN: Final[raw.types.CommunityForbidden] = raw.types.CommunityForbidden(
+    id=1,
+    title="Community",
+)
+
 _CHANNEL_FORBIDDEN: Final[raw.types.ChannelForbidden] = raw.types.ChannelForbidden(
     id=1,
     title="Channel",
@@ -112,7 +117,11 @@ async def test_a_sliced_channel_result_is_resolved() -> None:
 
 
 class FakeJoinedChatInviteClient(GetChat):
-    """A client already in the chat it is given, which only resolves that chat's id."""
+    """A client already in the chat it is given, which only resolves that chat's id.
+
+    A chat the account was removed from answers nothing but `CheckChatInvite`, since
+    there is nothing left to fetch and it may have no `access_hash` to fetch it with.
+    """
 
     INVITE_LINK_RE: Final[re.Pattern[str]] = pyrogram.Client.INVITE_LINK_RE
 
@@ -124,6 +133,10 @@ class FakeJoinedChatInviteClient(GetChat):
     ) -> None:
         self._chat = chat
         self._chat_id = chat_id
+        self._is_forbidden = isinstance(
+            chat,
+            (raw.types.ChatForbidden, raw.types.ChannelForbidden, raw.types.CommunityForbidden),
+        )
 
     async def fetch_peers(
         self,
@@ -134,12 +147,9 @@ class FakeJoinedChatInviteClient(GetChat):
     async def resolve_peer(
         self,
         peer_id: int | str,
-    ) -> raw.types.InputPeerChat | raw.types.InputPeerChannel:
-        if peer_id != self._chat_id:
-            raise LookupError(f"resolved {peer_id!r} instead of chat id {self._chat_id}")
-
-        if isinstance(self._chat, raw.types.ChatForbidden):
-            return raw.types.InputPeerChat(chat_id=self._chat.id)
+    ) -> raw.types.InputPeerChannel:
+        if self._is_forbidden or peer_id != self._chat_id:
+            raise LookupError(f"resolved {peer_id!r} for {type(self._chat).__name__}")
 
         return raw.types.InputPeerChannel(
             channel_id=self._chat.id,
@@ -148,12 +158,13 @@ class FakeJoinedChatInviteClient(GetChat):
 
     async def invoke(
         self,
-        query: raw.functions.messages.CheckChatInvite
-        | raw.functions.channels.GetChannels
-        | raw.functions.messages.GetChats,
+        query: raw.functions.messages.CheckChatInvite | raw.functions.channels.GetChannels,
     ) -> raw.types.ChatInviteAlready | raw.types.messages.Chats:
         if isinstance(query, raw.functions.messages.CheckChatInvite):
             return raw.types.ChatInviteAlready(chat=self._chat)
+
+        if self._is_forbidden:
+            raise LookupError(f"sent {type(query).__name__} for {type(self._chat).__name__}")
 
         return raw.types.messages.Chats(chats=[self._chat])
 
@@ -197,6 +208,23 @@ class FakeJoinedChatInviteClient(GetChat):
                 raw=_COMMUNITY_FORBIDDEN,
             ),
             id="community-forbidden",
+        ),
+        pytest.param(
+            _HASHLESS_COMMUNITY_FORBIDDEN,
+            types.Chat(
+                id=_CHANNEL_SPACE_CHAT_ID,
+                type=enums.ChatType.COMMUNITY,
+                title="Community",
+                is_banned=True,
+                community=types.Community(
+                    id=_CHANNEL_SPACE_CHAT_ID,
+                    have_access=False,
+                    name="Community",
+                    raw=_HASHLESS_COMMUNITY_FORBIDDEN,
+                ),
+                raw=_HASHLESS_COMMUNITY_FORBIDDEN,
+            ),
+            id="community-forbidden-no-access-hash",
         ),
         pytest.param(
             _CHANNEL_FORBIDDEN,
