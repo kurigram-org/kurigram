@@ -76,20 +76,21 @@ class GetBlockedMessageSenders:
             if not r.blocked:
                 return
 
-            users = {i.id: i for i in r.users}
-            chats = {i.id: i for i in r.chats}
+            users = utils.users_by_id(r.users)
+            chats = utils.chats_by_id(r.chats)
 
             offset += len(r.blocked)
 
             for blocked_user in r.blocked:
                 peer_id = utils.get_raw_peer_id(blocked_user.peer_id)
+                raw_chat: raw.base.User | raw.base.Chat | None = users.get(peer_id) or chats.get(
+                    peer_id
+                )
 
-                chat = await types.Chat._parse_chat(self, users.get(peer_id) or chats.get(peer_id))
-
-                if chat is None:
+                if raw_chat is None:
                     continue
 
-                yield chat
+                yield await types.Chat._parse_chat(self, raw_chat)
 
                 current += 1
 

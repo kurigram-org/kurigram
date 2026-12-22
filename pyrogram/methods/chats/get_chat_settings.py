@@ -52,6 +52,6 @@ class GetChatSettings:
             raw.functions.messages.GetPeerSettings(peer=await self.resolve_peer(chat_id))
         )
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
-        return utils.require_parsed(await types.ChatSettings._parse(self, r.settings, users))
+        return await types.ChatSettings._parse(self, r.settings, users)

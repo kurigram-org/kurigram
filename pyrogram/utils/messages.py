@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 import pyrogram
 from pyrogram import enums, raw, types
 
-from .peers import get_channel_id, get_peer_id, get_raw_peer_id
+from .peers import chats_by_id, get_channel_id, get_peer_id, get_raw_peer_id, users_by_id
 from .text import parse_text_entities
 
 
@@ -32,8 +32,8 @@ async def parse_messages(
     messages: raw.base.messages.Messages | raw.types.feed.FeedMessages | raw.base.Updates,
     replies: int = 1,
 ) -> list[types.Message]:
-    users = {i.id: i for i in getattr(messages, "users", None) or []}
-    chats = {i.id: i for i in getattr(messages, "chats", None) or []}
+    users = users_by_id(getattr(messages, "users", None) or [])
+    chats = chats_by_id(getattr(messages, "chats", None) or [])
     topics = {i.id: i for i in getattr(messages, "topics", None) or []}
 
     parsed_messages = []
@@ -164,10 +164,20 @@ async def parse_deleted_messages(client, update, users, chats) -> list[types.Mes
         chat_id = get_raw_peer_id(peer)
         if chat_id:
             if isinstance(peer, raw.types.PeerUser):
-                chat = await types.Chat._parse_user_chat(client, users[chat_id])
+                raw_user = users.get(chat_id)
+                chat = (
+                    await types.Chat._parse_user_chat(client, raw_user)
+                    if raw_user is not None
+                    else None
+                )
 
             elif isinstance(peer, raw.types.PeerChat):
-                chat = await types.Chat._parse_chat_chat(client, chats[chat_id])
+                raw_chat = chats.get(chat_id)
+                chat = (
+                    await types.Chat._parse_chat_chat(client, raw_chat)
+                    if raw_chat is not None
+                    else None
+                )
 
             else:
                 chat = await types.Chat._parse_channel_chat(client, chats[chat_id])

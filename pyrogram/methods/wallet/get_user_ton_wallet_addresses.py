@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 import asyncio
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetUserTonWalletAddresses:
@@ -49,7 +49,7 @@ class GetUserTonWalletAddresses:
 
         r = await self.invoke(raw.functions.wallet.GetUserAddresses(id=user_ids, addresses=[]))
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
         return types.List(
             [

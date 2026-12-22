@@ -108,15 +108,15 @@ class ChatMemberUpdated(Object, Update):
                 client, update.new_participant, users, chats
             )
 
-        if update.invite:
+        if isinstance(update.invite, raw.types.ChatInviteExported):
             invite_link = await types.ChatInviteLink._parse(client, update.invite, users)
 
-            if isinstance(update.invite, raw.types.ChatInvitePublicJoinRequests):
-                via_join_request = True
+        if isinstance(update.invite, raw.types.ChatInvitePublicJoinRequests):
+            via_join_request = True
 
         return ChatMemberUpdated(
             chat=await types.Chat._parse_chat(client, chats[chat_id]),
-            from_user=await types.User._parse(client, users[update.actor_id]),
+            from_user=await types.User._parse_by_id(client, users, update.actor_id),
             date=utils.timestamp_to_datetime(update.date),
             old_chat_member=old_chat_member,
             new_chat_member=new_chat_member,

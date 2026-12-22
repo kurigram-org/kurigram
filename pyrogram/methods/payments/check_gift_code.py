@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 import re
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class CheckGiftCode:
@@ -65,7 +65,7 @@ class CheckGiftCode:
 
         r = await self.invoke(raw.functions.payments.CheckGiftCode(slug=slug))
 
-        users = {i.id: i for i in r.users}
-        chats = {i.id: i for i in r.chats}
+        users = utils.users_by_id(r.users)
+        chats = utils.chats_by_id(r.chats)
 
         return await types.CheckedGiftCode._parse(self, r, users, chats)

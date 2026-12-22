@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 from pyrogram.errors import UserNotParticipant
 
 
@@ -58,7 +58,7 @@ class GetChatMember:
             r = await self.invoke(raw.functions.messages.GetFullChat(chat_id=chat.chat_id))
 
             members = getattr(r.full_chat.participants, "participants", None) or []
-            users = {i.id: i for i in r.users}
+            users = utils.users_by_id(r.users)
 
             for raw_member in members:
                 member = await types.ChatMember._parse(self, raw_member, users, {})
@@ -75,8 +75,8 @@ class GetChatMember:
                 raw.functions.channels.GetParticipant(channel=chat, participant=user)
             )
 
-            users = {i.id: i for i in r.users}
-            chats = {i.id: i for i in r.chats}
+            users = utils.users_by_id(r.users)
+            chats = utils.chats_by_id(r.chats)
 
             return await types.ChatMember._parse(self, r.participant, users, chats)
         else:

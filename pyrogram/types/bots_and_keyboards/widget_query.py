@@ -111,13 +111,15 @@ class WidgetQuery(Object, Update):
         chat_type = None
 
         if isinstance(query, raw.types.UpdateBotWidgetQuery):
-            peer_id = utils.get_raw_peer_id(query.peer)
-            peer = (
-                users.get(peer_id)
-                if isinstance(query.peer, raw.types.PeerUser)
-                else chats.get(peer_id)
+            peer = types.Chat._find_peer_chat(
+                query.peer,
+                users=users,
+                chats=chats,
             )
-            chat = await types.Chat._parse_chat(client, peer)
+
+            if peer is not None:
+                chat = await types.Chat._parse_chat(client, peer)
+
             message_id = query.msg_id
         else:
             inline_message_id = utils.pack_inline_message_id(query.inline_message_id)
@@ -130,7 +132,7 @@ class WidgetQuery(Object, Update):
 
         return WidgetQuery(
             id=str(query.query_id),
-            from_user=await types.User._parse(client, users.get(query.user_id)),
+            from_user=await types.User._parse_by_id(client, users, query.user_id),
             chat=chat,
             message_id=message_id,
             inline_message_id=inline_message_id,
@@ -200,7 +202,7 @@ class SharedWidgetQuery(Object, Update):
 
         return SharedWidgetQuery(
             id=str(query.query_id),
-            from_user=await types.User._parse(client, users.get(query.user_id)),
+            from_user=await types.User._parse_by_id(client, users, query.user_id),
             type=await types.WidgetQueryType._parse(
                 client, query.query_type, query.wallet_card, users, chats
             ),

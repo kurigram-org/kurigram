@@ -121,7 +121,7 @@ class CallbackQuery(Object, Update):
                     message = await client.get_messages(chat_id=chat_id, message_ids=message_id)
                 except ChannelPrivate:
                     channel = chats.get(utils.get_raw_peer_id(callback_query.peer), None)
-                    if channel:
+                    if channel is not None:
                         message = types.Message(
                             id=message_id, chat=await types.Chat._parse_chat(client, channel)
                         )
@@ -155,7 +155,7 @@ class CallbackQuery(Object, Update):
 
         return CallbackQuery(
             id=str(callback_query.query_id),
-            from_user=await types.User._parse(client, users[callback_query.user_id]),
+            from_user=await types.User._parse_by_id(client, users, callback_query.user_id),
             message=message,
             inline_message_id=inline_message_id,
             chat_instance=str(callback_query.chat_instance)

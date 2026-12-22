@@ -22,7 +22,7 @@ from __future__ import annotations as _annotations
 
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetAddressTonWallet:
@@ -43,4 +43,4 @@ class GetAddressTonWallet:
         """
         r = await self.invoke(raw.functions.wallet.GetUserAddresses(id=[], addresses=[address]))
 
-        return await types.UserTonWalletAddress._parse(self, r.address, {i.id: i for i in r.users})
+        return await types.UserTonWalletAddress._parse(self, r.address, utils.users_by_id(r.users))

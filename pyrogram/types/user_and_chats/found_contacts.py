@@ -51,8 +51,8 @@ class FoundContacts(Object):
 
     @staticmethod
     async def _parse(client, found: raw.types.contacts.Found) -> FoundContacts:
-        users = {u.id: u for u in found.users}
-        chats = {c.id: c for c in found.chats}
+        users = utils.users_by_id(found.users)
+        chats = utils.chats_by_id(found.chats)
 
         my_results = []
         global_results = []
@@ -61,13 +61,17 @@ class FoundContacts(Object):
             peer_id = utils.get_raw_peer_id(result)
             peer = users.get(peer_id) or chats.get(peer_id)
 
-            my_results.append(await types.Chat._parse_chat(client, peer))
+            my_results.append(
+                await types.Chat._parse_chat(client, peer) if peer is not None else None
+            )
 
         for result in found.results:
             peer_id = utils.get_raw_peer_id(result)
             peer = users.get(peer_id) or chats.get(peer_id)
 
-            global_results.append(await types.Chat._parse_chat(client, peer))
+            global_results.append(
+                await types.Chat._parse_chat(client, peer) if peer is not None else None
+            )
 
         return FoundContacts(
             my_results=types.List(my_results) or None,

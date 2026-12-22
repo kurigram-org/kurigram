@@ -70,12 +70,18 @@ class StoryView(Object):
         self.reaction = reaction
 
     @staticmethod
-    async def _parse(client, view: raw.types.StoryView, users: list[raw.types.User]) -> StoryView:
+    async def _parse(
+        client: pyrogram.Client,
+        view: raw.types.StoryView,
+        users: dict[int, raw.base.User],
+    ) -> StoryView:
         return StoryView(
-            from_user=await types.User._parse(client, users[view.user_id]),
+            from_user=await types.User._parse_by_id(client, users, view.user_id),
             date=utils.timestamp_to_datetime(view.date),
             is_blocked=getattr(view, "blocked", None),
             is_blocked_my_stories_from=getattr(view, "blocked_my_stories_from", None),
-            reaction=types.Reaction._parse(client, getattr(view, "reaction", None)),
+            reaction=types.Reaction._parse(client, view.reaction)
+            if view.reaction is not None and not isinstance(view.reaction, raw.types.ReactionEmpty)
+            else None,
             client=client,
         )

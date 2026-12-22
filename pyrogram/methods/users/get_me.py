@@ -41,7 +41,7 @@ class GetMe:
         """
         r = await self.invoke(raw.functions.users.GetFullUser(id=raw.types.InputUserSelf()))
 
-        users = {u.id: u for u in r.users}
-        chats = {c.id: c for c in r.chats}
+        users = utils.users_by_id(r.users)
+        chats = utils.chats_by_id(r.chats)
 
-        return utils.require_parsed(await types.User._parse_full(self, r.full_user, users, chats))
+        return await types.User._parse_full(self, r.full_user, users, chats)

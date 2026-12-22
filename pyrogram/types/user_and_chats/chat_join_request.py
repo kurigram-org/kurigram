@@ -89,10 +89,12 @@ class ChatJoinRequest(Object, Update):
 
         return ChatJoinRequest(
             chat=await types.Chat._parse_chat(client, chats[chat_id]),
-            from_user=await types.User._parse(client, users[update.user_id]),
+            from_user=await types.User._parse_by_id(client, users, update.user_id),
             date=utils.timestamp_to_datetime(update.date),
             bio=update.about,
-            invite_link=await types.ChatInviteLink._parse(client, update.invite, users),
+            invite_link=await types.ChatInviteLink._parse(client, update.invite, users)
+            if isinstance(update.invite, raw.types.ChatInviteExported)
+            else None,
             query_id=str(update.query_id) if update.query_id else None,
             client=client,
         )
@@ -121,7 +123,8 @@ class ChatJoinRequest(Object, Update):
             RPCError: In case of a Telegram RPC error.
         """
         return await self._client.approve_chat_join_request(
-            chat_id=self.chat.id, user_id=self.from_user.id
+            chat_id=self.chat.id,
+            user_id=self.from_user.id,
         )
 
     async def decline(self) -> bool:
@@ -148,5 +151,6 @@ class ChatJoinRequest(Object, Update):
             RPCError: In case of a Telegram RPC error.
         """
         return await self._client.decline_chat_join_request(
-            chat_id=self.chat.id, user_id=self.from_user.id
+            chat_id=self.chat.id,
+            user_id=self.from_user.id,
         )

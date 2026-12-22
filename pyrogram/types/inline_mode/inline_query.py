@@ -103,11 +103,13 @@ class InlineQuery(Object, Update):
 
         return InlineQuery(
             id=str(inline_query.query_id),
-            from_user=await types.User._parse(client, users[inline_query.user_id]),
+            from_user=await types.User._parse_by_id(client, users, inline_query.user_id),
             query=inline_query.query,
             offset=inline_query.offset,
             chat_type=chat_type,
-            location=types.Location._parse(inline_query.geo),
+            location=types.Location._parse(inline_query.geo)
+            if isinstance(inline_query.geo, raw.types.GeoPoint)
+            else None,
             client=client,
         )
 
