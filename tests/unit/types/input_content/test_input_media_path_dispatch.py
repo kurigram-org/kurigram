@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, BinaryIO, Final, Protocol
 
 import pytest
 
-from pyrogram import raw, types
+from pyrogram import Client, raw, types
 from pyrogram.file_id import FileId, FileType, ThumbnailSource
 
 if TYPE_CHECKING:
@@ -247,6 +247,9 @@ async def test_write_uploads_a_media_path_that_exists(
 class _UploadingClient:
     """Answers every live photo upload with fixed ids and records what it was sent."""
 
+    mimetypes = Client.mimetypes
+    guess_mime_type = Client.guess_mime_type
+
     def __init__(self) -> None:
         self._saved: list[_SavedFile] = []
         self._queries: list[raw.functions.messages.UploadMedia] = []
@@ -258,9 +261,6 @@ class _UploadingClient:
     @property
     def queries(self) -> Sequence[raw.functions.messages.UploadMedia]:
         return self._queries
-
-    def guess_mime_type(self, filename: str | Path | BinaryIO) -> str | None:
-        return None
 
     async def save_file(
         self,
@@ -479,6 +479,46 @@ async def test_live_photo_write_uploads_an_open_photo_file(tmp_path: Path) -> No
             path=photo_file,
             progress=None,
             progress_args=(),
+        ),
+    ]
+
+
+async def test_live_photo_write_uploads_an_open_video_file(tmp_path: Path) -> None:
+    # `.mov` rather than `.mp4`: the mime type then differs from the `video/mp4` fallback,
+    #  so the test also fails if the file's `.name` is never read.
+    video_path: Path = tmp_path / "video.mov"
+    video_path.write_bytes(b"video")
+    client = _UploadingClient()
+
+    with video_path.open("rb") as video_file:
+        media = types.InputMediaLivePhoto(video_file, photo=_PHOTO_FILE_ID)
+        result = await media.write(client=client)
+
+    assert result == raw.types.InputMediaPhoto(
+        id=_PHOTO_FROM_FILE_ID,
+        live_photo=True,
+        video=_UPLOADED_VIDEO,
+    )
+
+    assert client.queries == [
+        raw.functions.messages.UploadMedia(
+            peer=raw.types.InputPeerSelf(),
+            media=raw.types.InputMediaUploadedDocument(
+                mime_type="video/quicktime",
+                file=raw.types.InputFile(
+                    id=1,
+                    parts=1,
+                    name="upload",
+                    md5_checksum="",
+                ),
+                attributes=[
+                    raw.types.DocumentAttributeVideo(
+                        duration=0,
+                        w=0,
+                        h=0,
+                    ),
+                ],
+            ),
         ),
     ]
 
