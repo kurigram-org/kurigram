@@ -27,6 +27,7 @@ class CallbackQueryMode(AutoName):
     """How a bot receives callback queries from the messages it sent, used in :meth:`~pyrogram.Client.set_my_settings`."""
 
     # The server spells the default mode as an empty string.
+    #  https://github.com/tdlib/td/blob/efc8bd090f5e26358dab9019714202c79ce5723e/td/telegram/BotInfoManager.cpp#L1061-L1062
     DEFAULT = ""
     "The :obj:`~pyrogram.types.CallbackQuery` always has ``message`` set; it holds an inaccessible message when the bot cannot access the message"
 
