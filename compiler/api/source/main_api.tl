@@ -2463,9 +2463,9 @@ inputFeedEvent#6f89170e peer:InputPeer msg_id:int action:string surface:string f
 
 voipModel#1736aece document:Document version:int = VoipModel;
 
-wallet.StakingInfo#77f36bf3 flags:# halted:flags.0?true deposits_closed:flags.1?true apr:double staked:long available:long pending_ton:long round_closes_at:int = wallet.StakingInfo;
+walletStakingInfo#77f36bf3 flags:# halted:flags.0?true deposits_closed:flags.1?true apr:double staked:long available:long pending_ton:long round_closes_at:int = wallet.StakingInfo;
 
-wallet.StakingPrepared#3ea23faf destination:string value:long body:bytes = wallet.StakingPrepared;
+walletStakingPrepared#3ea23faf destination:string value:long body:bytes = wallet.StakingPrepared;
 
 walletStakingActionDeposit#55b9ed3b = WalletStakingAction;
 walletStakingActionWithdraw#f18bd73 = WalletStakingAction;

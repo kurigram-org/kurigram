@@ -77,7 +77,7 @@ class TonWalletStakingInfo(Object):
         self.round_close_date = round_close_date
 
     @staticmethod
-    def _parse(info: raw.types.wallet.StakingInfo) -> TonWalletStakingInfo:
+    def _parse(info: raw.types.WalletStakingInfo) -> TonWalletStakingInfo:
         return TonWalletStakingInfo(
             is_halted=bool(info.halted),
             are_deposits_closed=bool(info.deposits_closed),
@@ -110,7 +110,7 @@ class TonWalletStakingTransaction(Object):
         self.body = body
 
     @staticmethod
-    def _parse(transaction: raw.types.wallet.StakingPrepared) -> TonWalletStakingTransaction:
+    def _parse(transaction: raw.types.WalletStakingPrepared) -> TonWalletStakingTransaction:
         return TonWalletStakingTransaction(
             destination_address=transaction.destination,
             gram_amount=transaction.value,
