@@ -28,10 +28,10 @@ class CallbackQueryMode(AutoName):
 
     # The server spells the default mode as an empty string.
     DEFAULT = ""
-    "Default mode"
+    "The :obj:`~pyrogram.types.CallbackQuery` always has ``message`` set; it holds an inaccessible message when the bot cannot access the message"
 
     AUTO = auto()
-    "Auto mode"
+    "The :obj:`~pyrogram.types.CallbackQuery` has ``inline_message_id`` set instead of ``message`` when the message is inaccessible to the bot; a just deleted message can still arrive as an inaccessible ``message``"
 
     INLINE = auto()
-    "Inline mode"
+    "The :obj:`~pyrogram.types.CallbackQuery` always has ``inline_message_id`` set instead of ``message``"
