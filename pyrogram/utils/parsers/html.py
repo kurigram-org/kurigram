@@ -75,7 +75,7 @@ _TokenType: TypeAlias = _TextToken | _StartToken | _EndToken | _MarkupToken
 
 
 @dataclass(frozen=True, slots=True)
-class ParsedMarkup:
+class _ParsedMarkup:
     message: str
     entities: list[raw.base.MessageEntity]
 
@@ -255,7 +255,7 @@ def _fold_code_into_pre(
     return languages, folded
 
 
-def build(tokens: list[_TokenType]) -> ParsedMarkup:
+def build(tokens: list[_TokenType]) -> _ParsedMarkup:
     """The message text and its entities, in one left-to-right sweep."""
     pairs = _pair(tokens)
     languages, folded = _fold_code_into_pre(tokens, pairs=pairs)
@@ -306,7 +306,7 @@ def build(tokens: list[_TokenType]) -> ParsedMarkup:
         parts.append(text)
         offset += len(text)
 
-    return ParsedMarkup(
+    return _ParsedMarkup(
         message="".join(parts),
         entities=entities,
     )
