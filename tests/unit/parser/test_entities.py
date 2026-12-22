@@ -312,7 +312,7 @@ async def test_html_round_trip(
     assert parsed["message"] == text
     # `TLObject.__eq__` compares the slots and NOT the class, so `repr` is what tells
     #  two entity types apart.
-    assert [repr(each) for each in parsed["entities"]] == [repr(expected)]
+    assert [repr(each) for each in parsed["entities"] or []] == [repr(expected)]
 
 
 @pytest.mark.parametrize(("text", "entity", "expected"), _ROUND_TRIP_CASES)
@@ -330,7 +330,7 @@ async def test_markdown_round_trip(
     parsed = await Markdown(None).parse(markup)
 
     assert parsed["message"] == text
-    assert [repr(each) for each in parsed["entities"]] == [repr(expected)]
+    assert [repr(each) for each in parsed["entities"] or []] == [repr(expected)]
 
 
 def test_every_spec_that_writes_markup_has_a_round_trip_case() -> None:

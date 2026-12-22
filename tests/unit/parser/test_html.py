@@ -353,7 +353,7 @@ async def test_html_parse_resolves_a_mention_through_the_client(
 
     assert resolved == [123]
     assert parsed["message"] == "x"
-    assert [repr(entity) for entity in parsed["entities"]] == [
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
         repr(
             pyrogram.raw.types.InputMessageEntityMentionName(
                 offset=0,
@@ -383,7 +383,7 @@ async def test_html_parse_drops_a_mention_the_client_cannot_resolve(
     parsed = await HTML(client).parse('<a href="tg://user?id=123">x</a> <b>y</b>')
 
     assert parsed["message"] == "x y"
-    assert [repr(entity) for entity in parsed["entities"]] == [
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
         repr(
             pyrogram.raw.types.MessageEntityBold(
                 offset=2,
@@ -402,7 +402,7 @@ async def test_html_parse_spoiler() -> None:
     parsed = await HTML(None).parse('<span class="tg-spoiler">s</span>')
 
     assert parsed["message"] == "s"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_tg_spoiler_tag() -> None:
@@ -414,7 +414,7 @@ async def test_html_parse_tg_spoiler_tag() -> None:
     parsed = await HTML(None).parse("<tg-spoiler>s</tg-spoiler>")
 
     assert parsed["message"] == "s"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_span_without_the_spoiler_class_is_not_an_entity() -> None:
@@ -433,7 +433,7 @@ async def test_html_parse_plain_span_inside_a_spoiler_span_does_not_end_it() -> 
     parsed = await HTML(None).parse('<span class="tg-spoiler">a<span>b</span>c</span>')
 
     assert parsed["message"] == "a<span>b</span>c"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_pre_with_language() -> None:
@@ -446,7 +446,7 @@ async def test_html_parse_pre_with_language() -> None:
     parsed = await HTML(None).parse('<pre><code class="language-python">x=1</code></pre>')
 
     assert parsed["message"] == "x=1"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_pre_without_language() -> None:
@@ -459,7 +459,7 @@ async def test_html_parse_pre_without_language() -> None:
     parsed = await HTML(None).parse("<pre>x=1</pre>")
 
     assert parsed["message"] == "x=1"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_code_outside_a_pre_stays_code() -> None:
@@ -471,7 +471,7 @@ async def test_html_parse_code_outside_a_pre_stays_code() -> None:
     parsed = await HTML(None).parse("<code>x=1</code>")
 
     assert parsed["message"] == "x=1"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_unclosed_pre_keeps_its_code() -> None:
@@ -483,7 +483,7 @@ async def test_html_parse_unclosed_pre_keeps_its_code() -> None:
     parsed = await HTML(None).parse('<pre><code class="language-python">x=1</code>')
 
     assert parsed["message"] == "<pre>x=1"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_code_covering_part_of_a_pre_is_not_its_language() -> None:
@@ -502,7 +502,9 @@ async def test_html_parse_code_covering_part_of_a_pre_is_not_its_language() -> N
     parsed = await HTML(None).parse('<pre><code class="language-python">x=1</code>;</pre>')
 
     assert parsed["message"] == "x=1;"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(entity) for entity in expected]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
+        repr(entity) for entity in expected
+    ]
 
 
 @pytest.mark.parametrize(
@@ -532,7 +534,9 @@ async def test_html_parse_code_without_a_language_does_not_fold_into_a_pre(
     parsed = await HTML(None).parse(markup)
 
     assert parsed["message"] == "x=1"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(entity) for entity in expected]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
+        repr(entity) for entity in expected
+    ]
 
 
 async def test_html_parse_expandable_blockquote() -> None:
@@ -545,7 +549,7 @@ async def test_html_parse_expandable_blockquote() -> None:
     parsed = await HTML(None).parse("<blockquote expandable>q</blockquote>")
 
     assert parsed["message"] == "q"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_keeps_an_unknown_tag_as_text() -> None:
@@ -605,7 +609,7 @@ async def test_html_parse_resolves_a_character_reference_once() -> None:
     parsed = await HTML(None).parse("<b>&amp;lt;</b>")
 
     assert parsed["message"] == "&lt;"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_keeps_the_whitespace_inside_a_tag() -> None:
@@ -617,7 +621,7 @@ async def test_html_parse_keeps_the_whitespace_inside_a_tag() -> None:
     parsed = await HTML(None).parse("<b>\n x</b>")
 
     assert parsed["message"] == "\n x"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_html_parse_drops_an_empty_entity() -> None:
@@ -673,7 +677,7 @@ async def test_html_crossed_entities_round_trip() -> None:
     )
 
     assert parsed["message"] == "abcdefghij"
-    assert [repr(entity) for entity in parsed["entities"]] == [
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
         repr(
             pyrogram.raw.types.MessageEntityBold(
                 offset=0,
@@ -716,7 +720,7 @@ async def test_html_crossed_entity_closing_where_a_same_type_entity_opens_round_
     )
 
     assert parsed["message"] == "abcdefghij"
-    assert [repr(entity) for entity in parsed["entities"]] == [
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
         repr(
             pyrogram.raw.types.MessageEntityBold(
                 offset=0,
@@ -772,7 +776,7 @@ async def test_html_url_with_markup_characters_round_trip() -> None:
         )
     )
 
-    assert [repr(entity) for entity in parsed["entities"]] == [
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
         repr(
             pyrogram.raw.types.MessageEntityTextUrl(
                 offset=0,
@@ -800,7 +804,7 @@ async def test_html_pre_language_with_a_quote_round_trip() -> None:
         )
     )
 
-    assert [repr(entity) for entity in parsed["entities"]] == [
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
         repr(
             pyrogram.raw.types.MessageEntityPre(
                 offset=0,

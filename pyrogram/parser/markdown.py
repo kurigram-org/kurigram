@@ -57,7 +57,7 @@ from .entities import (
     spec_for_type,
     valid_date_time_format,
 )
-from .html import HTML
+from .html import HTML, ParsedText
 
 _DELIMITER_PATTERN: Final[str] = "|".join(re.escape(delimiter) for delimiter in MARKDOWN_DELIMITERS)
 
@@ -459,7 +459,7 @@ class Markdown:
         self,
         text: str,
         strict: bool = False,
-    ) -> dict:
+    ) -> ParsedText:
         return await self.html.parse(_convert_inline(_wrap_blockquotes(text, strict=strict)))
 
     @staticmethod

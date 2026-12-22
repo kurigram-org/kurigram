@@ -21,10 +21,14 @@
 from __future__ import annotations as _annotations
 
 import re
+from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import enums, raw, types
 from pyrogram.types.messages_and_media.message import Str
+
+if TYPE_CHECKING:
+    from pyrogram.parser.html import ParsedText
 
 
 async def parse_text_entities(
@@ -32,19 +36,18 @@ async def parse_text_entities(
     text: str,
     parse_mode: enums.ParseMode | None,
     entities: list[types.MessageEntity] | None,
-) -> dict[str, str | list[raw.base.MessageEntity] | None]:
-    if entities:
-        # Inject the client instance because parsing user mentions requires it
-        for entity in entities:
-            entity._client = client
+) -> ParsedText:
+    if not entities:
+        return await client.parser.parse(text, parse_mode)
 
-        raw_entities: list[raw.base.MessageEntity] | None = [
-            await entity.write() for entity in entities
-        ] or None
-    else:
-        text, raw_entities = (await client.parser.parse(text, parse_mode)).values()
+    # Inject the client instance because parsing user mentions requires it
+    for entity in entities:
+        entity._client = client
 
-    return {"message": text, "entities": raw_entities}
+    return {
+        "message": text,
+        "entities": [await entity.write() for entity in entities],
+    }
 
 
 async def parse_text_with_entities(client, message: raw.types.TextWithEntities, users):

@@ -33,7 +33,7 @@ from __future__ import annotations as _annotations
 import html
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
-from typing import TypeAlias
+from typing import TypeAlias, TypedDict
 
 import pyrogram
 from pyrogram import raw, types
@@ -41,6 +41,13 @@ from pyrogram.errors import PeerIdInvalid
 
 from . import utils
 from .entities import EntitySpec, Insertion, spec_for_tag, spec_for_type
+
+
+class ParsedText(TypedDict):
+    """What every `parse` returns, unpacked by key into a raw send or edit request."""
+
+    message: str
+    entities: list[raw.base.MessageEntity] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,7 +327,7 @@ class HTML:
     def __init__(self, client: pyrogram.Client | None) -> None:
         self.client = client
 
-    async def parse(self, text: str) -> dict:
+    async def parse(self, text: str) -> ParsedText:
         parsed = _build(Parser().tokenize(utils.add_surrogates(text)))
         entities: list[raw.base.MessageEntity] = []
 

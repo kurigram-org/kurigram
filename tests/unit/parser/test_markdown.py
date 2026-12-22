@@ -251,7 +251,7 @@ async def test_markdown_parse_expandable_blockquote() -> None:
     parsed = await Markdown(None).parse("**> q||")
 
     assert parsed["message"] == "q"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_blockquote() -> None:
@@ -264,7 +264,7 @@ async def test_markdown_parse_blockquote() -> None:
     parsed = await Markdown(None).parse("> q")
 
     assert parsed["message"] == "q"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_keeps_the_line_after_a_blockquote() -> None:
@@ -287,7 +287,7 @@ async def test_markdown_parse_keeps_the_line_after_a_blockquote() -> None:
     parsed = await Markdown(None).parse("**a**\n> quote\n**b**")
 
     assert parsed["message"] == "a\nquote\nb"
-    assert [repr(entity) for entity in parsed["entities"]] == [
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
         repr(first),
         repr(quote),
         repr(second),
@@ -318,7 +318,7 @@ async def test_markdown_parse_fenced_block_swallows_no_newline() -> None:
     parsed = await Markdown(None).parse("```python\nhello\n```")
 
     assert parsed["message"] == "hello"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_fence_without_a_language() -> None:
@@ -331,7 +331,7 @@ async def test_markdown_parse_fence_without_a_language() -> None:
     parsed = await Markdown(None).parse("```\nplain\n```")
 
     assert parsed["message"] == "plain"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_keeps_an_unpaired_delimiter_as_text() -> None:
@@ -350,7 +350,7 @@ async def test_markdown_parse_does_not_read_a_delimiter_inside_code() -> None:
     parsed = await Markdown(None).parse("`**x**`")
 
     assert parsed["message"] == "**x**"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_reads_html_when_not_strict() -> None:
@@ -362,7 +362,7 @@ async def test_markdown_parse_reads_html_when_not_strict() -> None:
     parsed = await Markdown(None).parse("<b>x</b>")
 
     assert parsed["message"] == "x"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_link() -> None:
@@ -375,7 +375,7 @@ async def test_markdown_parse_link() -> None:
     parsed = await Markdown(None).parse("[URL](https://pyrogram.org/)")
 
     assert parsed["message"] == "URL"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_crossed_entities_round_trip() -> None:
@@ -401,7 +401,7 @@ async def test_markdown_crossed_entities_round_trip() -> None:
     )
 
     assert parsed["message"] == "abcdefghij"
-    assert [repr(entity) for entity in parsed["entities"]] == [
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
         repr(
             pyrogram.raw.types.MessageEntityBold(
                 offset=0,
@@ -443,7 +443,7 @@ async def test_markdown_parse_unterminated_expandable_quote_runs_to_the_end() ->
     parsed = await Markdown(None).parse("**> a\nplain\nmore")
 
     assert parsed["message"] == "a\nplain\nmore"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_link_with_an_ampersand_in_strict_mode() -> None:
@@ -456,7 +456,7 @@ async def test_markdown_parse_link_with_an_ampersand_in_strict_mode() -> None:
     parsed = await Markdown(None).parse("[a](https://x.com/?a=1&b=2)", strict=True)
 
     assert parsed["message"] == "a"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_fence_language_with_a_quote_in_strict_mode() -> None:
@@ -469,7 +469,7 @@ async def test_markdown_parse_fence_language_with_a_quote_in_strict_mode() -> No
     parsed = await Markdown(None).parse('```a"b\nx\n```', strict=True)
 
     assert parsed["message"] == "x"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_keeps_a_backslash_before_a_letter() -> None:
@@ -515,7 +515,7 @@ async def test_markdown_parse_keeps_a_link_inside_code_as_text() -> None:
     parsed = await Markdown(None).parse("`[a](http://x)`")
 
     assert parsed["message"] == "[a](http://x)"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_keeps_a_link_inside_a_fence_as_text() -> None:
@@ -528,7 +528,7 @@ async def test_markdown_parse_keeps_a_link_inside_a_fence_as_text() -> None:
     parsed = await Markdown(None).parse("```\n[a](http://x)\n```")
 
     assert parsed["message"] == "[a](http://x)"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 @pytest.mark.parametrize(
@@ -547,7 +547,7 @@ async def test_markdown_parse_keeps_the_backslashes_inside_code(strict: bool) ->
     parsed = await Markdown(None).parse(r"`\d+\.\<b>\\`", strict=strict)
 
     assert parsed["message"] == r"\d+\.\<b>\\"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 @pytest.mark.parametrize(
@@ -566,7 +566,7 @@ async def test_markdown_parse_code_ending_in_a_backslash(strict: bool) -> None:
     parsed = await Markdown(None).parse("`C:\\`", strict=strict)
 
     assert parsed["message"] == "C:\\"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_keeps_the_backslashes_inside_a_fence() -> None:
@@ -579,7 +579,7 @@ async def test_markdown_parse_keeps_the_backslashes_inside_a_fence() -> None:
     parsed = await Markdown(None).parse('```python\nprint("\\"")\n```')
 
     assert parsed["message"] == 'print("\\"")'
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_lone_backtick_keeps_the_markup_after_it() -> None:
@@ -591,7 +591,7 @@ async def test_markdown_parse_lone_backtick_keeps_the_markup_after_it() -> None:
     parsed = await Markdown(None).parse("don`t **bold**")
 
     assert parsed["message"] == "don`t bold"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_keeps_a_trailing_newline_after_a_blockquote() -> None:
@@ -604,7 +604,7 @@ async def test_markdown_parse_keeps_a_trailing_newline_after_a_blockquote() -> N
     parsed = await Markdown(None).parse("> q\n")
 
     assert parsed["message"] == "q\n"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 def test_markdown_unparse_blockquote_ending_on_a_newline() -> None:
@@ -663,7 +663,7 @@ async def test_markdown_parse_expandable_blockquote_right_after_a_plain_one() ->
     parsed = await Markdown(None).parse("> a\n**> b||")
 
     assert parsed["message"] == "a\nb"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(plain), repr(expandable)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(plain), repr(expandable)]
 
 
 async def test_markdown_parse_time_link_format_in_strict_mode() -> None:
@@ -682,7 +682,7 @@ async def test_markdown_parse_time_link_format_in_strict_mode() -> None:
     parsed = await Markdown(None).parse("![t](tg://time?unix=5&format=t)", strict=True)
 
     assert parsed["message"] == "t"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_one_line_fence_keeps_the_lines_after_it() -> None:
@@ -697,7 +697,7 @@ async def test_markdown_parse_one_line_fence_keeps_the_lines_after_it() -> None:
     parsed = await Markdown(None).parse("```code```\nnext line")
 
     assert parsed["message"] == "code\nnext line"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]
 
 
 async def test_markdown_parse_delimiter_in_a_fence_language_stays_in_the_language() -> None:
@@ -710,4 +710,4 @@ async def test_markdown_parse_delimiter_in_a_fence_language_stays_in_the_languag
     parsed = await Markdown(None).parse("```py**\nx\n```")
 
     assert parsed["message"] == "x"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(expected)]

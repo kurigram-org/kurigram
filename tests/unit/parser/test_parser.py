@@ -38,21 +38,21 @@ async def test_parse_mode_default_reads_markdown() -> None:
     parsed = await Parser(None).parse("**bold**", ParseMode.DEFAULT)
 
     assert parsed["message"] == "bold"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(_bold())]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(_bold())]
 
 
 async def test_parse_mode_default_also_reads_html() -> None:
     parsed = await Parser(None).parse("<b>bold</b>", ParseMode.DEFAULT)
 
     assert parsed["message"] == "bold"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(_bold())]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(_bold())]
 
 
 async def test_parse_mode_default_is_what_no_mode_means() -> None:
     parsed = await Parser(None).parse("**bold**")
 
     assert parsed["message"] == "bold"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(_bold())]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(_bold())]
 
 
 async def test_parse_mode_markdown_leaves_html_alone() -> None:
@@ -66,7 +66,7 @@ async def test_parse_mode_html() -> None:
     parsed = await Parser(None).parse("<b>bold</b>", ParseMode.HTML)
 
     assert parsed["message"] == "bold"
-    assert [repr(entity) for entity in parsed["entities"]] == [repr(_bold())]
+    assert [repr(entity) for entity in parsed["entities"] or []] == [repr(_bold())]
 
 
 async def test_parse_mode_html_leaves_markdown_alone() -> None:

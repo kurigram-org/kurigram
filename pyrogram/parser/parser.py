@@ -21,18 +21,22 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import enums
-from .html import HTML
+from pyrogram import enums, types
+from .html import HTML, ParsedText
 from .markdown import Markdown
 
 
 class Parser:
-    def __init__(self, client: pyrogram.Client | None):
+    def __init__(self, client: pyrogram.Client | None) -> None:
         self.client = client
         self.html = HTML(client)
         self.markdown = Markdown(client)
 
-    async def parse(self, text: str, mode: enums.ParseMode | None = None) -> dict:
+    async def parse(
+        self,
+        text: str,
+        mode: enums.ParseMode | None = None,
+    ) -> ParsedText:
         text = str(text or "").strip()
 
         if mode is None:
@@ -56,7 +60,11 @@ class Parser:
         raise ValueError(f'Invalid parse mode "{mode}"')
 
     @staticmethod
-    def unparse(text: str, entities: list, is_html: bool) -> str:
+    def unparse(
+        text: str,
+        entities: list[types.MessageEntity],
+        is_html: bool,
+    ) -> str:
         if is_html:
             return HTML.unparse(text, entities=entities)
         else:
