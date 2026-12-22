@@ -211,6 +211,7 @@ async def test_saved_messages_is_not_matched_to_another_user_in_the_same_call() 
         8: a_user_peer(8),
         -42: raw.types.InputPeerChat(chat_id=42),
     }
+
     raw_chats = [a_user(7, is_self=True), a_user(8), a_group(42)]
 
     chats = await answerer(peers, raw_chats=raw_chats).get_chats(["me", 8, -42])
@@ -227,6 +228,7 @@ async def test_one_call_is_made_per_kind_of_peer_however_many_identifiers() -> N
         -43: raw.types.InputPeerChat(chat_id=43),
         -1000000000099: a_channel_peer(99),
     }
+
     client = Answerer(peers, [])
 
     await cast("pyrogram.Client", client).get_chats(list(peers))
@@ -274,6 +276,7 @@ async def test_a_user_known_only_from_a_message_is_asked_for_through_that_messag
             user_id=7,
         ),
     }
+
     client = Answerer(peers, [a_user(7)])
 
     chats = await cast("pyrogram.Client", client).get_chats([7])
@@ -306,6 +309,7 @@ async def test_a_channel_known_only_from_a_message_is_asked_for_through_that_mes
             channel_id=99,
         ),
     }
+
     client = Answerer(peers, [a_channel(99)])
 
     chats = await cast("pyrogram.Client", client).get_chats([-1000000000099])
