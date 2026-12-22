@@ -93,19 +93,26 @@ class Invoke:
 
         if business_connection_id:
             query = raw.functions.InvokeWithBusinessConnection(
-                connection_id=business_connection_id, query=query
+                connection_id=business_connection_id,
+                query=query,
             )
 
             session = await self.get_session(business_connection_id=business_connection_id)
 
         if recaptcha_token:
-            query = raw.functions.InvokeWithReCaptcha(token=recaptcha_token, query=query)
+            query = raw.functions.InvokeWithReCaptcha(
+                token=recaptcha_token,
+                query=query,
+            )
 
         if self.no_updates:
             query = raw.functions.InvokeWithoutUpdates(query=query)
 
         if self.takeout_id:
-            query = raw.functions.InvokeWithTakeout(takeout_id=self.takeout_id, query=query)
+            query = raw.functions.InvokeWithTakeout(
+                takeout_id=self.takeout_id,
+                query=query,
+            )
 
         return await self._invoke_session(
             session,

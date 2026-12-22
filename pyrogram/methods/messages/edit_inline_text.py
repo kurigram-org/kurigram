@@ -108,13 +108,14 @@ class EditInlineText:
             log.warning(
                 "`disable_web_page_preview` is deprecated and will be removed in future updates. Use `link_preview_options` instead."
             )
+
             link_preview_options = types.LinkPreviewOptions(is_disabled=disable_web_page_preview)
 
         unpacked = utils.unpack_inline_message_id(inline_message_id)
 
-        message = ""
-        _entities = None
-        input_rich_message = None
+        message: str = ""
+        _entities: list[raw.base.MessageEntity] | None = None
+        input_rich_message: raw.base.InputRichMessage | None = None
 
         if text is not None:
             message, _entities = (
