@@ -268,7 +268,9 @@ class Message(Object, Update):
             *text.markdown* gives back the same text and entities, with two exceptions. An entity
             Markdown has no way to write (a backtick inside code, code right before a code block,
             two quotes on adjacent lines) can come back changed, and the text around it with it.
-            An entity that ends on a line break comes back without that line break.
+            An entity that ends on a line break comes back without that line break, and one
+            holding the line break at the edge of a quote or a code block can come back without
+            it, in two pieces.
             The default parse mode also reads HTML, so a ``<`` or an ``&amp;`` in the
             text can change there.
 
@@ -335,7 +337,9 @@ class Message(Object, Update):
             *caption.markdown* gives back the same caption and entities, with two exceptions. An entity
             Markdown has no way to write (a backtick inside code, code right before a code block,
             two quotes on adjacent lines) can come back changed, and the caption around it with it.
-            An entity that ends on a line break comes back without that line break.
+            An entity that ends on a line break comes back without that line break, and one
+            holding the line break at the edge of a quote or a code block can come back without
+            it, in two pieces.
             The default parse mode also reads HTML, so a ``<`` or an ``&amp;`` in the
             caption can change there.
 

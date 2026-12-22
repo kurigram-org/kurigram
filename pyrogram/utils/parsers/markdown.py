@@ -762,9 +762,9 @@ def _piece(
 
 @dataclass(frozen=True, slots=True)
 class _Boundaries:
-    """The line breaks ending an expandable quote or opening a block, and the expandable spans."""
+    """The line breaks around a quote or opening a block, and the expandable quote spans."""
 
-    expandable_ends: list[int]
+    quote_edges: list[int]
     block_starts: list[int]
     expandable: list[range]
 
@@ -777,11 +777,14 @@ def _boundaries(
     """The boundaries `_own_cuts` reads, found once per message so each lookup bisects."""
     quotes = [entity for entity in entities if spec_for_type(entity.type) is BLOCKQUOTE]
     fences = [entity for entity in entities if spec_for_type(entity.type) is PRE]
-    expandable = [quote for quote in quotes if quote.expandable]
 
     return _Boundaries(
-        expandable_ends=_line_breaks(
-            (quote.offset + quote.length for quote in expandable),
+        quote_edges=_line_breaks(
+            (
+                position
+                for quote in quotes
+                for position in (quote.offset + quote.length - 1, quote.offset + quote.length)
+            ),
             text=text,
         ),
         block_starts=_line_breaks(
@@ -789,7 +792,7 @@ def _boundaries(
             text=text,
         ),
         expandable=_merged(
-            range(quote.offset, quote.offset + quote.length) for quote in expandable
+            range(quote.offset, quote.offset + quote.length) for quote in quotes if quote.expandable
         ),
     )
 
@@ -828,7 +831,7 @@ def _own_cuts(
     span = range(start, end)
 
     if spec is SPOILER:
-        cuts = set(_between(boundaries.expandable_ends, span=span))
+        cuts = set(_between(boundaries.quote_edges, span=span))
 
         if _covers(start, spans=boundaries.expandable):
             opening: str = text[start:end]
@@ -838,12 +841,12 @@ def _own_cuts(
 
     if spec in {CODE, PRE}:
         return {
-            *_between(boundaries.expandable_ends, span=span),
+            *_between(boundaries.quote_edges, span=span),
             *_between(boundaries.block_starts, span=span),
         }
 
     if spec in _LINK_FORMS:
-        return set(_between(boundaries.expandable_ends, span=span))
+        return set(_between(boundaries.quote_edges, span=span))
 
     return set()
 
@@ -939,9 +942,11 @@ def _writable(
     Only an entity the markup reads back wrong is cut: at its own candidates below while
     any is left, then at the newlines already cut from the entities around it:
 
-    - a spoiler, a code run, a fence or a link running past the end of an expandable
-      quote: a spoiler's `||` is read as that end, a code run, a fence or a link label
-      swallows it;
+    - a spoiler, a code run, a fence or a link holding the newline a quote ends on or
+      the one right after it: a spoiler's `||` is read as the end of an expandable
+      quote, a code run, a fence or a link label swallows that end or the newline a
+      quote's last line needs, and a line opening with `>` inside code right after a
+      quote is read as one more line of it;
     - code or a fence holding the newline before a quote or a fence: the marker or the
       fence must open its line, and inside code or a fence it is text;
     - a spoiler opening on line breaks inside an expandable quote: its `||` can end the

@@ -1259,6 +1259,236 @@ _ROUND_TRIP_CORPUS: Final[tuple[pytest.ParameterSet, ...]] = (
         id="link-past-the-end-of-an-expandable-quote",
     ),
     pytest.param(
+        "ba\n",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=3,
+                expandable=True,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=1,
+                length=2,
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=0,
+                length=2,
+                collapsed=True,
+            ),
+            pyrogram.raw.types.MessageEntityCode(
+                offset=1,
+                length=1,
+            ),
+        ],
+        id="code-on-the-last-line-break-of-an-expandable-quote",
+    ),
+    pytest.param(
+        "a\nb\n",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=4,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.PRE,
+                offset=2,
+                length=2,
+                language="",
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=0,
+                length=3,
+                collapsed=False,
+            ),
+            pyrogram.raw.types.MessageEntityPre(
+                offset=2,
+                length=1,
+                language="",
+            ),
+        ],
+        id="pre-on-the-last-line-break-of-a-quote",
+    ),
+    pytest.param(
+        "a\nb\n",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=4,
+                expandable=True,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.PRE,
+                offset=2,
+                length=2,
+                language="",
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=0,
+                length=3,
+                collapsed=True,
+            ),
+            pyrogram.raw.types.MessageEntityPre(
+                offset=2,
+                length=1,
+                language="",
+            ),
+        ],
+        id="pre-on-the-last-line-break-of-an-expandable-quote",
+    ),
+    pytest.param(
+        "ab\n",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=3,
+                expandable=True,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.TEXT_LINK,
+                offset=1,
+                length=2,
+                url="https://example.com",
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=0,
+                length=2,
+                collapsed=True,
+            ),
+            pyrogram.raw.types.MessageEntityTextUrl(
+                offset=1,
+                length=1,
+                url="https://example.com",
+            ),
+        ],
+        id="link-on-the-last-line-break-of-an-expandable-quote",
+    ),
+    pytest.param(
+        "\n|aa|>\n>",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=7,
+                expandable=True,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.SPOILER,
+                offset=5,
+                length=2,
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=0,
+                length=6,
+                collapsed=True,
+            ),
+            pyrogram.raw.types.MessageEntitySpoiler(
+                offset=5,
+                length=1,
+            ),
+        ],
+        id="spoiler-on-the-last-line-break-of-an-expandable-quote",
+    ),
+    pytest.param(
+        "a\n>",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=1,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=1,
+                length=2,
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=0,
+                length=1,
+                collapsed=False,
+            ),
+            pyrogram.raw.types.MessageEntityCode(
+                offset=2,
+                length=1,
+            ),
+        ],
+        id="code-from-the-line-break-after-a-quote-to-a-quote-marker",
+    ),
+    pytest.param(
+        "a\n\na\n>",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=4,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=4,
+                length=2,
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=0,
+                length=4,
+                collapsed=False,
+            ),
+            pyrogram.raw.types.MessageEntityCode(
+                offset=5,
+                length=1,
+            ),
+        ],
+        id="code-from-the-line-break-after-a-longer-quote-to-a-quote-marker",
+    ),
+    pytest.param(
+        "a\nb\\\nc",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=2,
+                length=2,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.CODE,
+                offset=0,
+                length=5,
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityCode(
+                offset=0,
+                length=1,
+            ),
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=2,
+                length=2,
+                collapsed=False,
+            ),
+            pyrogram.raw.types.MessageEntityCode(
+                offset=2,
+                length=2,
+            ),
+        ],
+        id="code-holding-a-quote-and-the-line-break-after-it",
+    ),
+    pytest.param(
         "ab\ncd",
         [
             pyrogram.types.MessageEntity(
@@ -2325,6 +2555,34 @@ _ROUND_TRIP_CORPUS: Final[tuple[pytest.ParameterSet, ...]] = (
         ],
         id="code-cut-before-an-expandable-quote-keeps-the-earliest-of-two-equal-rounds",
     ),
+    pytest.param(
+        "a\nb\nc",
+        [
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
+                offset=0,
+                length=4,
+                expandable=True,
+            ),
+            pyrogram.types.MessageEntity(
+                type=pyrogram.enums.MessageEntityType.SPOILER,
+                offset=1,
+                length=3,
+            ),
+        ],
+        [
+            pyrogram.raw.types.MessageEntityBlockquote(
+                offset=0,
+                length=3,
+                collapsed=True,
+            ),
+            pyrogram.raw.types.MessageEntitySpoiler(
+                offset=2,
+                length=1,
+            ),
+        ],
+        id="spoiler-from-a-line-break-to-the-end-of-an-expandable-quote-loses-both-line-breaks",
+    ),
     # The cut markup reads back no better than the uncut markup here, so `unparse`
     #  writes the entities uncut.
     pytest.param(
@@ -2350,39 +2608,6 @@ _ROUND_TRIP_CORPUS: Final[tuple[pytest.ParameterSet, ...]] = (
             ),
         ],
         id="spoiler-on-the-line-break-ending-an-expandable-quote-stays-uncut",
-    ),
-    pytest.param(
-        "a\nb\nc",
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
-                offset=0,
-                length=4,
-                expandable=True,
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.SPOILER,
-                offset=1,
-                length=3,
-            ),
-        ],
-        [
-            pyrogram.raw.types.MessageEntityBlockquote(
-                offset=0,
-                length=1,
-                collapsed=True,
-            ),
-            pyrogram.raw.types.MessageEntityBlockquote(
-                offset=2,
-                length=1,
-                collapsed=False,
-            ),
-            pyrogram.raw.types.MessageEntitySpoiler(
-                offset=3,
-                length=1,
-            ),
-        ],
-        id="spoiler-from-a-line-break-to-the-end-of-an-expandable-quote-stays-uncut",
     ),
     pytest.param(
         "a\n\nb",
@@ -3283,32 +3508,6 @@ def test_markdown_unparse_closes_entities_on_one_span_inner_first() -> None:
                 type=pyrogram.enums.MessageEntityType.ITALIC,
                 offset=0,
                 length=2,
-            ),
-        ]
-    )
-
-    markup: str = Markdown.unparse(
-        text=text,
-        entities=entities,
-    )
-
-    assert markup == expected
-
-
-def test_markdown_unparse_keeps_the_uncut_markup_when_the_cut_reads_back_no_better() -> None:
-    expected: str = "`a\n> b\\\n`c"
-    text: str = "a\nb\\\nc"
-    entities = pyrogram.types.List(
-        [
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.BLOCKQUOTE,
-                offset=2,
-                length=2,
-            ),
-            pyrogram.types.MessageEntity(
-                type=pyrogram.enums.MessageEntityType.CODE,
-                offset=0,
-                length=5,
             ),
         ]
     )
