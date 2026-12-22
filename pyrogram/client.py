@@ -39,11 +39,10 @@ from importlib import import_module
 from io import BytesIO
 from mimetypes import MimeTypes
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 import aiofiles
 import aiofiles.os
-from aiofiles.threadpool.binary import AsyncBufferedIOBase
 
 import pyrogram
 from pyrogram import __license__, __version__, enums, raw, utils
@@ -83,6 +82,10 @@ if TYPE_CHECKING:
     from pyrogram.connection import Proxy
 
 log = logging.getLogger(__name__)
+
+
+class _ChunkWriter(Protocol):
+    async def __call__(self, chunk: bytes, /) -> int: ...
 
 
 def _plugin_handlers(target: Any) -> Sequence[tuple[Handler, int]] | None:
@@ -1325,25 +1328,16 @@ class Client(Methods):
     async def handle_download(self, packet):
         file_id, directory, file_name, in_memory, file_size, progress, progress_args = packet
 
+        chunks = self.get_file(file_id, file_size, 0, 0, progress, progress_args)
+
         if in_memory:
             memory_file = BytesIO()
 
-            # The same write path as a file on disk; a thread per chunk costs nothing next
-            #  to the network round trip that fetched it.
-            file = AsyncBufferedIOBase(
-                memory_file,
-                loop=None,
-                executor=None,
-            )
+            async def write_to_memory(chunk: bytes) -> int:
+                return memory_file.write(chunk)
 
             try:
-                await self._write_download(
-                    file,
-                    file_id=file_id,
-                    file_size=file_size,
-                    progress=progress,
-                    progress_args=progress_args,
-                )
+                await self._write_download(chunks, write=write_to_memory)
             except pyrogram.StopTransmission:
                 return None
 
@@ -1355,16 +1349,11 @@ class Client(Methods):
             await aiofiles.os.path.abspath(re.sub("\\\\", "/", os.path.join(directory, file_name)))
             + ".temp"
         )
+
         file = await aiofiles.open(temp_file_path, "wb")
 
         try:
-            await self._write_download(
-                file,
-                file_id=file_id,
-                file_size=file_size,
-                progress=progress,
-                progress_args=progress_args,
-            )
+            await self._write_download(chunks, write=file.write)
         except BaseException as e:
             await file.close()
             await aiofiles.os.remove(temp_file_path)
@@ -1381,19 +1370,13 @@ class Client(Methods):
 
     async def _write_download(
         self,
-        file: AsyncBufferedIOBase,
+        chunks: AsyncGenerator[bytes, None],
         *,
-        file_id: FileId,
-        file_size: int,
-        progress: Callable | None,
-        # Whatever the caller wants handed back to its own callback.
-        progress_args: tuple[Any, ...],
+        write: _ChunkWriter,
     ) -> None:
-        chunks = self.get_file(file_id, file_size, 0, 0, progress, progress_args)
-
         async with aclosing(chunks):
             async for chunk in chunks:
-                await file.write(chunk)
+                await write(chunk)
 
     async def get_file(
         self,
