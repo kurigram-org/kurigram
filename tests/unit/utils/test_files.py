@@ -39,31 +39,24 @@ if TYPE_CHECKING:
 
     from tests.unit.conftest import HeldOpen
 
-# A writer cancelled mid-block whose cleanup hangs in `close()` while `asyncio.run` shuts
-#  down, which then cancels that cleanup too.
-_SHUTDOWN_DURING_CLEANUP: Final[str] = """
+# A writer cancelled mid-block, and `asyncio.run` shutting down one loop step later,
+#  which cancels every task still alive, a cleanup task included.
+_SHUTDOWN_RIGHT_AFTER_A_CANCEL: Final[str] = """
 import asyncio
+import gc
 import sys
-
-from aiofiles.threadpool.binary import AsyncBufferedIOBase
 
 from pyrogram import utils
 
 
-async def close_that_hangs(self):
-    await asyncio.Event().wait()
-
-
-AsyncBufferedIOBase.close = close_that_hangs
-
-
 async def write(started):
-    async with utils.open_file(sys.argv[1], mode="wb", discard_on_error=True):
+    async with utils.open_file(sys.argv[1], mode="wb", discard_on_error=True) as file:
+        await file.write(b"half")
         started.set()
         await asyncio.Event().wait()
 
 
-async def leave_a_cleanup_pending():
+async def cancel_and_return():
     started = asyncio.Event()
     writer = asyncio.create_task(write(started))
     await started.wait()
@@ -72,7 +65,8 @@ async def leave_a_cleanup_pending():
     await asyncio.sleep(0)
 
 
-asyncio.run(leave_a_cleanup_pending())
+asyncio.run(cancel_and_return())
+gc.collect()
 """
 
 
@@ -134,11 +128,18 @@ def test_an_open_still_running_when_the_loop_shuts_down_is_closed(
     assert [file.closed for file in held_open.files] == [True]
 
 
-def test_a_cleanup_the_loop_shutdown_cancels_ends(tmp_path: Path) -> None:
-    # In a child process, because a cleanup that never ends spins without yielding and
-    #  starves the test runner of the GIL; the timeout kills it instead.
+def test_a_cancel_right_before_the_loop_shuts_down_still_closes_and_deletes(tmp_path: Path) -> None:
+    # In a child process, whose `-X dev` and final `gc.collect()` print the `ResourceWarning` of a
+    #  file left for the garbage collector; in this process it would surface at a later collection.
     finished = subprocess.run(
-        [sys.executable, "-c", _SHUTDOWN_DURING_CLEANUP, str(tmp_path / "f.bin")],
+        [
+            sys.executable,
+            "-X",
+            "dev",
+            "-c",
+            _SHUTDOWN_RIGHT_AFTER_A_CANCEL,
+            str(tmp_path / "f.bin"),
+        ],
         capture_output=True,
         check=False,
         encoding="utf-8",
@@ -146,3 +147,5 @@ def test_a_cleanup_the_loop_shutdown_cancels_ends(tmp_path: Path) -> None:
     )
 
     assert finished.returncode == 0, finished.stderr
+    assert "ResourceWarning" not in finished.stderr
+    assert list(tmp_path.iterdir()) == []

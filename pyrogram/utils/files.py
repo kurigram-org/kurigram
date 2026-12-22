@@ -30,65 +30,43 @@ from __future__ import annotations as _annotations
 import asyncio
 import contextlib
 import functools
+import os
 from typing import TYPE_CHECKING, Any, Literal
 
-import aiofiles.os
 import aiofiles.threadpool
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Coroutine
+    from collections.abc import AsyncGenerator
+    from io import BufferedReader, BufferedWriter
 
     from aiofiles.threadpool.binary import AsyncBufferedIOBase
 
     from pyrogram._typing import PathType
 
 
-async def _run_through_cancels(cleanup: Coroutine[Any, Any, None]) -> None:
-    """Run `cleanup` to its end, then raise any cancellation that arrived meanwhile."""
-    task = asyncio.ensure_future(cleanup)
+async def _wait_through_cancels(future: asyncio.Future[Any]) -> bool:
+    """Wait for ``future`` to finish, and say whether a cancellation arrived meanwhile."""
     cancelled: bool = False
 
-    # The loop ends on `done()` rather than on a clean return, because `asyncio.run` cancels
-    #  the cleanup task itself at shutdown, and `shield` then raises at once on every pass.
-    while not task.done():
+    while not future.done():
         try:
-            await asyncio.shield(task)
+            await asyncio.shield(future)
         except asyncio.CancelledError:
             cancelled = True
 
-    if cancelled:
-        raise asyncio.CancelledError
+    return cancelled
 
 
-def _open_and_wrap(
-    path: PathType,
-    *,
-    mode: Literal["rb", "wb"],
-    loop: asyncio.AbstractEventLoop,
-) -> AsyncBufferedIOBase:
-    # The pair `aiofiles.open` runs, and the README names both as the points to patch:
-    #  https://github.com/Tinche/aiofiles/blob/348f5ef6561c2b2c8a7497bd10487eab4102332f/src/aiofiles/threadpool/__init__.py#L80-L95
-    #  https://github.com/Tinche/aiofiles/blob/348f5ef6561c2b2c8a7497bd10487eab4102332f/README.md?plain=1#L149-L151
-    return aiofiles.threadpool.wrap(aiofiles.threadpool.sync_open(path, mode), loop=loop)
-
-
-async def _close(
-    opening: asyncio.Future[AsyncBufferedIOBase],
+def _close_and_remove(
+    file: BufferedReader | BufferedWriter,
     *,
     path: PathType,
     remove: bool,
 ) -> None:
-    await asyncio.wait([opening])
-
-    # An open that failed has no file to close; its error reached the caller already,
-    #  unless a cancel arrived first, which then wins.
-    if opening.exception() is not None:
-        return
-
-    await opening.result().close()
+    file.close()
 
     if remove:
-        await aiofiles.os.remove(path)
+        os.remove(path)
 
 
 @contextlib.asynccontextmanager
@@ -105,29 +83,45 @@ async def open_file(
     """
     loop = asyncio.get_running_loop()
 
-    # A bare executor future rather than the task `aiofiles.open` makes, since `asyncio.run`
-    #  cancels every task at shutdown and the opened file would be lost with it; shielded,
-    #  so a cancel leaves the open running and `_close` can close what it gives.
+    # The open and the cleanup run as bare executor jobs rather than tasks, since `asyncio.run`
+    #  cancels every task at shutdown but waits for the default executor's jobs to finish:
+    #  https://github.com/python/cpython/blob/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/asyncio/runners.py#L71-L74
+    #  `sync_open` and `wrap` are the pair `aiofiles.open` runs, and the README names both:
+    #  https://github.com/Tinche/aiofiles/blob/348f5ef6561c2b2c8a7497bd10487eab4102332f/src/aiofiles/threadpool/__init__.py#L80-L95
+    #  https://github.com/Tinche/aiofiles/blob/348f5ef6561c2b2c8a7497bd10487eab4102332f/README.md?plain=1#L149-L151
     opening = loop.run_in_executor(
         None,
         functools.partial(
-            _open_and_wrap,
+            aiofiles.threadpool.sync_open,
             path,
-            mode=mode,
-            loop=loop,
+            mode,
         ),
     )
 
     try:
-        file = await asyncio.shield(opening)
+        file = aiofiles.threadpool.wrap(await asyncio.shield(opening), loop=loop)
         yield file
         await file.close()
     except BaseException:
-        cleanup = _close(
-            opening,
-            path=path,
-            remove=discard_on_error,
-        )
+        cancelled = await _wait_through_cancels(opening)
 
-        await _run_through_cancels(cleanup)
+        # An open that failed has no file to close; its error reached the caller already,
+        #  unless a cancel arrived first, which then wins.
+        if opening.exception() is None:
+            cleanup = loop.run_in_executor(
+                None,
+                functools.partial(
+                    _close_and_remove,
+                    opening.result(),
+                    path=path,
+                    remove=discard_on_error,
+                ),
+            )
+
+            cancelled = await _wait_through_cancels(cleanup) or cancelled
+            cleanup.result()
+
+        if cancelled:
+            raise asyncio.CancelledError from None
+
         raise
