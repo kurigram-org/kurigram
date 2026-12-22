@@ -32,7 +32,7 @@ import pytest
 
 import pyrogram
 from pyrogram import raw
-from pyrogram.errors import BadMsgNotification
+from pyrogram.errors import BadMsgNotification, SecurityCheckMismatch
 from pyrogram.crypto import aes, mtproto
 from pyrogram.raw.core import (
     FutureSalt,
@@ -994,6 +994,7 @@ async def test_a_packet_with_an_unknown_constructor_is_dropped_and_the_session_k
         msg_id=0,
         ping_id=0,
     )
+
     written_pong = Message(
         pong,
         await session.msg_factory.allocate_message_identity() + 1,
@@ -1026,12 +1027,7 @@ async def test_a_packet_with_an_unknown_constructor_is_dropped_and_the_session_k
     assert session.restart.count == 0
     assert session.salt == _NEW_SALT
 
-    # The rest of the message is the packet's random padding, dumped in hex.
-    first_lines = [
-        (record.name, record.levelno, record.getMessage().partition("\n")[0])
-        for record in caplog.records
-    ]
-    assert first_lines == [
+    assert caplog.record_tuples == [
         (
             "pyrogram.session.session",
             logging.WARNING,
@@ -1041,6 +1037,154 @@ async def test_a_packet_with_an_unknown_constructor_is_dropped_and_the_session_k
             ),
         ),
     ]
+
+
+async def _written_server_message(
+    *,
+    session: Session,
+    body: bytes,
+) -> bytes:
+    """A `message` as the server writes it, around a body no layer may be able to read"""
+    # A server message identity is odd, and the factory allocates client ones.
+    msg_id: int = await session.msg_factory.allocate_message_identity() + 1
+
+    return Long(msg_id) + Int(1) + Int(len(body)) + body
+
+
+async def _unreadable_answer(
+    *,
+    session: Session,
+    request_id: int,
+    in_container: bool,
+) -> bytes:
+    """The written `message` answering `request_id` with a result of an unknown constructor"""
+    rpc_result: bytes = (
+        Int(raw.types.RpcResult.ID, False) + Long(request_id) + Int(_UNKNOWN_CONSTRUCTOR, False)
+    )
+
+    written_rpc_result = await _written_server_message(
+        session=session,
+        body=rpc_result,
+    )
+
+    if not in_container:
+        return written_rpc_result
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+
+    written_pong = Message(
+        pong,
+        await session.msg_factory.allocate_message_identity() + 1,
+        1,
+        len(pong),
+    ).write()
+
+    container: bytes = Int(MsgContainer.ID, False) + Int(2) + written_rpc_result + written_pong
+
+    return await _written_server_message(
+        session=session,
+        body=container,
+    )
+
+
+class UnreadableAnswerConnection(StubConnection):
+    """Answers every awaited request with a result of a constructor no layer defines"""
+
+    def __init__(
+        self,
+        *,
+        session: Session,
+        in_container: bool,
+    ) -> None:
+        super().__init__()
+
+        self._session = session
+        self._in_container = in_container
+
+    async def send(self, payload: bytes) -> None:
+        await super().send(payload)
+
+        for request_id in list(self._session.results):
+            written_answer = await _unreadable_answer(
+                session=self._session,
+                request_id=request_id,
+                in_container=self._in_container,
+            )
+
+            packet = _seal_as_server(
+                written_answer,
+                session_id=self._session.session_id,
+                auth_key=self._session.auth_key,
+            )
+
+            await self._session.handle_packet(packet)
+
+
+@pytest.mark.parametrize(
+    "in_container",
+    [
+        pytest.param(False, id="alone"),
+        pytest.param(True, id="in-a-container"),
+    ],
+)
+async def test_an_answer_with_an_unknown_constructor_fails_its_request_at_once(
+    *,
+    in_container: bool,
+) -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+    connection = UnreadableAnswerConnection(
+        session=session,
+        in_container=in_container,
+    )
+
+    session.connection = connection
+
+    # Before: the dropped answer left the request to wait out every `WAIT_TIMEOUT`, be
+    #  sent again each time, and end in a `TimeoutError` that named no constructor.
+    with pytest.raises(mtproto.UnknownConstructorError) as raised:
+        await session.invoke(
+            raw.functions.help.GetConfig(),
+            retries=2,
+        )
+
+    assert str(raised.value) == (
+        f"The server sent an unknown constructor: {hex(_UNKNOWN_CONSTRUCTOR)}"
+    )
+
+    assert len(connection.sent) == 1
+    assert session.restart.count == 0
+
+
+async def test_an_unknown_constructor_under_a_forged_msg_key_fails_no_request() -> None:
+    session = _started_session()
+    request_id = await session.msg_factory.allocate_message_identity()
+    result = Result()
+    session.results[request_id] = result
+
+    written_answer = await _unreadable_answer(
+        session=session,
+        request_id=request_id,
+        in_container=False,
+    )
+
+    data: bytes = Long(0) + session.session_id + written_answer
+    padding = bytes(-(len(data) + 12) % 16 + 12)
+
+    # Keyed on other padding than the one sent, as a packet altered on its way would be.
+    msg_key = sha256(session.auth_key[96 : 96 + 32] + data + b"\x01" * len(padding)).digest()[8:24]
+    aes_key, aes_iv = mtproto.kdf(session.auth_key, msg_key, False)
+    packet: bytes = (
+        session.auth_key_id + msg_key + aes.ige256_encrypt(data + padding, aes_key, aes_iv)
+    )
+
+    with pytest.raises(SecurityCheckMismatch):
+        await session.handle_packet(packet)
+
+    assert not result.event.is_set()
 
 
 async def test_a_bad_msg_notification_answer_is_raised_not_returned() -> None:

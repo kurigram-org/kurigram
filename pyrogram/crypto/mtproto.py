@@ -23,14 +23,49 @@ from __future__ import annotations as _annotations
 from hashlib import sha256
 from io import BytesIO
 from os import urandom
+from typing import TYPE_CHECKING
 
 from pyrogram.errors import SecurityCheckMismatch
-from pyrogram.raw.core import Message, Long
+from pyrogram.raw.core import Int, Long, Message, MsgContainer
+from pyrogram.raw.types import RpcResult
 from . import aes
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class UnknownConstructorError(ValueError):
     """Raised when the server sends a TL constructor this layer has no type for."""
+
+    def __init__(
+        self,
+        constructor_id: int,
+        *,
+        request_ids: list[int],
+    ) -> None:
+        super().__init__(f"The server sent an unknown constructor: {hex(constructor_id)}")
+
+        self._request_ids = request_ids
+
+    @property
+    def request_ids(self) -> Sequence[int]:
+        """The requests this packet answered, whose answers are lost with it."""
+        return self._request_ids
+
+
+def _answered_request_ids(message: BytesIO) -> list[int]:
+    """The `req_msg_id` of every `rpc_result` in a written `message`, containers included."""
+    message.read(12)  # msg_id (8), seqno (4)
+    body = BytesIO(message.read(Int.read(message)))
+    constructor_id = Int.read(body, False)
+
+    if constructor_id == RpcResult.ID:
+        return [Long.read(body)]
+
+    if constructor_id != MsgContainer.ID:
+        return []
+
+    return [request_id for _ in range(Int.read(body)) for request_id in _answered_request_ids(body)]
 
 
 def kdf(auth_key: bytes, msg_key: bytes, outgoing: bool) -> tuple:
@@ -71,28 +106,27 @@ def unpack(b: BytesIO, session_id: bytes, auth_key: bytes, auth_key_id: bytes) -
     # https://core.telegram.org/mtproto/security_guidelines#checking-session-id
     SecurityCheckMismatch.check(data.read(8) == session_id, "data.read(8) == session_id")
 
-    try:
-        message = Message.read(data)
-    except KeyError as e:
-        if e.args[0] == 0:
-            raise ConnectionError("Received empty data. Check your internet connection.") from e
-
-        left = data.read().hex()
-
-        left = [left[i : i + 64] for i in range(0, len(left), 64)]
-        left = [[left[i : i + 8] for i in range(0, len(left), 8)] for left in left]
-        left = "\n".join(" ".join(x for x in left) for left in left)
-
-        raise UnknownConstructorError(
-            f"The server sent an unknown constructor: {hex(e.args[0])}\n{left}"
-        ) from e
-
+    # Checked before the body is read, since an unreadable one is still trusted for the
+    #  `req_msg_id` of each answer it carries.
     # https://core.telegram.org/mtproto/security_guidelines#checking-sha256-hash-value-of-msg-key
     # 96 = 88 + 8 (incoming message)
     SecurityCheckMismatch.check(
         msg_key == sha256(auth_key[96 : 96 + 32] + data.getvalue()).digest()[8:24],
         "msg_key == sha256(auth_key[96:96 + 32] + data.getvalue()).digest()[8:24]",
     )
+
+    try:
+        message = Message.read(data)
+    except KeyError as e:
+        if e.args[0] == 0:
+            raise ConnectionError("Received empty data. Check your internet connection.") from e
+
+        data.seek(16)  # salt (8), session_id (8)
+
+        raise UnknownConstructorError(
+            e.args[0],
+            request_ids=_answered_request_ids(data),
+        ) from e
 
     # https://core.telegram.org/mtproto/security_guidelines#checking-message-length
     data.seek(

@@ -475,6 +475,16 @@ class Session:
             if self._must_stay_stopped:
                 await self._stop()
 
+    def _fail_answered_requests(self, error: mtproto.UnknownConstructorError) -> None:
+        for request_id in error.request_ids:
+            result = self.results.get(request_id)
+
+            if result is None:
+                continue
+
+            result.exception = error
+            result.event.set()
+
     async def handle_packet(self, packet):
         try:
             data = await asyncio.get_running_loop().run_in_executor(
@@ -485,9 +495,11 @@ class Session:
                 self.auth_key,
                 self.auth_key_id,
             )
-        # A restart cannot make this layer read the constructor, so only the packet is dropped.
+        # A restart cannot make this layer read the constructor, so only the packet is
+        #  dropped, and each request it answered fails now instead of timing out.
         except mtproto.UnknownConstructorError as e:
             log.warning("[%s] Dropped a packet: %s", self.dc_id, e)
+            self._fail_answered_requests(e)
             return
         except ValueError as e:
             log.debug(e)
