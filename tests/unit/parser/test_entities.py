@@ -242,6 +242,57 @@ _ROUND_TRIP_CASES: Final[tuple[pytest.ParameterSet, ...]] = (
 )
 
 
+# Entities a writer has to handle without a matching spec, or with an optional field unset:
+#  the text, the entities, then what `HTML.unparse` and `Markdown.unparse` write for them.
+_WRITER_CASES: Final[tuple[pytest.ParameterSet, ...]] = (
+    pytest.param(
+        "see a.co ok",
+        [
+            pyrogram.types.MessageEntity(
+                type=MessageEntityType.BOLD,
+                offset=0,
+                length=3,
+            ),
+            pyrogram.types.MessageEntity(
+                type=MessageEntityType.URL,
+                offset=4,
+                length=4,
+            ),
+        ],
+        "<b>see</b> a.co ok",
+        "**see** a.co ok",
+        id="url-beside-bold",
+    ),
+    pytest.param(
+        "a@b.co",
+        [
+            pyrogram.types.MessageEntity(
+                type=MessageEntityType.EMAIL,
+                offset=0,
+                length=6,
+            ),
+        ],
+        "a@b.co",
+        "a@b.co",
+        id="email",
+    ),
+    pytest.param(
+        "t",
+        [
+            pyrogram.types.MessageEntity(
+                type=MessageEntityType.DATE_TIME,
+                offset=0,
+                length=1,
+                unix_time=5,
+            ),
+        ],
+        '<tg-time unix="5">t</tg-time>',
+        "![t](tg://time?unix=5)",
+        id="date-time-without-format",
+    ),
+)
+
+
 @pytest.mark.parametrize(("text", "entity", "expected"), _ROUND_TRIP_CASES)
 async def test_html_round_trip(
     text: str,
@@ -284,3 +335,37 @@ def test_every_spec_that_writes_markup_has_a_round_trip_case() -> None:
     covered = {entity.type for _, entity, _ in (case.values for case in _ROUND_TRIP_CASES)}
 
     assert covered == {spec.type for spec in SPECS if spec.writes_markup}
+
+
+@pytest.mark.parametrize(("text", "entities", "html", "markdown"), _WRITER_CASES)
+def test_html_unparse_writes(
+    text: str,
+    *,
+    entities: list[pyrogram.types.MessageEntity],
+    html: str,
+    markdown: str,
+) -> None:
+    assert (
+        HTML.unparse(
+            text=text,
+            entities=entities,
+        )
+        == html
+    )
+
+
+@pytest.mark.parametrize(("text", "entities", "html", "markdown"), _WRITER_CASES)
+def test_markdown_unparse_writes(
+    text: str,
+    *,
+    entities: list[pyrogram.types.MessageEntity],
+    html: str,
+    markdown: str,
+) -> None:
+    assert (
+        Markdown.unparse(
+            text=text,
+            entities=entities,
+        )
+        == markdown
+    )

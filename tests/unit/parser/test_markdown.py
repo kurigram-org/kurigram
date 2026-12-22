@@ -671,3 +671,31 @@ async def test_markdown_parse_time_link_format_in_strict_mode() -> None:
 
     assert parsed["message"] == "t"
     assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_parse_one_line_fence_keeps_the_lines_after_it() -> None:
+    # The newline after a closed one-line fence is not its language line: reading it as one
+    #  made `code```` the language and dropped the entity.
+    expected = pyrogram.raw.types.MessageEntityPre(
+        offset=0,
+        length=4,
+        language="",
+    )
+
+    parsed = await Markdown(None).parse("```code```\nnext line")
+
+    assert parsed["message"] == "code\nnext line"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
+
+
+async def test_markdown_parse_delimiter_in_a_fence_language_stays_in_the_language() -> None:
+    expected = pyrogram.raw.types.MessageEntityPre(
+        offset=0,
+        length=1,
+        language="py**",
+    )
+
+    parsed = await Markdown(None).parse("```py**\nx\n```")
+
+    assert parsed["message"] == "x"
+    assert [repr(entity) for entity in parsed["entities"]] == [repr(expected)]
