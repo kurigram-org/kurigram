@@ -1,0 +1,107 @@
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
+#  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
+#
+#  This file is part of Kurigram.
+#
+#  Kurigram is free software: you can redistribute it and/or modify
+#  it under the terms of the GNU Lesser General Public License as published
+#  by the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  Kurigram is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+#  GNU Lesser General Public License for more details.
+#
+#  You should have received a copy of the GNU Lesser General Public License
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
+
+from __future__ import annotations as _annotations
+
+from typing import TYPE_CHECKING, Final
+
+import pytest
+
+from pyrogram import raw, utils
+
+if TYPE_CHECKING:
+    from pyrogram import Client
+    from tests.unit.conftest import TelegramDouble
+
+_USER: Final[raw.types.User] = raw.types.User(
+    id=7,
+    first_name="Alice",
+)
+
+_CHANNEL: Final[raw.types.Channel] = raw.types.Channel(
+    id=555,
+    title="News",
+    photo=raw.types.ChatPhotoEmpty(),
+    date=0,
+)
+
+
+def _message(
+    message_id: int,
+    *,
+    reply_to: raw.base.MessageReplyHeader | None = None,
+) -> raw.types.Message:
+    return raw.types.Message(
+        id=message_id,
+        peer_id=raw.types.PeerUser(user_id=_USER.id),
+        date=0,
+        message="hi",
+        reply_to=reply_to,
+    )
+
+
+def _batch(messages: list[raw.types.Message]) -> raw.types.messages.Messages:
+    return raw.types.messages.Messages(
+        messages=messages,
+        chats=[_CHANNEL],
+        users=[_USER],
+        topics=[],
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_reply_to_another_chat_without_a_message_id_fetches_nothing(
+    offline_client: Client,
+    telegram: TelegramDouble,
+) -> None:
+    # Telegram omits `reply_to_msg_id` (optional in `messageReplyHeader`) when the
+    #  replied message is hidden, for example a reply to a channel the user cannot read.
+    header = raw.types.MessageReplyHeader(
+        reply_to_peer_id=raw.types.PeerChannel(channel_id=_CHANNEL.id),
+        reply_from=raw.types.MessageFwdHeader(
+            date=0,
+            from_name="hidden",
+        ),
+    )
+
+    parsed = await utils.parse_messages(
+        client=offline_client,
+        messages=_batch([_message(10, reply_to=header)]),
+    )
+
+    assert [message.id for message in parsed] == [10]
+    assert parsed[0].reply_to_message is None
+    assert telegram.queries == []
+
+
+@pytest.mark.asyncio
+async def test_a_reply_in_the_same_chat_is_fetched(
+    offline_client: Client,
+    telegram: TelegramDouble,
+) -> None:
+    telegram.answer = _batch([_message(5)])
+
+    parsed = await utils.parse_messages(
+        client=offline_client,
+        messages=_batch([_message(10, reply_to=raw.types.MessageReplyHeader(reply_to_msg_id=5))]),
+    )
+
+    assert parsed[0].reply_to_message is not None
+    assert parsed[0].reply_to_message.id == 5
