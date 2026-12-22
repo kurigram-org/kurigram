@@ -1,0 +1,133 @@
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
+#  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
+#
+#  This file is part of Kurigram.
+#
+#  Kurigram is free software: you can redistribute it and/or modify
+#  it under the terms of the GNU Lesser General Public License as published
+#  by the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  Kurigram is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+#  GNU Lesser General Public License for more details.
+#
+#  You should have received a copy of the GNU Lesser General Public License
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
+
+from __future__ import annotations as _annotations
+
+from typing import TYPE_CHECKING, BinaryIO, Final
+
+import pytest
+
+from pyrogram import Client, raw
+from pyrogram.methods.account.add_profile_audio import AddProfileAudio
+from pyrogram.methods.chats.set_chat_photo import SetChatPhoto
+from pyrogram.methods.messages.edit_inline_media import EditInlineMedia
+from pyrogram.methods.messages.send_animation import SendAnimation
+from pyrogram.methods.messages.send_audio import SendAudio
+from pyrogram.methods.messages.send_paid_media import SendPaidMedia
+from pyrogram.methods.messages.send_photo import SendPhoto
+from pyrogram.methods.messages.send_sticker import SendSticker
+from pyrogram.methods.messages.send_video import SendVideo
+from pyrogram.methods.messages.send_video_note import SendVideoNote
+from pyrogram.methods.messages.send_voice import SendVoice
+from pyrogram.parser import Parser
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+    from pathlib import Path
+
+    from pyrogram._typing import PathType
+
+UPLOADED_FILE: Final[raw.types.InputFile] = raw.types.InputFile(
+    id=1234567890,
+    parts=1,
+    name="upload.bin",
+    md5_checksum="",
+)
+
+
+class InvokeCalled(Exception):
+    """Raised by the recorder's `invoke`, so a test stops where the request would leave."""
+
+
+class UploadRecorder(
+    AddProfileAudio,
+    EditInlineMedia,
+    SendAnimation,
+    SendAudio,
+    SendPaidMedia,
+    SendPhoto,
+    SendSticker,
+    SendVideo,
+    SendVideoNote,
+    SendVoice,
+    SetChatPhoto,
+):
+    """A client that records every path handed to `save_file` and stops at the first `invoke`."""
+
+    mimetypes = Client.mimetypes
+    guess_mime_type = Client.guess_mime_type
+
+    def __init__(self) -> None:
+        self.parser = Parser(None)
+        self._uploaded: list[PathType | BinaryIO] = []
+
+    @property
+    def uploaded(self) -> Sequence[PathType | BinaryIO]:
+        return self._uploaded
+
+    def rnd_id(self) -> int:
+        return 1
+
+    async def resolve_peer(self, peer_id: int | str) -> raw.base.InputPeer:
+        return raw.types.InputPeerChat(chat_id=int(peer_id))
+
+    async def get_session(
+        self,
+        dc_id: int,
+        *,
+        is_media: bool = False,
+    ) -> None:
+        return None
+
+    async def save_file(
+        self,
+        path: PathType | BinaryIO | None,
+        file_id: int | None = None,
+        file_part: int = 0,
+        progress: Callable | None = None,
+        progress_args: tuple = (),
+    ) -> raw.types.InputFile | None:
+        if path is None:
+            return None
+
+        self._uploaded.append(path)
+
+        return UPLOADED_FILE
+
+    async def invoke(
+        self,
+        query: raw.core.TLObject,
+        business_connection_id: str | None = None,
+    ) -> raw.core.TLObject:
+        raise InvokeCalled
+
+
+@pytest.fixture
+def upload_recorder() -> UploadRecorder:
+    return UploadRecorder()
+
+
+@pytest.fixture
+def local_file(tmp_path: Path) -> str:
+    """A real file on disk, which every sender must upload rather than read as a `file_id`."""
+    path: Path = tmp_path / "local.bin"
+    path.write_bytes(b"x")
+
+    return str(path)
