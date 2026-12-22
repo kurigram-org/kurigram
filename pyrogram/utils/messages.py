@@ -68,30 +68,44 @@ async def _fetch_replies(
     messages_with_replies: dict[int, raw.types.MessageReplyHeader],
     chat_id: int,
     replies: int,
-) -> list[types.Message]:
+) -> dict[int, types.Message]:
+    if not messages_with_replies:
+        return {}
+
     is_all_replies_in_same_chat = not any(
         reply_header.reply_to_peer_id for reply_header in messages_with_replies.values()
     )
 
     if is_all_replies_in_same_chat:
-        return await client.get_messages(
+        fetched_replies = await client.get_messages(
             chat_id=chat_id,
             message_ids=list(messages_with_replies.keys()),
             reply=True,
             replies=replies - 1,
         )
 
-    fetched_replies = [
-        await _fetch_reply(
+        replies_by_id = {reply.id: reply for reply in fetched_replies}
+
+        return {
+            message_id: replies_by_id[reply_header.reply_to_msg_id]
+            for message_id, reply_header in messages_with_replies.items()
+            if reply_header.reply_to_msg_id in replies_by_id
+        }
+
+    reply_messages: dict[int, types.Message] = {}
+
+    for message_id, reply_header in messages_with_replies.items():
+        reply = await _fetch_reply(
             client=client,
             reply_header=reply_header,
             chat_id=chat_id,
             replies=replies,
         )
-        for reply_header in messages_with_replies.values()
-    ]
 
-    return [reply for reply in fetched_replies if reply is not None]
+        if reply is not None:
+            reply_messages[message_id] = reply
+
+    return reply_messages
 
 
 async def parse_messages(
@@ -147,30 +161,22 @@ async def parse_messages(
                 if m.reply_to and isinstance(m.reply_to, raw.types.MessageReplyStoryHeader):
                     messages_with_story_replies[m.id] = m.reply_to
 
-            if messages_with_replies:
-                # We need a chat id, but some messages might be empty (no chat attribute available)
-                # Scan until we find a message with a chat available (there must be one, because we are fetching replies)
-                chat_id = next(
-                    (m.chat.id for m in parsed_messages if m.chat and m.chat.id is not None),
-                    0,
-                )
+            # We need a chat id, but some messages might be empty (no chat attribute available)
+            # Scan until we find a message with a chat available (there must be one, because we are fetching replies)
+            chat_id = next(
+                (m.chat.id for m in parsed_messages if m.chat and m.chat.id is not None),
+                0,
+            )
 
-                reply_messages = await _fetch_replies(
-                    client=client,
-                    messages_with_replies=messages_with_replies,
-                    chat_id=chat_id,
-                    replies=replies,
-                )
+            reply_messages = await _fetch_replies(
+                client=client,
+                messages_with_replies=messages_with_replies,
+                chat_id=chat_id,
+                replies=replies,
+            )
 
-                for message in parsed_messages:
-                    reply_to = messages_with_replies.get(message.id, None)
-
-                    if not reply_to:
-                        continue
-
-                    for reply in reply_messages:
-                        if reply.id == reply_to.reply_to_msg_id:
-                            message.reply_to_message = reply
+            for message in parsed_messages:
+                message.reply_to_message = reply_messages.get(message.id)
     else:
         for u in getattr(messages, "updates", []):
             if isinstance(

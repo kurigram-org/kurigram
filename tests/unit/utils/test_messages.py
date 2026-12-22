@@ -43,17 +43,21 @@ _CHANNEL: Final[raw.types.Channel] = raw.types.Channel(
     date=0,
 )
 
+_PRIVATE_CHAT: Final[raw.types.PeerUser] = raw.types.PeerUser(user_id=_USER.id)
+
 
 def _message(
     message_id: int,
     *,
+    peer_id: raw.base.Peer = _PRIVATE_CHAT,
+    text: str = "hi",
     reply_to: raw.base.MessageReplyHeader | None = None,
 ) -> raw.types.Message:
     return raw.types.Message(
         id=message_id,
-        peer_id=raw.types.PeerUser(user_id=_USER.id),
+        peer_id=peer_id,
         date=0,
-        message="hi",
+        message=text,
         reply_to=reply_to,
     )
 
@@ -136,3 +140,45 @@ async def test_an_unreadable_reply_in_another_chat_leaves_the_rest_of_the_batch(
 
     assert [message.id for message in parsed] == [10, 11]
     assert parsed[0].reply_to_message is None
+
+
+@pytest.mark.asyncio
+async def test_replies_sharing_a_message_id_in_different_chats_go_to_their_own_messages(
+    scripted_client: Client,
+    telegram: TelegramDouble,
+) -> None:
+    telegram.answers = {
+        raw.functions.channels.GetMessages: _batch(
+            [
+                _message(
+                    5,
+                    peer_id=raw.types.PeerChannel(channel_id=_CHANNEL.id),
+                    text="from the channel",
+                )
+            ]
+        ),
+        raw.functions.messages.GetMessages: _batch([_message(5, text="from the private chat")]),
+    }
+
+    reply_in_the_channel = raw.types.MessageReplyHeader(
+        reply_to_peer_id=raw.types.PeerChannel(channel_id=_CHANNEL.id),
+        reply_to_msg_id=5,
+    )
+
+    parsed = await utils.parse_messages(
+        client=scripted_client,
+        messages=_batch(
+            [
+                _message(10, reply_to=reply_in_the_channel),
+                _message(11, reply_to=raw.types.MessageReplyHeader(reply_to_msg_id=5)),
+            ]
+        ),
+    )
+
+    assert [
+        (message.id, message.reply_to_message and message.reply_to_message.text)
+        for message in parsed
+    ] == [
+        (10, "from the channel"),
+        (11, "from the private chat"),
+    ]

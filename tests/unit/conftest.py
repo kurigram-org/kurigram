@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class TelegramDouble:
-    """Answers every request with `answer`, recording the request in `queries`."""
+    """Answers a request from `answers` by its type, else with `answer`, recording it in `queries`."""
 
     answer: TLObject | Exception = field(
         default_factory=lambda: raw.types.messages.Messages(
@@ -44,6 +44,8 @@ class TelegramDouble:
             topics=[],
         )
     )
+
+    answers: dict[type[TLObject], TLObject | Exception] = field(default_factory=dict)
 
     queries: list[TLObject] = field(default_factory=list)
 
@@ -55,10 +57,12 @@ class TelegramDouble:
     ) -> TLObject:
         self.queries.append(query)
 
-        if isinstance(self.answer, Exception):
-            raise self.answer
+        answer = self.answers.get(type(query), self.answer)
 
-        return self.answer
+        if isinstance(answer, Exception):
+            raise answer
+
+        return answer
 
 
 async def _resolve_peer(peer_id: int | str) -> raw.base.InputPeer:
