@@ -1159,6 +1159,45 @@ async def test_an_answer_with_an_unknown_constructor_fails_its_request_at_once(
     assert session.restart.count == 0
 
 
+async def test_an_unreadable_answer_to_a_request_no_longer_waiting_is_only_dropped(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    # Not in `session.results`: the request gave up already, or the server sent the
+    #  dropped answer again because it was never acknowledged.
+    request_id = await session.msg_factory.allocate_message_identity()
+
+    written_answer = await _unreadable_answer(
+        session=session,
+        request_id=request_id,
+        in_container=False,
+    )
+
+    await session.handle_packet(
+        _seal_as_server(
+            written_answer,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    assert session.results == {}
+    assert session.restart.count == 0
+
+    assert caplog.record_tuples == [
+        (
+            "pyrogram.session.session",
+            logging.WARNING,
+            (
+                f"[{_DC_ID}] Dropped a packet: "
+                f"The server sent an unknown constructor: {hex(_UNKNOWN_CONSTRUCTOR)}"
+            ),
+        ),
+    ]
+
+
 async def test_an_unknown_constructor_under_a_forged_msg_key_fails_no_request() -> None:
     session = _started_session()
     request_id = await session.msg_factory.allocate_message_identity()
