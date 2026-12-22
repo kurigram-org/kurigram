@@ -101,7 +101,11 @@ def references_in(text: str) -> Iterator[tuple[str | None, str]]:
         yield label.strip(), ".".join(components(target))
 
 
-def label_agrees_with_target(label: str, *, target: str) -> bool:
+def label_agrees_with_target(
+    label: str,
+    *,
+    target: str,
+) -> bool:
     """A label written as a path names the tail of the target, or it names something else.
 
     Only the label decides whether this applies: prose is exempt, because a sentence is
@@ -127,21 +131,18 @@ def docstrings_of(path: pathlib.Path) -> Iterator[tuple[str, int]]:
 
 
 def references_of(paths: Iterable[pathlib.Path]) -> list[Reference]:
-    references: list[Reference] = []
-
-    for path in paths:
-        for docstring, first_line in docstrings_of(path):
-            for offset, line in enumerate(docstring.splitlines()):
-                for label, target in references_in(line):
-                    reference = Reference(
-                        target=target,
-                        path=path,
-                        line=first_line + offset,
-                        label=label,
-                    )
-                    references.append(reference)
-
-    return references
+    return [
+        Reference(
+            target=target,
+            path=path,
+            line=first_line + offset,
+            label=label,
+        )
+        for path in paths
+        for docstring, first_line in docstrings_of(path)
+        for offset, line in enumerate(docstring.splitlines())
+        for label, target in references_in(line)
+    ]
 
 
 def test_every_cross_reference_in_a_docstring_resolves() -> None:
@@ -238,6 +239,7 @@ def test_a_reference_carries_the_label_it_was_written_with() -> None:
     assert list(references_in(":obj:`~pyrogram.types.Message`")) == [
         (None, "pyrogram.types.Message")
     ]
+
     assert list(references_in(":meth:`filters.create() <pyrogram.filters.create>`")) == [
         ("filters.create()", "pyrogram.filters.create")
     ]
