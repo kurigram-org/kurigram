@@ -316,6 +316,23 @@ def pyrogram_api(pages: GeneratedPages):
             )
         )
 
+    handlers = sorted(
+        name
+        for name in pyrogram.handlers.__all__
+        if getattr(pyrogram.handlers, name) is not pyrogram.handlers.Handler
+    )
+
+    with open(HOME + "/template/handlers.rst", encoding="utf-8") as template_file:
+        template = template_file.read()
+
+    with pages.open(PYROGRAM_API_DEST + "/handlers.rst") as page:
+        page.write(
+            template.format(
+                handlers_hlist="\n    ".join(f"- :class:`{name}`" for name in handlers),
+                handlers_details="\n".join(f".. autoclass:: {name}()" for name in handlers),
+            )
+        )
+
     types = defaultdict(list)
     public_types = {name: getattr(pyrogram.types, name) for name in sorted(pyrogram.types.__all__)}
     for name, cls in public_types.items():
