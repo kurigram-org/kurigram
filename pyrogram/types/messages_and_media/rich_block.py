@@ -1079,8 +1079,9 @@ class RichBlockMap(RichBlock):
     """A block with a map, corresponding to the custom HTML tag ``<tg-map>``.
 
     Parameters:
-        location (:obj:`~pyrogram.types.Location`):
+        location (:obj:`~pyrogram.types.Location`, *optional*):
             Location of the center of the map.
+            ``None`` when the server sent the map without a location.
 
         zoom (``int``):
             Map zoom level.
@@ -1097,7 +1098,7 @@ class RichBlockMap(RichBlock):
 
     def __init__(
         self,
-        location: types.Location,
+        location: types.Location | None,
         zoom: int,
         width: int,
         height: int,

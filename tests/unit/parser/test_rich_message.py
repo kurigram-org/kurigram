@@ -492,6 +492,31 @@ def test_map_with_caption() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "attribute",
+    [
+        pytest.param("html", id="html"),
+        pytest.param("markdown", id="markdown"),
+    ],
+)
+def test_received_map_without_a_location_warns_and_keeps_its_caption(*, attribute: str) -> None:
+    received = raw.types.PageBlockMap(
+        geo=raw.types.GeoPointEmpty(),
+        zoom=14,
+        w=200,
+        h=100,
+        caption=raw.types.PageCaption(
+            text=raw.types.TextPlain(text="Rome"),
+            credit=raw.types.TextEmpty(),
+        ),
+    )
+
+    rich = _message([asyncio.run(types.RichBlock._parse(None, received))])
+
+    with pytest.warns(UnsupportedRichContentWarning, match="RichBlockMap"):
+        assert getattr(rich, attribute) == "<p>Rome</p>"
+
+
 def test_warning_can_be_escalated_and_original_type_retained() -> None:
 
     rich = _message([types.RichBlockUnsupported(original_type="PageBlockFuture")])

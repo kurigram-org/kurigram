@@ -842,6 +842,19 @@ class RichMessageSerializer:
                 path=path,
             )
 
+        if kind is types.RichBlockMap and node.location is None:
+            self._warn(
+                node,
+                path=path,
+                reason="the map has no location; retaining its caption",
+            )
+
+            return self.caption(
+                node.caption,
+                path=f"{path}.caption",
+                tag="p",
+            )
+
         if kind is types.RichBlockMap:
             content = _tag(
                 "tg-map",
