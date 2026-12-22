@@ -928,6 +928,28 @@ async def test_html_crossed_entity_closing_where_a_same_type_entity_opens_round_
 @pytest.mark.parametrize(
     "markup",
     [
+        pytest.param('<tg-emoji emoji-id="5368324170671202286">👍</tg-emoji>', id="bot-api-tag"),
+        pytest.param('<emoji id="5368324170671202286">👍</emoji>', id="pyrogram-tag"),
+    ],
+)
+async def test_html_parse_custom_emoji(markup: str) -> None:
+    parsed = await HTML(None).parse(markup)
+
+    assert parsed["message"] == "👍"
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
+        repr(
+            pyrogram.raw.types.MessageEntityCustomEmoji(
+                offset=0,
+                length=2,
+                document_id=5368324170671202286,
+            )
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
         pytest.param('<tg-emoji emoji-id="abc">x</tg-emoji>', id="emoji-id-letters"),
         pytest.param('<tg-emoji emoji-id="\u00b2">x</tg-emoji>', id="emoji-id-superscript-digit"),
         pytest.param('<tg-time unix="1" format="xyz">x</tg-time>', id="date-time-format"),
