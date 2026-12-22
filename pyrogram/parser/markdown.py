@@ -262,7 +262,7 @@ def _pair(matches: list[re.Match[str]]) -> tuple[dict[int, int], set[int]]:
 
         if fixed_width is not None:
             if delimiter == fixed_width:
-                closes[opened.pop(delimiter)] = index
+                closes[opened.pop(fixed_width)] = index
                 fixed_width = None
 
             elif delimiter is None:
@@ -338,7 +338,7 @@ def _link_markup(
             type=MessageEntityType.DATE_TIME,
             offset=0,
             length=0,
-            unix_time=unix_time,
+            unix_time=int(unix_time),
             date_time_format=date_time_format,
         )
 
