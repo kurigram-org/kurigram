@@ -23,7 +23,7 @@ from typing import Final
 import pytest
 
 import pyrogram
-from pyrogram.utils.parsers.markdown import Markdown
+from pyrogram.utils.parsers.markdown import Markdown, _covers, _merged
 
 
 # The round-trip corpus: texts where `unparse` then `parse` must give back the
@@ -3092,6 +3092,7 @@ def test_markdown_unparse_mixed() -> None:
     expected: str = (
         "**aaaaaaa__aaabbb__**~~dddddddd||ddeee||~~||eeeeeeefff||ffff`fffggggggg`ggghhhhhhhhhh"
     )
+
     text: str = "aaaaaaaaaabbbddddddddddeeeeeeeeeeffffffffffgggggggggghhhhhhhhhh"
     entities = pyrogram.types.List(
         [
@@ -3215,6 +3216,26 @@ def test_markdown_unparse_never_cuts_an_entity_on_a_character_other_than_a_line_
     assert markup == expected
 
 
+@pytest.mark.parametrize(
+    ("position", "expected"),
+    [
+        pytest.param(6, True, id="inside-the-outer-span-past-the-inner-one"),
+        pytest.param(3, True, id="inside-both-spans"),
+        pytest.param(10, False, id="past-the-outer-span"),
+    ],
+)
+def test_covers_reads_a_span_nested_in_another_through_merged(
+    position: int,
+    *,
+    expected: bool,
+) -> None:
+    # `_covers` bisects on the span starts and asks one span, so the outer of two
+    #  nested spans is seen only once `_merged` folded the inner one into it.
+    spans = _merged([range(10), range(2, 4)])
+
+    assert _covers(position, spans=spans) is expected
+
+
 def test_markdown_unparse_no_entities() -> None:
     expected: str = "text"
     text: str = "text"
@@ -3284,11 +3305,13 @@ async def test_markdown_parse_keeps_the_line_after_a_blockquote() -> None:
         offset=0,
         length=1,
     )
+
     quote = pyrogram.raw.types.MessageEntityBlockquote(
         offset=2,
         length=5,
         collapsed=False,
     )
+
     second = pyrogram.raw.types.MessageEntityBold(
         offset=8,
         length=1,
@@ -3709,6 +3732,7 @@ async def test_markdown_parse_expandable_blockquote_right_after_a_plain_one() ->
         length=1,
         collapsed=False,
     )
+
     expandable = pyrogram.raw.types.MessageEntityBlockquote(
         offset=2,
         length=1,
