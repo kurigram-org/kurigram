@@ -24,17 +24,22 @@ from ..object import Object
 
 
 class EphemeralMessageParameters(Object):
-    """Describes reply parameters for the message that is being sent.
+    """Describes the parameters of an ephemeral message to be sent.
 
     Parameters:
         receiver_user_id (``int`` | ``str``, *optional*):
             Identifier (int) or username (str) of the user who will receive the message.
             It is not guaranteed that the user will receive the message, especially if they are offline.
-            Can be omitted if *callback_query_id* is passed.
+            Required unless the message is an ephemeral reply to a callback query.
+            If omitted, the *chat_id* of the method is ignored.
+            If passed together with *callback_query_id*, it must be the user who pressed the button.
             See `here <https://core.telegram.org/bots/api#ephemeral-messages-and-commands>`__ for more details.
 
         callback_query_id (``str``, *optional*):
             Identifier of the callback query which triggered the message, if any.
+            If passed without *receiver_user_id*, the message is sent as an ephemeral reply to the callback query and is shown only to the user who pressed the button.
+            Ephemeral replies can't be sent to callback queries from messages in channel direct messages chats.
+            The bot must still answer the callback query using :meth:`~pyrogram.Client.answer_callback_query`.
 
         replace_callback_query_message (``bool``, *optional*):
             Pass *True* if the ephemeral message must be shown in place of the original message.
