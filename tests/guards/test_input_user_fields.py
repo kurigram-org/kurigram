@@ -24,7 +24,9 @@
 `InputChannel` takes another constructor: `utils.get_input_user_or_channel()` converts one,
 keeping the `*FromMessage` form of a `min` peer (https://core.telegram.org/api/min). The guard
 reads the annotations `make api` writes on every raw constructor and follows each value into
-such a field back through the names, lists and loops of its function.
+such a field back through the names, lists and loops of its function. It does not follow a value
+written into a dict passed on as `**kwargs`, or onto an attribute, so those conversions
+(`MessageEntity.write()`, `HTML.parse()`) are covered by their own unit tests.
 """
 
 from __future__ import annotations as _annotations
