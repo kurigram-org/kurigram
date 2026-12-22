@@ -1066,7 +1066,6 @@ class RichMessageSerializer:
             len(row) == len(header)
             and all(
                 type(cell) is types.RichBlockTableCell
-                and cell.text is not None
                 and (cell.colspan or 1) == 1
                 and (cell.rowspan or 1) == 1
                 and cell.valign in (None, "top")
@@ -1116,9 +1115,6 @@ class RichMessageSerializer:
         if type(cell) is not types.RichBlockTableCell:
             self._warn(cell, path=path)
 
-            return ""
-
-        if cell.text is None:
             return ""
 
         return _tag(

@@ -654,3 +654,44 @@ def test_html_keeps_code_and_formula_content_literal() -> None:
     )
 
     assert rich.html == "<p><code>f(*a)\nb</code><tg-math>\\{a*b\\}</tg-math></p>"
+
+
+def test_table_cell_without_text_keeps_its_column() -> None:
+    header_row = raw.types.PageTableRow(
+        cells=[
+            raw.types.PageTableCell(
+                text=raw.types.TextPlain(text=name),
+                header=True,
+            )
+            for name in ("A", "B", "C")
+        ],
+    )
+    # `pageTableCell` carries `text` under a flag, so a cell can arrive with none.
+    body_row = raw.types.PageTableRow(
+        cells=[
+            raw.types.PageTableCell(),
+            raw.types.PageTableCell(text=raw.types.TextPlain(text="b2")),
+            raw.types.PageTableCell(text=raw.types.TextPlain(text="c2")),
+        ],
+    )
+
+    table = raw.types.PageBlockTable(
+        title=raw.types.TextEmpty(),
+        rows=[
+            header_row,
+            body_row,
+        ],
+    )
+
+    rich = message(asyncio.run(types.RichBlock._parse(None, table)))
+
+    assert rich.html == (
+        "<table>"
+        '<tr><th align="left" valign="top">A</th><th align="left" valign="top">B</th>'
+        '<th align="left" valign="top">C</th></tr>'
+        '<tr><td align="left" valign="top"></td><td align="left" valign="top">b2</td>'
+        '<td align="left" valign="top">c2</td></tr>'
+        "</table>"
+    )
+
+    assert rich.markdown == "| A | B | C |\n| :--- | :--- | :--- |\n|  | b2 | c2 |"
