@@ -20,7 +20,10 @@
 
 from __future__ import annotations as _annotations
 
+import pytest
+
 from pyrogram import raw, types
+from pyrogram.parser import UnsupportedRichContentWarning
 
 
 async def test_a_received_text_image_is_sent_back_as_empty_text() -> None:
@@ -38,7 +41,8 @@ async def test_a_received_text_image_is_sent_back_as_empty_text() -> None:
     text = await types.RichText._parse(None, received)
     message = types.InputRichMessage(blocks=[types.InputRichBlockParagraph(text=text)])
 
-    result = await message.write(client=None)
+    with pytest.warns(UnsupportedRichContentWarning, match="TextImage"):
+        result = await message.write(client=None)
 
     assert result.blocks == [
         raw.types.PageBlockParagraph(
@@ -58,6 +62,7 @@ async def test_an_unsupported_text_is_sent_as_its_readable_content() -> None:
         text=types.RichTextBold(text="kept"),
     )
 
-    assert await text.write(client=None) == raw.types.TextBold(
-        text=raw.types.TextPlain(text="kept"),
-    )
+    with pytest.warns(UnsupportedRichContentWarning, match="TextFuture"):
+        written = await text.write(client=None)
+
+    assert written == raw.types.TextBold(text=raw.types.TextPlain(text="kept"))

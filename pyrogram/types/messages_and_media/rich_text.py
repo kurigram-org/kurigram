@@ -20,6 +20,7 @@
 
 from __future__ import annotations as _annotations
 
+import warnings
 from typing import TYPE_CHECKING
 
 import pyrogram
@@ -29,6 +30,10 @@ from ..object import Object
 
 if TYPE_CHECKING:
     from datetime import datetime, timedelta
+
+
+class UnsupportedRichContentWarning(UserWarning):
+    """An unsupported rich node was skipped or its formatting was discarded."""
 
 
 class RichText(Object):
@@ -349,6 +354,9 @@ class RichText(Object):
 class RichTextUnsupported(RichText):
     """Unsupported rich text with its original constructor name and readable content.
 
+    Sending it back sends only its readable content, with a
+    ``pyrogram.parser.UnsupportedRichContentWarning``.
+
     Parameters:
         original_type (``str``, *optional*):
             Name of the raw constructor the library cannot represent.
@@ -375,6 +383,12 @@ class RichTextUnsupported(RichText):
     async def write(self, client: pyrogram.Client) -> raw.base.RichText:
         # `raw` is not sent back: a `textImage` names a `document_id` that only resolves
         #  among the documents of the message it came with.
+        warnings.warn(
+            f"Unsupported rich content {self.original_type} is sent as its readable text only",
+            UnsupportedRichContentWarning,
+            stacklevel=2,
+        )
+
         return await RichText._write(client, self.text)
 
 

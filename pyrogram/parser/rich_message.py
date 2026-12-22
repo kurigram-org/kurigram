@@ -14,6 +14,7 @@ from html import escape
 from typing import TYPE_CHECKING, Final, TypeAlias
 
 from pyrogram import enums, types, utils
+from pyrogram.types.messages_and_media.rich_text import UnsupportedRichContentWarning
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -27,10 +28,6 @@ _MARKDOWN_ALIGNMENT: Final[dict[str, str]] = {
     "center": ":---:",
     "right": "---:",
 }
-
-
-class UnsupportedRichContentWarning(UserWarning):
-    """An unsupported rich node was skipped or its formatting was discarded."""
 
 
 class _Syntax(Enum):
