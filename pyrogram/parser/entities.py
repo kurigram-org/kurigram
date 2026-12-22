@@ -92,6 +92,18 @@ def date_time_flags(date_time_format: str) -> dict[str, bool]:
     }
 
 
+def date_time_format(entity: raw.types.MessageEntityFormattedDate) -> str:
+    """The format string the six flags of `entity` stand for, the inverse of `date_time_flags`."""
+    if entity.relative:
+        return "r"
+
+    day_of_week: str = "w" if entity.day_of_week else ""
+    date: str = "d" if entity.short_date else "D" if entity.long_date else ""
+    time: str = "t" if entity.short_time else "T" if entity.long_time else ""
+
+    return day_of_week + date + time
+
+
 @dataclass(frozen=True)
 class EntitySpec:
     """One entity type: the tags and the delimiter that write it, and how each is read back.

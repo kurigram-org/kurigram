@@ -20,9 +20,26 @@
 
 from __future__ import annotations as _annotations
 
+import itertools
+from typing import Final
+
 import pytest
 
-from pyrogram import enums, raw, types
+from pyrogram import Client, enums, raw, types
+from pyrogram.parser.entities import date_time_flags
+
+# Every format the Bot API defines: `r`, or an optional weekday, date width and time width.
+_DATE_TIME_FORMATS: Final[tuple[str, ...]] = (
+    "r",
+    *(
+        "".join(parts)
+        for parts in itertools.product(
+            ("", "w"),
+            ("", "d", "D"),
+            ("", "t", "T"),
+        )
+    ),
+)
 
 
 def _date_time_entity(date_time_format: str | None) -> types.MessageEntity:
@@ -86,3 +103,32 @@ async def test_write_turns_the_date_time_format_into_flags(
 async def test_write_refuses_a_date_time_format_the_bot_api_does_not_define() -> None:
     with pytest.raises(ValueError, match="Invalid date-time format string: 'zz'"):
         await _date_time_entity("zz").write()
+
+
+@pytest.mark.parametrize(
+    "date_time_format",
+    [
+        pytest.param(date_time_format, id=date_time_format or "empty")
+        for date_time_format in _DATE_TIME_FORMATS
+    ],
+)
+async def test_parse_reads_back_the_date_time_format_write_turned_into_flags(
+    date_time_format: str,
+) -> None:
+    entity = raw.types.MessageEntityFormattedDate(
+        offset=0,
+        length=1,
+        date=5,
+        **date_time_flags(date_time_format),
+    )
+
+    parsed = await types.MessageEntity._parse(
+        Client(
+            name="message_entity_probe",
+            in_memory=True,
+        ),
+        entity,
+        {},
+    )
+
+    assert (parsed.unix_time, parsed.date_time_format) == (5, date_time_format or None)
