@@ -66,3 +66,18 @@ async def test_an_unsupported_text_is_sent_as_its_readable_content() -> None:
         written = await text.write(client=None)
 
     assert written == raw.types.TextBold(text=raw.types.TextPlain(text="kept"))
+
+
+async def test_a_received_mention_of_an_empty_user_is_sent_back_as_its_text() -> None:
+    received = raw.types.TextMentionName(
+        text=raw.types.TextPlain(text="Ada"),
+        user_id=42,
+    )
+
+    text = await types.RichText._parse(None, received, {42: raw.types.UserEmpty(id=42)})
+    message = types.InputRichMessage(blocks=[types.InputRichBlockParagraph(text=text)])
+
+    with pytest.warns(UnsupportedRichContentWarning, match="mention without its user"):
+        result = await message.write(client=None)
+
+    assert result.blocks == [raw.types.PageBlockParagraph(text=raw.types.TextPlain(text="Ada"))]

@@ -564,14 +564,17 @@ class RichTextTextMention(RichText):
         text (:obj:`~pyrogram.types.RichText`):
             The text.
 
-        user (:obj:`~pyrogram.types.User`):
+        user (:obj:`~pyrogram.types.User`, *optional*):
             The mentioned user.
+            ``None`` when the server sent no usable user for the mention.
+            Sending it back then sends only the text, with a
+            ``pyrogram.parser.UnsupportedRichContentWarning``.
     """
 
     def __init__(
         self,
         text: types.RichText,
-        user: types.User,
+        user: types.User | None,
     ):
         super().__init__()
 
@@ -579,6 +582,15 @@ class RichTextTextMention(RichText):
         self.user = user
 
     async def write(self, client: pyrogram.Client) -> raw.base.RichText:
+        if self.user is None:
+            warnings.warn(
+                "A mention without its user is sent as its text only",
+                UnsupportedRichContentWarning,
+                stacklevel=2,
+            )
+
+            return await RichText._write(client, self.text)
+
         return raw.types.TextMentionName(
             text=await RichText._write(client, self.text),
             user_id=self.user.id,
