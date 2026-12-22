@@ -30,6 +30,7 @@ class GetGameHighScores:
         user_id: int | str,
         chat_id: int | str | None = None,
         message_id: int | None = None,
+        *,
         inline_message_id: str | None = None,
     ) -> list[types.GameHighScore]:
         """Get data for high score tables.
