@@ -164,7 +164,11 @@ async def parse_messages(
             # We need a chat id, but some messages might be empty (no chat attribute available)
             # Scan until we find a message with a chat available (there must be one, because we are fetching replies)
             chat_id = next(
-                (m.chat.id for m in parsed_messages if m.chat and m.chat.id is not None),
+                (
+                    message.chat.id
+                    for message in parsed_messages
+                    if message.chat and message.chat.id is not None
+                ),
                 0,
             )
 
