@@ -181,10 +181,12 @@ async def test_a_bot_invite_grants_write_access_naming_the_inviter() -> None:
         date=DATE,
         action=action,
     )
+
     chat_partner = raw.types.User(
         id=USER_ID,
         first_name="Partner",
     )
+
     owner = raw.types.User(
         id=_OWNER_ID,
         first_name="Owner",
