@@ -20,7 +20,7 @@
 
 from __future__ import annotations as _annotations
 
-from typing import Final
+from typing import Final, Protocol
 
 import pytest
 
@@ -30,6 +30,15 @@ from pyrogram.errors import EmptyObjectError
 
 _USER_ID: Final[int] = 777000
 _CHANNEL_ID: Final[int] = 2
+
+
+class _KindParser(Protocol):
+    async def __call__(
+        self,
+        client: pyrogram.Client,
+        empty: raw.types.UserEmpty | raw.types.ChatEmpty,
+        /,
+    ) -> types.Chat: ...
 
 
 @pytest.mark.asyncio
@@ -116,6 +125,25 @@ async def test_a_sender_of_another_peer_kind_than_the_chat_is_looked_up_as_its_o
 async def test_parse_chat_raises_on_chat_empty() -> None:
     with pytest.raises(EmptyObjectError, match="ChatEmpty"):
         await types.Chat._parse_chat(None, raw.types.ChatEmpty(id=7))
+
+
+@pytest.mark.parametrize(
+    ("parse", "empty"),
+    [
+        pytest.param(types.Chat._parse_user_chat, raw.types.UserEmpty(id=5), id="user"),
+        pytest.param(types.Chat._parse_chat_chat, raw.types.ChatEmpty(id=5), id="chat"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_kind_parser_raises_on_its_empty_object(
+    parse: _KindParser,
+    *,
+    empty: raw.types.UserEmpty | raw.types.ChatEmpty,
+) -> None:
+    # Callers reach these parsers directly, past `_parse_chat`; an empty object has none
+    #  of the fields they read, so it is refused by name, not by `AttributeError`.
+    with pytest.raises(EmptyObjectError, match=type(empty).__name__):
+        await parse(_offline_client(), empty)
 
 
 @pytest.mark.parametrize(
