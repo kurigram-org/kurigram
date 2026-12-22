@@ -35,7 +35,7 @@ import re
 from dataclasses import dataclass
 from typing import Final, TypeAlias
 
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 from pyrogram.enums import MessageEntityType
 
 # The keyword arguments a generated `raw.types.MessageEntity*` constructor takes on top of
@@ -51,7 +51,9 @@ BLOCKQUOTE_EXPANDABLE_MARKER: Final[str] = "**>"
 BLOCKQUOTE_EXPANDABLE_END: Final[str] = "||"
 
 # TDLib's `to_integer_safe` takes only the digits an integer prints back as, so no sign
-#  and no leading zero, and `UserId::is_valid` refuses 0. `int()` would also take `\u0663`.
+#  and no leading zero, and `UserId::is_valid` refuses 0 and anything past `MAX_USER_ID`:
+#  https://github.com/tdlib/td/blob/03220f6b3043c6fd7785fbf0901d63f19ad19974/td/telegram/UserId.h#L23-L38
+#  `int()` would also take `\u0663`.
 _USER_ID_RE: Final[re.Pattern[str]] = re.compile(r"[1-9][0-9]*")
 
 # `r` is relative; otherwise an optional day of week, an optional date in one of two widths
@@ -98,7 +100,7 @@ def _link_user_id(url: str) -> int:
         if key != "id":
             continue
 
-        if not _USER_ID_RE.fullmatch(value):
+        if not _USER_ID_RE.fullmatch(value) or int(value) > utils.MAX_USER_ID:
             return 0
 
         return int(value)

@@ -506,19 +506,21 @@ async def test_html_parse_drops_a_mention_the_client_cannot_resolve(
 
 
 @pytest.mark.parametrize(
-    "href",
+    ("href", "user_id"),
     [
-        pytest.param("tg://user?id=123", id="canonical"),
-        pytest.param("tg://user?id=123&amp;x=1", id="extra-parameter"),
-        pytest.param("tg://user?x=1&amp;id=123", id="id-not-first"),
-        pytest.param("TG://USER?ID=123", id="upper-case"),
-        pytest.param("tg:user?id=123", id="no-slashes"),
-        pytest.param("tg://user/?id=123#x", id="trailing-slash-and-fragment"),
+        pytest.param("tg://user?id=123", 123, id="canonical"),
+        pytest.param("tg://user?id=123&amp;x=1", 123, id="extra-parameter"),
+        pytest.param("tg://user?x=1&amp;id=123", 123, id="id-not-first"),
+        pytest.param("TG://USER?ID=123", 123, id="upper-case"),
+        pytest.param("tg:user?id=123", 123, id="no-slashes"),
+        pytest.param("tg://user/?id=123#x", 123, id="trailing-slash-and-fragment"),
+        pytest.param("tg://user?id=1099511627775", 1099511627775, id="largest-user-id"),
     ],
 )
 async def test_html_parse_reads_a_mention_link_as_tdlib_does(
     monkeypatch: pytest.MonkeyPatch,
     href: str,
+    user_id: int,
 ) -> None:
     client = pyrogram.Client(
         name="html_parse_mention",
@@ -541,7 +543,7 @@ async def test_html_parse_reads_a_mention_link_as_tdlib_does(
                 offset=0,
                 length=1,
                 user_id=pyrogram.raw.types.InputPeerUser(
-                    user_id=123,
+                    user_id=user_id,
                     access_hash=456,
                 ),
             )
@@ -560,6 +562,8 @@ async def test_html_parse_reads_a_mention_link_as_tdlib_does(
         pytest.param("tg://users?id=123", id="other-host"),
         pytest.param("tg://user#?id=123", id="query-in-fragment"),
         pytest.param("https://t.me/user?id=123", id="other-scheme"),
+        pytest.param("tg://user?id=1099511627776", id="id-past-max-user-id"),
+        pytest.param("tg://user?id=99999999999999999999", id="id-past-64-bits"),
     ],
 )
 async def test_html_parse_keeps_a_link_naming_no_user_a_text_link(href: str) -> None:
