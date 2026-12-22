@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetBusinessConnection:
@@ -49,6 +49,6 @@ class GetBusinessConnection:
             raw.functions.account.GetBotBusinessConnection(connection_id=business_connection_id)
         )
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
         return await types.BusinessConnection._parse(self, r.updates[0].connection, users)

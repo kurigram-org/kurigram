@@ -444,8 +444,8 @@ class SendAnimation:
                             message = await types.Message._parse(
                                 self,
                                 i.message,
-                                {i.id: i for i in r.users},
-                                {i.id: i for i in r.chats},
+                                utils.users_by_id(r.users),
+                                utils.chats_by_id(r.chats),
                                 is_scheduled=isinstance(i, raw.types.UpdateNewScheduledMessage),
                                 business_connection_id=getattr(i, "connection_id", None),
                             )

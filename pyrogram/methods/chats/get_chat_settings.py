@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetChatSettings:
@@ -52,6 +52,6 @@ class GetChatSettings:
             raw.functions.messages.GetPeerSettings(peer=await self.resolve_peer(chat_id))
         )
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
         return await types.ChatSettings._parse(self, r.settings, users)

@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -83,8 +83,8 @@ class GetCallMembers:
                 sleep_threshold=60,
             )
 
-            users = {u.id: u for u in r.users}
-            chats = {c.id: c for c in r.chats}
+            users = utils.users_by_id(r.users)
+            chats = utils.chats_by_id(r.chats)
             members = [
                 await types.GroupCallMember._parse(self, member, users, chats)
                 for member in r.participants

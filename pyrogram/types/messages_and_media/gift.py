@@ -564,9 +564,11 @@ class Gift(Object):
         raw_host: raw.base.User | raw.base.Chat | None = users.get(raw_host_id) or chats.get(
             raw_host_id
         )
+
         raw_owner: raw.base.User | raw.base.Chat | None = users.get(raw_owner_id) or chats.get(
             raw_owner_id
         )
+
         raw_publisher_chat = chats.get(utils.get_raw_peer_id(star_gift.released_by))
 
         model = None
@@ -745,6 +747,7 @@ class Gift(Object):
             raw_sender: raw.base.User | raw.base.Chat | None = users.get(
                 raw_sender_id
             ) or chats.get(raw_sender_id)
+
             raw_receiver: raw.base.User | raw.base.Chat | None = users.get(
                 raw_receiver_id
             ) or chats.get(raw_receiver_id)
@@ -797,6 +800,7 @@ class Gift(Object):
             raw_sender: raw.base.User | raw.base.Chat | None = users.get(
                 raw_sender_id
             ) or chats.get(raw_sender_id)
+
             raw_receiver: raw.base.User | raw.base.Chat | None = users.get(
                 raw_receiver_id
             ) or chats.get(raw_receiver_id)

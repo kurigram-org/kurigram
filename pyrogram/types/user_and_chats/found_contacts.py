@@ -51,8 +51,8 @@ class FoundContacts(Object):
 
     @staticmethod
     async def _parse(client, found: raw.types.contacts.Found) -> FoundContacts:
-        users = {u.id: u for u in found.users}
-        chats = {c.id: c for c in found.chats}
+        users = utils.users_by_id(found.users)
+        chats = utils.chats_by_id(found.chats)
 
         my_results = []
         global_results = []

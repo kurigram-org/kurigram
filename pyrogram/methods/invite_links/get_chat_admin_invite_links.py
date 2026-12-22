@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -92,7 +92,7 @@ class GetChatAdminInviteLinks:
             if not r.invites:
                 break
 
-            users = {i.id: i for i in r.users}
+            users = utils.users_by_id(r.users)
 
             offset_date = r.invites[-1].date
             offset_link = r.invites[-1].link

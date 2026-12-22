@@ -1116,11 +1116,13 @@ class Message(Object, Update):
             chats=chats,
             is_chat=False,
         )
+
         from_user = (
             await types.User._parse(client, raw_sender)
             if isinstance(raw_sender, raw.types.User)
             else None
         )
+
         sender_chat = (
             await types.Chat._parse_chat(client, raw_sender)
             if from_user is None and raw_sender is not None
@@ -1133,6 +1135,7 @@ class Message(Object, Update):
             chats=chats,
             is_chat=True,
         )
+
         chat = await types.Chat._parse_chat(client, raw_chat) if raw_chat is not None else None
 
         action = message.action
@@ -1700,11 +1703,13 @@ class Message(Object, Update):
             chats=chats,
             is_chat=False,
         )
+
         from_user = (
             await types.User._parse(client, raw_sender)
             if isinstance(raw_sender, raw.types.User)
             else None
         )
+
         sender_chat = (
             await types.Chat._parse_chat(client, raw_sender)
             if from_user is None and raw_sender is not None
@@ -1717,6 +1722,7 @@ class Message(Object, Update):
             chats=chats,
             is_chat=True,
         )
+
         chat = await types.Chat._parse_chat(client, raw_chat) if raw_chat is not None else None
 
         entities = types.List(
@@ -1975,9 +1981,11 @@ class Message(Object, Update):
             if message.guestchat_via_from is not None
             else None
         )
+
         raw_guest_bot_caller_user = (
             raw_guest_bot_caller if isinstance(raw_guest_bot_caller, raw.types.User) else None
         )
+
         raw_guest_bot_caller_chat = (
             raw_guest_bot_caller
             if raw_guest_bot_caller is not None
@@ -2205,11 +2213,13 @@ class Message(Object, Update):
             chats=chats,
             is_chat=False,
         )
+
         from_user = (
             await types.User._parse(client, raw_sender)
             if isinstance(raw_sender, raw.types.User)
             else None
         )
+
         sender_chat = (
             await types.Chat._parse_chat(client, raw_sender)
             if from_user is None and raw_sender is not None
@@ -2222,6 +2232,7 @@ class Message(Object, Update):
             chats=chats,
             is_chat=True,
         )
+
         chat = await types.Chat._parse_chat(client, raw_chat) if raw_chat is not None else None
 
         entities = types.List(

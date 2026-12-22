@@ -1263,6 +1263,7 @@ class Chat(Object):
             if user.business_intro is not None
             else None
         )
+
         parsed_chat.birthday = (
             types.Birthday._parse(user.birthday) if user.birthday is not None else None
         )
@@ -1304,6 +1305,7 @@ class Chat(Object):
         parsed_chat.rating = (
             types.UserRating._parse(user.stars_rating) if user.stars_rating is not None else None
         )
+
         parsed_chat.pending_rating = (
             types.UserRating._parse(user.stars_my_pending_rating)
             if user.stars_my_pending_rating is not None
@@ -1544,8 +1546,8 @@ class Chat(Object):
         client: pyrogram.Client,
         chat_full: raw.types.users.UserFull | raw.types.messages.ChatFull,
     ) -> Chat:
-        users = {u.id: u for u in chat_full.users}
-        chats = {c.id: c for c in chat_full.chats}
+        users = utils.users_by_id(chat_full.users)
+        chats = utils.chats_by_id(chat_full.chats)
 
         if isinstance(chat_full, raw.types.users.UserFull):
             return await Chat._parse_full_user(client, chat_full.full_user, users, chats)

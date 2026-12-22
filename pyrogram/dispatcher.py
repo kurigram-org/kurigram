@@ -493,16 +493,9 @@ class Dispatcher:
                 # Telegram lists `userEmpty` or `chatEmpty` for an id with nothing behind it,
                 #  and the parsers reject both, so the whole update was dropped. Parsers see
                 #  them as missing; raw handlers still get them, as `RawUpdateHandler` documents.
-                parsed_users = {
-                    user_id: user
-                    for user_id, user in users.items()
-                    if not isinstance(user, raw.types.UserEmpty)
-                }
-                parsed_chats = {
-                    chat_id: chat
-                    for chat_id, chat in chats.items()
-                    if not isinstance(chat, raw.types.ChatEmpty)
-                }
+                parsed_users = utils.users_by_id(users.values())
+                parsed_chats = utils.chats_by_id(chats.values())
+
                 parsed_update, handler_type = (
                     await parser(update, parsed_users, parsed_chats)
                     if parser is not None

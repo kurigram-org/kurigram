@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import enums, raw, types
+from pyrogram import enums, raw, types, utils
 
 from ..object import Object
 
@@ -126,12 +126,13 @@ class PaymentForm(Object):
 
     @staticmethod
     async def _parse(client, form: raw.base.payments.PaymentForm) -> PaymentForm:
-        users = {i.id: i for i in getattr(form, "users", None) or []}
+        users = utils.users_by_id(getattr(form, "users", None) or [])
         raw_seller_bot = users.get(getattr(form, "bot_id", None))
         raw_payment_provider = users.get(getattr(form, "provider_id", None))
         seller_bot = (
             await types.User._parse(client, raw_seller_bot) if raw_seller_bot is not None else None
         )
+
         payment_provider = (
             await types.User._parse(client, raw_payment_provider)
             if raw_payment_provider is not None

@@ -86,8 +86,8 @@ class GetTopChats:
             if not isinstance(r, raw.types.contacts.TopPeers):
                 return
 
-            users = {i.id: i for i in r.users}
-            chats = {i.id: i for i in r.chats}
+            users = utils.users_by_id(r.users)
+            chats = utils.chats_by_id(r.chats)
 
             result_chats = []
 
