@@ -60,6 +60,11 @@ _USER_ID_RE: Final[re.Pattern[str]] = re.compile(r"[1-9][0-9]*")
 #  and an optional time in one of two widths.
 _DATE_TIME_FORMAT_RE: Final[re.Pattern[str]] = re.compile(r"r|w?[dD]?[tT]?")
 
+# `document_id:long` of `messageEntityCustomEmoji` and `date:int` of
+#  `messageEntityFormattedDate`: `compiler/api/source/main_api.tl:775` and `:777`.
+_MAX_CUSTOM_EMOJI_ID: Final[int] = 2**63 - 1
+_MAX_UNIX_TIME: Final[int] = 2**31 - 1
+
 
 @dataclass(frozen=True, slots=True)
 class Insertion:
@@ -100,12 +105,39 @@ def _link_user_id(url: str) -> int:
         if key != "id":
             continue
 
-        if not _USER_ID_RE.fullmatch(value) or int(value) > utils.MAX_USER_ID:
+        if not _USER_ID_RE.fullmatch(value) or not _decimal_within(
+            value,
+            maximum=utils.MAX_USER_ID,
+        ):
             return 0
 
         return int(value)
 
     return 0
+
+
+def _decimal_within(
+    value: str,
+    *,
+    maximum: int,
+) -> bool:
+    # Length first: `int()` raises `ValueError` past 4300 digits:
+    #  https://docs.python.org/3.14/library/stdtypes.html#int-max-str-digits
+    return value.isdecimal() and len(value) <= len(str(maximum)) and int(value) <= maximum
+
+
+def valid_custom_emoji_id(emoji_id: str) -> bool:
+    return _decimal_within(
+        emoji_id,
+        maximum=_MAX_CUSTOM_EMOJI_ID,
+    )
+
+
+def valid_unix_time(unix_time: str) -> bool:
+    return _decimal_within(
+        unix_time,
+        maximum=_MAX_UNIX_TIME,
+    )
 
 
 def valid_date_time_format(date_time_format: str) -> bool:
@@ -354,12 +386,11 @@ class _CustomEmojiSpec(EntitySpec):
         *,
         attributes: dict[str, str],
     ) -> bool:
-        # Decimal, so that a malformed id keeps the tag literal instead of raising out of
-        #  `int()` in `raw_arguments`. Not `isdigit()`, which also accepts `²`, and `int()`
-        #  rejects that: https://docs.python.org/3.14/library/stdtypes.html#str.isdigit
+        # Validated here, so that a malformed id keeps the tag literal instead of raising
+        #  out of `int()` in `raw_arguments` or out of `write()` on send.
         emoji_id: str = attributes.get("emoji-id") or attributes.get("id") or ""
 
-        return tag in self.html_tags and emoji_id.isdecimal()
+        return tag in self.html_tags and valid_custom_emoji_id(emoji_id)
 
     def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
         return {"document_id": int(attributes.get("emoji-id") or attributes["id"])}
@@ -386,8 +417,8 @@ class _DateTimeSpec(EntitySpec):
             return False
 
         # Both validated here, so that a malformed tag keeps its text instead of raising
-        #  out of `raw_arguments`. `isdecimal()` for the reason `_CustomEmojiSpec` gives.
-        return attributes.get("unix", "").isdecimal() and valid_date_time_format(
+        #  out of `raw_arguments` or out of `write()` on send.
+        return valid_unix_time(attributes.get("unix", "")) and valid_date_time_format(
             attributes.get("format", "")
         )
 

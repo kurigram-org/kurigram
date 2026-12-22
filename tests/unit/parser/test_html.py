@@ -565,6 +565,8 @@ async def test_html_parse_reads_a_mention_link_as_tdlib_does(
         pytest.param("//user?id=123", id="no-scheme"),
         pytest.param("tg://user?id=1099511627776", id="id-past-max-user-id"),
         pytest.param("tg://user?id=99999999999999999999", id="id-past-64-bits"),
+        # `int()` refuses a string past 4300 digits with `ValueError`.
+        pytest.param(f"tg://user?id={'1' * 5000}", id="id-past-int-digit-limit"),
     ],
 )
 async def test_html_parse_keeps_a_link_naming_no_user_a_text_link(href: str) -> None:
@@ -959,6 +961,20 @@ async def test_html_parse_custom_emoji(markup: str) -> None:
         pytest.param('<tg-emoji emoji-id="\u00b2">x</tg-emoji>', id="emoji-id-superscript-digit"),
         pytest.param('<tg-time unix="1" format="xyz">x</tg-time>', id="date-time-format"),
         pytest.param('<tg-time unix="\u00b2">x</tg-time>', id="date-time-superscript-digit"),
+        pytest.param(
+            '<tg-emoji emoji-id="9223372036854775808">x</tg-emoji>',
+            id="emoji-id-past-long",
+        ),
+        pytest.param('<tg-time unix="2147483648">x</tg-time>', id="date-time-past-int"),
+        # `int()` refuses a string past 4300 digits with `ValueError`.
+        pytest.param(
+            f'<tg-emoji emoji-id="{"1" * 5000}">x</tg-emoji>',
+            id="emoji-id-past-int-digit-limit",
+        ),
+        pytest.param(
+            f'<tg-time unix="{"1" * 5000}">x</tg-time>',
+            id="date-time-past-int-digit-limit",
+        ),
     ],
 )
 async def test_html_parse_keeps_malformed_emoji_and_date_time_markup_as_text(markup: str) -> None:
@@ -966,6 +982,40 @@ async def test_html_parse_keeps_malformed_emoji_and_date_time_markup_as_text(mar
 
     assert parsed["message"] == markup
     assert parsed["entities"] is None
+
+
+async def test_html_parse_writes_emoji_and_date_time_at_their_tl_bounds() -> None:
+    # `document_id:long` and `date:int` in `main_api.tl`.
+    parsed = await HTML(None).parse(
+        '<tg-emoji emoji-id="9223372036854775807">x</tg-emoji><tg-time unix="2147483647">y</tg-time>'
+    )
+
+    entities: list[pyrogram.raw.base.MessageEntity] = parsed["entities"] or []
+
+    assert [repr(entity) for entity in entities] == [
+        repr(
+            pyrogram.raw.types.MessageEntityCustomEmoji(
+                offset=0,
+                length=1,
+                document_id=9223372036854775807,
+            )
+        ),
+        repr(
+            pyrogram.raw.types.MessageEntityFormattedDate(
+                offset=1,
+                length=1,
+                date=2147483647,
+                relative=False,
+                short_time=False,
+                long_time=False,
+                short_date=False,
+                long_date=False,
+                day_of_week=False,
+            )
+        ),
+    ]
+
+    assert all(entity.write() for entity in entities)
 
 
 async def test_html_url_with_markup_characters_round_trip() -> None:

@@ -516,6 +516,11 @@ async def test_markdown_crossed_entities_round_trip() -> None:
         pytest.param("![x](tg://emoji?id=\u00b2)", id="emoji-id-superscript-digit"),
         pytest.param("![x](tg://time?unix=1&format=xyz)", id="time-format"),
         pytest.param("![x](tg://time?unix=\u00b2)", id="time-superscript-digit"),
+        pytest.param("![x](tg://emoji?id=9223372036854775808)", id="emoji-id-past-long"),
+        pytest.param("![x](tg://time?unix=2147483648)", id="time-past-int"),
+        # `int()` refuses a string past 4300 digits with `ValueError`.
+        pytest.param(f"![x](tg://emoji?id={'1' * 5000})", id="emoji-id-past-int-digit-limit"),
+        pytest.param(f"![x](tg://time?unix={'1' * 5000})", id="time-past-int-digit-limit"),
     ],
 )
 async def test_markdown_parse_keeps_a_malformed_emoji_or_time_link_as_typed(markup: str) -> None:
@@ -523,6 +528,40 @@ async def test_markdown_parse_keeps_a_malformed_emoji_or_time_link_as_typed(mark
 
     assert parsed["message"] == markup
     assert parsed["entities"] is None
+
+
+async def test_markdown_parse_writes_emoji_and_time_links_at_their_tl_bounds() -> None:
+    # `document_id:long` and `date:int` in `main_api.tl`.
+    parsed = await Markdown(None).parse(
+        "![x](tg://emoji?id=9223372036854775807)![y](tg://time?unix=2147483647)"
+    )
+
+    entities: list[pyrogram.raw.base.MessageEntity] = parsed["entities"] or []
+
+    assert [repr(entity) for entity in entities] == [
+        repr(
+            pyrogram.raw.types.MessageEntityCustomEmoji(
+                offset=0,
+                length=1,
+                document_id=9223372036854775807,
+            )
+        ),
+        repr(
+            pyrogram.raw.types.MessageEntityFormattedDate(
+                offset=1,
+                length=1,
+                date=2147483647,
+                relative=False,
+                short_time=False,
+                long_time=False,
+                short_date=False,
+                long_date=False,
+                day_of_week=False,
+            )
+        ),
+    ]
+
+    assert all(entity.write() for entity in entities)
 
 
 async def test_markdown_parse_unterminated_expandable_quote_runs_to_the_end() -> None:

@@ -55,7 +55,9 @@ from .entities import (
     Insertion,
     spec_for_delimiter,
     spec_for_type,
+    valid_custom_emoji_id,
     valid_date_time_format,
+    valid_unix_time,
 )
 from .html import HTML, ParsedText
 
@@ -317,7 +319,7 @@ def _link_markup(
     if parsed.netloc == "emoji":
         emoji_id: str = parameters.get("id", [""])[0]
 
-        if not emoji_id.isdecimal():
+        if not valid_custom_emoji_id(emoji_id):
             return None
 
         entity = types.MessageEntity(
@@ -333,7 +335,7 @@ def _link_markup(
         unix_time: str = parameters.get("unix", [""])[0]
         date_time_format: str = parameters.get("format", [""])[0]
 
-        if not unix_time.isdecimal() or not valid_date_time_format(date_time_format):
+        if not valid_unix_time(unix_time) or not valid_date_time_format(date_time_format):
             return None
 
         entity = types.MessageEntity(
