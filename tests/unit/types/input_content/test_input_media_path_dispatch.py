@@ -22,7 +22,7 @@ from __future__ import annotations as _annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, BinaryIO, Final, Protocol
 
 import pytest
@@ -176,7 +176,13 @@ class _PathShape(Protocol):
 
 @pytest.mark.parametrize(
     "path_shape",
-    [pytest.param(Path, id="path"), pytest.param(str, id="str")],
+    [
+        pytest.param(Path, id="path"),
+        pytest.param(str, id="str"),
+        # CI runs on Linux and macOS only, so a `str` holding just backslashes never
+        #  comes from `tmp_path` there.
+        pytest.param(lambda path: str(PureWindowsPath(path)), id="windows-str"),
+    ],
 )
 @pytest.mark.parametrize(
     "missing_side",
@@ -495,3 +501,30 @@ async def test_live_photo_write_rejects_a_url(
         await types.InputMediaLivePhoto(media, photo=photo).write(client=client)
 
     assert client.saved == []
+
+
+@pytest.mark.parametrize(
+    ("media", "photo", "message"),
+    [
+        pytest.param(
+            _PHOTO_FILE_ID,
+            _PHOTO_FILE_ID,
+            "Expected VIDEO, got PHOTO",
+            id="photo-as-video",
+        ),
+        pytest.param(
+            _VIDEO_FILE_ID,
+            _VIDEO_FILE_ID,
+            "Expected PHOTO, got VIDEO",
+            id="video-as-photo",
+        ),
+    ],
+)
+async def test_live_photo_write_rejects_a_file_id_of_the_wrong_type(
+    *,
+    media: str,
+    photo: str,
+    message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        await types.InputMediaLivePhoto(media, photo=photo).write(client=None)
