@@ -917,6 +917,50 @@ async def test_the_ping_task_sends_a_single_owed_ack(
     assert session.pending_acks == set()
 
 
+async def test_the_ping_task_keeps_an_owed_ack_its_send_failed_to_carry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(Session, "PING_INTERVAL", _SHORT_STOP_TIMEOUT / 10)
+
+    session = _started_session()
+    ack_attempts: list[TLObject] = []
+    acked = asyncio.Event()
+
+    owed_msg_id: int = await session.msg_factory.allocate_message_identity() + 1
+    session.pending_acks.add(owed_msg_id)
+
+    async def send(
+        data: TLObject,
+        wait_response: bool = True,
+        timeout: float = Session.WAIT_TIMEOUT,
+    ) -> None:
+        if not isinstance(data, raw.types.MsgsAck):
+            return
+
+        ack_attempts.append(data)
+
+        # What every transport send failure becomes.
+        if len(ack_attempts) == 1:
+            raise OSError("connection lost")
+
+        acked.set()
+
+    async def update_future_salts() -> None:
+        pass
+
+    session.send = send
+    session._update_future_salts = update_future_salts
+    ping_task = asyncio.create_task(session.ping_worker())
+
+    await asyncio.wait_for(acked.wait(), _NOT_DONE_TIMEOUT)
+
+    session.ping_task_event.set()
+    await ping_task
+
+    assert ack_attempts == [raw.types.MsgsAck(msg_ids=[owed_msg_id])] * 2
+    assert session.pending_acks == set()
+
+
 async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> None:
     session = _started_session()
 
