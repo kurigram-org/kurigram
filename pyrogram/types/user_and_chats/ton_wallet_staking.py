@@ -68,6 +68,7 @@ class TonWalletStakingInfo(Object):
         round_close_date: datetime | None = None,
     ) -> None:
         super().__init__()
+
         self.is_halted = is_halted
         self.are_deposits_closed = are_deposits_closed
         self.annual_rate = annual_rate
@@ -103,7 +104,13 @@ class TonWalletStakingTransaction(Object):
             Transaction payload.
     """
 
-    def __init__(self, *, destination_address: str, gram_amount: int, body: bytes) -> None:
+    def __init__(
+        self,
+        *,
+        destination_address: str,
+        gram_amount: int,
+        body: bytes,
+    ) -> None:
         super().__init__()
         self.destination_address = destination_address
         self.gram_amount = gram_amount
