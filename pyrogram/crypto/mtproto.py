@@ -23,34 +23,11 @@ from __future__ import annotations as _annotations
 from hashlib import sha256
 from io import BytesIO
 from os import urandom
-from typing import TYPE_CHECKING
 
-from pyrogram.errors import SecurityCheckMismatch
+from pyrogram.errors import SecurityCheckMismatch, UnknownConstructorError
 from pyrogram.raw.core import Int, Long, Message, MsgContainer
 from pyrogram.raw.types import RpcResult
 from . import aes
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-
-class UnknownConstructorError(ValueError):
-    """Raised when the server sends a TL constructor this layer has no type for."""
-
-    def __init__(
-        self,
-        constructor_id: int,
-        *,
-        request_ids: list[int],
-    ) -> None:
-        super().__init__(f"The server sent an unknown constructor: {hex(constructor_id)}")
-
-        self._request_ids = request_ids
-
-    @property
-    def request_ids(self) -> Sequence[int]:
-        """The requests this packet answered, whose answers are lost with it."""
-        return self._request_ids
 
 
 def _answered_request_ids(message: BytesIO) -> list[int]:

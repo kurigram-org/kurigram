@@ -32,7 +32,7 @@ import pytest
 
 import pyrogram
 from pyrogram import raw
-from pyrogram.errors import BadMsgNotification, SecurityCheckMismatch
+from pyrogram.errors import BadMsgNotification, SecurityCheckMismatch, UnknownConstructorError
 from pyrogram.crypto import aes, mtproto
 from pyrogram.raw.core import (
     FutureSalt,
@@ -1145,7 +1145,7 @@ async def test_an_answer_with_an_unknown_constructor_fails_its_request_at_once(
 
     # Before: the dropped answer left the request to wait out every `WAIT_TIMEOUT`, be
     #  sent again each time, and end in a `TimeoutError` that named no constructor.
-    with pytest.raises(mtproto.UnknownConstructorError) as raised:
+    with pytest.raises(UnknownConstructorError) as raised:
         await session.invoke(
             raw.functions.help.GetConfig(),
             retries=2,
