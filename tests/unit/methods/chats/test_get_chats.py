@@ -25,6 +25,7 @@ import pytest
 import pyrogram
 from pyrogram import raw
 from pyrogram.methods.chats.get_chats import GetChats
+from tests.unit.raw_chats import raw_channel, raw_group, raw_user
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -98,45 +99,6 @@ def a_channel_peer(channel_id: int) -> raw.types.InputPeerChannel:
     )
 
 
-def a_channel(channel_id: int) -> raw.types.Channel:
-    return raw.types.Channel(
-        id=channel_id,
-        title=f"Channel {channel_id}",
-        photo=raw.types.ChatPhotoEmpty(),
-        date=0,
-        usernames=[],
-        restriction_reason=[],
-    )
-
-
-def a_group(group_id: int) -> raw.types.Chat:
-    return raw.types.Chat(
-        id=group_id,
-        title=f"Group {group_id}",
-        photo=None,
-        participants_count=2,
-        date=0,
-        version=1,
-    )
-
-
-def a_user(
-    user_id: int,
-    *,
-    is_self: bool | None = None,
-) -> raw.types.User:
-    # `usernames` and `restriction_reason` are `flags.N?Vector<...>`, and the generated `read()`
-    #  gives an absent vector back as `[]`. The parsers iterate both without guarding, so a
-    #  hand-built `raw.types.User` has to spell out what the wire implies.
-    return raw.types.User(
-        id=user_id,
-        first_name=f"User {user_id}",
-        is_self=is_self,
-        usernames=[],
-        restriction_reason=[],
-    )
-
-
 @pytest.mark.asyncio
 async def test_a_single_username_is_refused_rather_than_read_letter_by_letter() -> None:
     # A `str` is itself an iterable of `str`, so "me" would otherwise be asked for as "m" and "e".
@@ -155,9 +117,9 @@ async def test_a_list_comes_back_in_the_order_it_was_asked_for() -> None:
         -1000000000099: a_channel_peer(99),
     }
 
-    chats = await answerer(peers, raw_chats=[a_channel(99), a_user(7), a_group(42)]).get_chats(
-        [7, -42, -1000000000099]
-    )
+    raw_chats = [raw_channel(99), raw_user(7), raw_group(42)]
+
+    chats = await answerer(peers, raw_chats=raw_chats).get_chats([7, -42, -1000000000099])
 
     assert [chat.id for chat in chats] == [7, -42, -1000000000099]
 
@@ -171,7 +133,7 @@ async def test_a_list_leaves_out_a_chat_this_account_can_no_longer_see() -> None
         -43: raw.types.InputPeerChat(chat_id=43),
     }
 
-    chats = await answerer(peers, raw_chats=[a_group(42), raw.types.ChatEmpty(id=43)]).get_chats(
+    chats = await answerer(peers, raw_chats=[raw_group(42), raw.types.ChatEmpty(id=43)]).get_chats(
         [-42, -43]
     )
 
@@ -184,7 +146,7 @@ async def test_saved_messages_is_matched_through_the_self_flag() -> None:
     #  account's own chat. Without reading the `self` flag off it, "me" came back missing.
     peers = {"me": raw.types.InputPeerSelf()}
 
-    chats = await answerer(peers, raw_chats=[a_user(7, is_self=True)]).get_chats(["me"])
+    chats = await answerer(peers, raw_chats=[raw_user(7, is_self=True)]).get_chats(["me"])
 
     assert [chat.id for chat in chats] == [7]
 
@@ -196,7 +158,7 @@ async def test_the_own_account_is_found_by_its_id_as_well_as_by_me() -> None:
     #  `force_full=False` raised `PeerIdInvalid` for the account it is running as.
     peers = {"me": raw.types.InputPeerSelf(), 7: a_user_peer(7)}
 
-    chats = await answerer(peers, raw_chats=[a_user(7, is_self=True)]).get_chats(["me", 7])
+    chats = await answerer(peers, raw_chats=[raw_user(7, is_self=True)]).get_chats(["me", 7])
 
     assert [chat.id for chat in chats] == [7, 7]
 
@@ -212,7 +174,7 @@ async def test_saved_messages_is_not_matched_to_another_user_in_the_same_call() 
         -42: raw.types.InputPeerChat(chat_id=42),
     }
 
-    raw_chats = [a_user(7, is_self=True), a_user(8), a_group(42)]
+    raw_chats = [raw_user(7, is_self=True), raw_user(8), raw_group(42)]
 
     chats = await answerer(peers, raw_chats=raw_chats).get_chats(["me", 8, -42])
 
@@ -277,7 +239,7 @@ async def test_a_user_known_only_from_a_message_is_asked_for_through_that_messag
         ),
     }
 
-    client = Answerer(peers, [a_user(7)])
+    client = Answerer(peers, [raw_user(7)])
 
     chats = await cast("pyrogram.Client", client).get_chats([7])
 
@@ -310,7 +272,7 @@ async def test_a_channel_known_only_from_a_message_is_asked_for_through_that_mes
         ),
     }
 
-    client = Answerer(peers, [a_channel(99)])
+    client = Answerer(peers, [raw_channel(99)])
 
     chats = await cast("pyrogram.Client", client).get_chats([-1000000000099])
 

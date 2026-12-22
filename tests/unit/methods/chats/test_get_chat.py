@@ -30,6 +30,7 @@ from pyrogram.errors import PeerIdInvalid
 from pyrogram.methods.chats.get_chat import GetChat
 from pyrogram.methods.chats.get_chats import GetChats
 from pyrogram.types import Chat
+from tests.unit.raw_chats import raw_channel
 
 _CHANNEL_ID: Final = 42
 
@@ -56,17 +57,6 @@ class FakeClient(GetChat, GetChats):
         )
 
 
-def a_channel() -> raw.types.Channel:
-    return raw.types.Channel(
-        id=_CHANNEL_ID,
-        title="Channel 42",
-        photo=raw.types.ChatPhotoEmpty(),
-        date=0,
-        usernames=[],
-        restriction_reason=[],
-    )
-
-
 @pytest.mark.asyncio
 async def test_a_sliced_channel_result_is_resolved() -> None:
     # GetChannels/GetChats can answer with either messages.Chats or
@@ -74,7 +64,7 @@ async def test_a_sliced_channel_result_is_resolved() -> None:
     #  subscripting the raw response itself, which crashed with TypeError for
     #  ChatsSlice (it isn't a list; the chats live under its `.chats` attribute,
     #  same as on messages.Chats).
-    chat = await FakeClient([a_channel()]).get_chat(-_CHANNEL_ID, force_full=False)
+    chat = await FakeClient([raw_channel(_CHANNEL_ID)]).get_chat(-_CHANNEL_ID, force_full=False)
 
     assert chat.id == -1000000000000 - _CHANNEL_ID
     assert chat.title == "Channel 42"

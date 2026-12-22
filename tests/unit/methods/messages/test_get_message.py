@@ -27,6 +27,7 @@ from pyrogram.errors import MessageIdInvalid
 from pyrogram.methods.messages.get_message import GetMessage
 from pyrogram.methods.messages.get_messages import GetMessages
 from pyrogram.utils import Cache
+from tests.unit.raw_chats import raw_group
 
 _CHAT_ID: Final[int] = 7
 _MESSAGE_ID: Final[int] = 99
@@ -62,21 +63,10 @@ class Answerer(GetMessage, GetMessages):
 
         return raw.types.messages.Messages(
             messages=self._messages,
-            chats=[a_chat()],
+            chats=[raw_group(_CHAT_ID)],
             users=[],
             topics=[],
         )
-
-
-def a_chat() -> raw.types.Chat:
-    return raw.types.Chat(
-        id=_CHAT_ID,
-        title="A chat",
-        photo=None,
-        participants_count=2,
-        date=0,
-        version=1,
-    )
 
 
 def a_message(*, reply_to: raw.base.MessageReplyHeader | None = None) -> raw.types.Message:
