@@ -20,6 +20,7 @@
 
 from __future__ import annotations as _annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -37,7 +38,19 @@ class UnknownConstructorError(ValueError):
     ) -> None:
         super().__init__(f"The server sent an unknown constructor: {hex(constructor_id)}")
 
+        self._constructor_id = constructor_id
         self._request_ids = request_ids
+
+    # `pickle` and `copy` rebuild an exception as `type(e)(*e.args)`, which drops the
+    #  keyword-only `request_ids` and raises `TypeError`.
+    #  https://github.com/python/cpython/blob/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Objects/exceptions.c#L220-L227
+    def __reduce__(self) -> tuple[partial[UnknownConstructorError], tuple[int]]:
+        rebuild = partial(
+            type(self),
+            request_ids=self._request_ids,
+        )
+
+        return rebuild, (self._constructor_id,)
 
     @property
     def request_ids(self) -> Sequence[int]:
