@@ -27,7 +27,7 @@ import pytest
 
 from pyrogram import Client, raw
 from pyrogram.methods.messages.send_document import SendDocument
-from pyrogram.utils.parsers import Parser
+from pyrogram.parser import Parser
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -24,7 +24,7 @@ import pytest
 
 import pyrogram
 from pyrogram.errors import PeerIdInvalid
-from pyrogram.utils.parsers.html import HTML
+from pyrogram.parser.html import HTML
 
 
 # expected: the expected unparsed HTML

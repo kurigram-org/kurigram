@@ -25,7 +25,7 @@ import pytest
 
 from pyrogram import raw, types
 from pyrogram.methods.messages.send_message import SendMessage
-from pyrogram.utils.parsers import Parser
+from pyrogram.parser import Parser
 
 
 class FakeClient(SendMessage):

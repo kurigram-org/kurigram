@@ -28,7 +28,7 @@ import pytest
 from pyrogram import Client, raw
 from pyrogram.methods.stories.edit_story_media import EditStoryMedia
 from pyrogram.methods.stories.send_story import SendStory
-from pyrogram.utils.parsers import Parser
+from pyrogram.parser import Parser
 
 if TYPE_CHECKING:
     from collections.abc import Callable
