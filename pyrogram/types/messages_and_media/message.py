@@ -265,9 +265,12 @@ class Message(Object, Update):
             italic, ...), and escape what the style would read as markup even when there is no
             entity, such as ``[`` or ``**`` in Markdown and ``<`` or ``&`` in HTML.
             Sent with ``parse_mode`` set to :obj:`~pyrogram.enums.ParseMode.MARKDOWN`,
-            *text.markdown* gives back the same text and entities, except an entity Markdown
-            has no way to write, such as a backtick inside code. The default parse mode also reads
-            HTML, so a ``<`` or an ``&amp;`` in the text can change there.
+            *text.markdown* gives back the same text and entities, with two exceptions. An entity
+            Markdown has no way to write (a backtick inside code, code right before a code block,
+            two quotes on adjacent lines) can come back changed, and the text around it with it.
+            An entity that ends on a line break comes back without that line break.
+            The default parse mode also reads HTML, so a ``<`` or an ``&amp;`` in the
+            text can change there.
 
         entities (List of :obj:`~pyrogram.types.MessageEntity`, *optional*):
             For text messages, special entities like usernames, URLs, bot commands, etc. that appear in the text.
@@ -329,9 +332,12 @@ class Message(Object, Update):
             (bold, italic, ...), and escape what the style would read as markup even when there is
             no entity, such as ``[`` or ``**`` in Markdown and ``<`` or ``&`` in HTML.
             Sent with ``parse_mode`` set to :obj:`~pyrogram.enums.ParseMode.MARKDOWN`,
-            *caption.markdown* gives back the same caption and entities, except an entity Markdown
-            has no way to write, such as a backtick inside code. The default parse mode also reads
-            HTML, so a ``<`` or an ``&amp;`` in the caption can change there.
+            *caption.markdown* gives back the same caption and entities, with two exceptions. An entity
+            Markdown has no way to write (a backtick inside code, code right before a code block,
+            two quotes on adjacent lines) can come back changed, and the caption around it with it.
+            An entity that ends on a line break comes back without that line break.
+            The default parse mode also reads HTML, so a ``<`` or an ``&amp;`` in the
+            caption can change there.
 
         contact (:obj:`~pyrogram.types.Contact`, *optional*):
             Message is a shared contact, information about the contact.
