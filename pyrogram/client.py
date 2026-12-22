@@ -56,6 +56,7 @@ from pyrogram.errors import (
     RPCError,
     SessionPasswordNeeded,
     Unauthorized,
+    UnknownConstructorError,
     VolumeLocNotFound,
 )
 from pyrogram.handlers.handler import Handler
@@ -999,13 +1000,15 @@ class Client(Methods):
                         #  dispatched with what is known when it fails. `Session.invoke()`
                         #  retries a 500 such as `PERSISTENT_TIMESTAMP_OUTDATED` and then
                         #  raises `TimeoutError` instead, an `OSError` like every network
-                        #  failure, which would otherwise escape and drop this update
-                        #  together with the rest of the batch.
+                        #  failure, and an answer this layer cannot read raises
+                        #  `UnknownConstructorError`; either would otherwise escape and
+                        #  drop this update together with the rest of the batch.
                         except (
                             ChannelPrivate,
                             PersistentTimestampOutdated,
                             PersistentTimestampInvalid,
                             OSError,
+                            UnknownConstructorError,
                         ) as e:
                             log.debug("[%s] Skipping channel difference sync: %s", self.name, e)
                         else:
@@ -1035,7 +1038,7 @@ class Client(Methods):
                         qts=-1,
                     )
                 )
-            except (RPCError, OSError) as e:
+            except (RPCError, OSError, UnknownConstructorError) as e:
                 log.warning("[%s] Difference sync failed for short message: %s", self.name, e)
                 return
 

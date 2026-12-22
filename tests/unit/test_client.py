@@ -43,7 +43,7 @@ import pyrogram.client
 from pyrogram import Client, StopTransmission, filters, raw
 from pyrogram.client import _plugin_handlers
 from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
-from pyrogram.errors import FloodWait
+from pyrogram.errors import FloodWait, UnknownConstructorError
 from pyrogram.file_id import FileId, FileType
 from pyrogram.handlers import MessageHandler
 
@@ -93,6 +93,9 @@ greet.handlers = [("not a handler", 0)]
 
 # The supergroup the update batches of the difference tests come from.
 _CHANNEL_ID: Final[int] = 123
+
+# No layer defines it.
+_UNKNOWN_CONSTRUCTOR: Final[int] = 0x12345678
 
 
 class PluginWriter(Protocol):
@@ -271,13 +274,27 @@ def _batch_with_a_min_user(updates: list[raw.base.Update]) -> raw.types.Updates:
     )
 
 
-async def test_a_channel_difference_lost_to_the_network_still_dispatches_the_batch(
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(OSError(errno.ECONNRESET, "Connection reset by peer"), id="os-error"),
+        pytest.param(
+            UnknownConstructorError(
+                _UNKNOWN_CONSTRUCTOR,
+                request_ids=[],
+            ),
+            id="unknown-constructor",
+        ),
+    ],
+)
+async def test_a_failed_channel_difference_still_dispatches_the_batch(
     receiving_client: Client,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    *,
+    error: Exception,
 ) -> None:
     caplog.set_level(logging.DEBUG, logger="pyrogram.client")
-    error = OSError(errno.ECONNRESET, "Connection reset by peer")
     invoke = FailingInvoke(error)
     monkeypatch.setattr(receiving_client, "invoke", invoke)
 
@@ -287,7 +304,7 @@ async def test_a_channel_difference_lost_to_the_network_still_dispatches_the_bat
         action=raw.types.SendMessageTypingAction(),
     )
 
-    # Before: the `OSError` escaped and neither update was queued.
+    # Before: the error escaped and neither update was queued.
     await receiving_client.handle_updates(_batch_with_a_min_user([channel_message, typing]))
 
     assert [type(query) for query in invoke.queries] == [
@@ -320,6 +337,13 @@ async def test_a_flood_wait_on_the_channel_difference_is_raised(
         pytest.param(FloodWait(5), id="rpc-error"),
         pytest.param(TimeoutError("Request timed out"), id="timeout"),
         pytest.param(OSError(errno.ECONNRESET, "Connection reset by peer"), id="os-error"),
+        pytest.param(
+            UnknownConstructorError(
+                _UNKNOWN_CONSTRUCTOR,
+                request_ids=[],
+            ),
+            id="unknown-constructor",
+        ),
     ],
 )
 @pytest.mark.parametrize(
