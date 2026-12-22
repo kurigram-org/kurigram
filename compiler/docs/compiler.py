@@ -134,12 +134,8 @@ class GeneratedPages:
             self.pages[Path(path)] = buffer.getvalue()
 
     def save(self) -> None:
-        produced = {path.resolve() for path in self.pages}
         left_behind = [
-            path
-            for root in self._roots
-            for path in root.rglob("*.rst")
-            if path.resolve() not in produced
+            path for root in self._roots for path in root.rglob("*.rst") if path not in self.pages
         ]
 
         for path in left_behind:
