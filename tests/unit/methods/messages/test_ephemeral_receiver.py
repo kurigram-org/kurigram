@@ -217,14 +217,16 @@ async def test_every_send_method_sends_to_the_chat_and_the_receiver_given(
     )
 
     assert isinstance(query, raw.functions.ephemeral.SendMessage)
-    assert (query.peer, query.receiver_id, query.query_id) == (
-        raw.types.InputPeerUser(
-            user_id=7,
-            access_hash=0,
-        ),
-        raw.types.InputPeerUser(
-            user_id=42,
-            access_hash=0,
-        ),
-        None,
+    assert repr((query.peer, query.receiver_id, query.query_id)) == repr(
+        (
+            raw.types.InputPeerUser(
+                user_id=7,
+                access_hash=0,
+            ),
+            raw.types.InputPeerUser(
+                user_id=42,
+                access_hash=0,
+            ),
+            None,
+        )
     )

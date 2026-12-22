@@ -97,4 +97,4 @@ async def test_get_ephemeral_peer(
         receiver_user_id=receiver_user_id,
     )
 
-    assert peer == expected
+    assert repr(peer) == repr(expected)
