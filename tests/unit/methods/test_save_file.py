@@ -240,3 +240,45 @@ async def test_a_file_object_the_caller_opened_stays_open(opened_by_the_caller: 
     await uploader(Media()).save_file(opened_by_the_caller)
 
     assert not opened_by_the_caller.closed
+
+
+@pytest.fixture
+def empty(tmp_path: Path) -> str:
+    path: Path = tmp_path / "empty.bin"
+    path.touch()
+
+    return str(path)
+
+
+@pytest.fixture
+def over_the_size_limit(tmp_path: Path) -> str:
+    path: Path = tmp_path / "huge.bin"
+
+    # Sparse on Linux and macOS, so the file costs no disk; one byte past the 2000 MiB a
+    #  non-premium account may upload.
+    with path.open("wb") as file:
+        file.truncate(2000 * 1024 * 1024 + 1)
+
+    return str(path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fixture_name", "message"),
+    [
+        pytest.param("empty", "File size equals to 0 B", id="empty"),
+        pytest.param("over_the_size_limit", "bigger than 2000 MiB", id="over-the-size-limit"),
+    ],
+)
+async def test_a_refused_path_is_closed_before_the_error_reaches_the_caller(
+    request: pytest.FixtureRequest,
+    *,
+    fixture_name: str,
+    message: str,
+) -> None:
+    # The suite turns an unclosed file into an error, so a leak fails this test even though
+    #  the `ValueError` is the expected outcome.
+    path: str = request.getfixturevalue(fixture_name)
+
+    with pytest.raises(ValueError, match=message):
+        await uploader(Media()).save_file(path)

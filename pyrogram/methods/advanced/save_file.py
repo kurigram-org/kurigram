@@ -21,6 +21,7 @@
 from __future__ import annotations as _annotations
 
 import asyncio
+import contextlib
 import functools
 import inspect
 import io
@@ -31,7 +32,6 @@ from hashlib import md5
 from typing import TYPE_CHECKING, BinaryIO, overload
 
 import aiofiles
-from aiofiles.threadpool.binary import AsyncBufferedIOBase
 
 import pyrogram
 from pyrogram import StopTransmission, raw
@@ -42,6 +42,32 @@ if TYPE_CHECKING:
     from pyrogram._typing import PathType
 
 log = logging.getLogger(__name__)
+
+
+class _ThreadedReader:
+    """A caller's binary file object, read off the event loop the way `aiofiles` reads a path."""
+
+    def __init__(self, file: BinaryIO) -> None:
+        self._file = file
+
+    @property
+    def name(self) -> str:
+        return getattr(self._file, "name", "file.jpg")
+
+    async def read(self, size: int) -> bytes:
+        return await asyncio.to_thread(self._file.read, size)
+
+    # Positional like `io.BufferedReader.seek`, which the `aiofiles` path reaches.
+    async def seek(
+        self,
+        offset: int,
+        whence: int = os.SEEK_SET,
+        /,
+    ) -> int:
+        return await asyncio.to_thread(self._file.seek, offset, whence)
+
+    async def tell(self) -> int:
+        return await asyncio.to_thread(self._file.tell)
 
 
 class SaveFile:
@@ -141,7 +167,9 @@ class SaveFile:
         Raises:
             RPCError: In case of a Telegram RPC error, including one that happened while a part was being sent.
         """
-        async with self.save_file_semaphore:
+        # The stack closes a file opened here on every way out, the early `ValueError`s
+        #  included; a file object the caller opened stays theirs to close.
+        async with self.save_file_semaphore, contextlib.AsyncExitStack() as stack:
             if path is None:
                 return None
 
@@ -166,22 +194,15 @@ class SaveFile:
             part_size = 512 * 1024
 
             if isinstance(path, (str, os.PathLike)):
-                file = await aiofiles.open(path, "rb")
+                file = await stack.enter_async_context(aiofiles.open(path, "rb"))
             elif isinstance(path, io.IOBase):
-                # `aiofiles.threadpool.wrap()` takes only the stdlib's concrete file classes and
-                #  raises on any other `io.IOBase`, so the wrapper is built directly.
-                #  https://github.com/Tinche/aiofiles/blob/348f5ef6561c2b2c8a7497bd10487eab4102332f/src/aiofiles/threadpool/__init__.py#L99-L101
-                file = AsyncBufferedIOBase(
-                    path,
-                    loop=None,
-                    executor=None,
-                )
+                file = _ThreadedReader(path)
             else:
                 raise ValueError(
                     "Invalid file. Expected a file path as string or a binary (not text) file pointer"
                 )
 
-            file_name = getattr(file, "name", "file.jpg")
+            file_name = file.name
 
             await file.seek(0, os.SEEK_END)
             file_size = await file.tell()
@@ -266,9 +287,6 @@ class SaveFile:
                     await queue.put(None)
 
                 await asyncio.gather(*workers)
-
-                if isinstance(path, (str, os.PathLike)):
-                    await file.close()
 
             # Outside the `finally` on purpose: a worker only reports a failed part once it has been
             #  woken up and drained above, so a check any earlier can miss it.
