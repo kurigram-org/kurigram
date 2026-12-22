@@ -19,7 +19,7 @@
 """The Bot API HTML style, read and written.
 
 Reading runs in three passes: `Parser.tokenize` turns the markup into a flat list of
-tokens, `_pair` decides which start tag each end tag closes, and `_build` walks the tokens
+tokens, `_pair` decides which start tag each end tag closes, and `build` walks the tokens
 once to produce the message and its entities together. Every offset is therefore known when the entity is
 constructed, and a tag that pairs with nothing survives in the message text as written.
 
@@ -38,7 +38,7 @@ from pyrogram import raw, types
 from pyrogram.errors import PeerIdInvalid
 
 from . import utils
-from .entities import EntitySpec, Insertion, spec_for_tag, spec_for_type
+from .entities import EntitySpec, Insertion, InsertionKind, spec_for_tag, spec_for_type
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,7 +193,7 @@ def _pair(tokens: list[_TokenType]) -> dict[int, int]:
 
     A start tag that opens no entity is stacked too, so that the plain `<span>` inside
     `<span class="tg-spoiler">` takes its own `</span>` rather than ending the spoiler.
-    `_build` writes both of that pair back as text.
+    `build` writes both of that pair back as text.
     """
     open_by_tag: dict[str, list[int]] = {}
     pairs: dict[int, int] = {}
@@ -255,7 +255,7 @@ def _fold_code_into_pre(
     return languages, folded
 
 
-def _build(tokens: list[_TokenType]) -> _ParsedMarkup:
+def build(tokens: list[_TokenType]) -> _ParsedMarkup:
     """The message text and its entities, in one left-to-right sweep."""
     pairs = _pair(tokens)
     languages, folded = _fold_code_into_pre(tokens, pairs=pairs)
@@ -317,7 +317,7 @@ class HTML:
         self.client = client
 
     async def parse(self, text: str) -> dict:
-        parsed = _build(Parser().tokenize(utils.add_surrogates(text)))
+        parsed = build(Parser().tokenize(utils.add_surrogates(text)))
         entities: list[raw.base.MessageEntity] = []
 
         for entity in parsed.entities:
@@ -370,6 +370,7 @@ class HTML:
             opening = Insertion(
                 text=spec.html_open(entity),
                 offset=entity.offset,
+                kind=InsertionKind.OPEN,
             )
             openings.append(opening)
 
@@ -381,6 +382,7 @@ class HTML:
             closing = Insertion(
                 text=spec.html_close(entity),
                 offset=end,
+                kind=InsertionKind.CLOSE,
             )
             closings.append(closing)
 
