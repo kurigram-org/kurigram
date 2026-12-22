@@ -91,3 +91,21 @@ async def test_delete_removes_the_session_file(tmp_path: Path) -> None:
     await storage.delete()
 
     assert await aiofiles.os.listdir(tmp_path) == []
+
+
+@pytest.mark.asyncio
+async def test_a_reopened_session_file_keeps_what_was_written(tmp_path: Path) -> None:
+    storage = SQLiteStorage("kept", tmp_path)
+
+    await storage.open()
+    await storage.dc_id(4)
+    await storage.close()
+
+    reopened = SQLiteStorage("kept", tmp_path)
+
+    await reopened.open()
+
+    try:
+        assert await reopened.dc_id() == 4
+    finally:
+        await reopened.close()
