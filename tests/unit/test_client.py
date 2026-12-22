@@ -401,6 +401,30 @@ async def test_stop_transmission_from_a_progress_callback_ends_a_download(
     assert await aiofiles.os.listdir(tmp_path) == []
 
 
+async def test_a_download_cancelled_twice_still_deletes_its_temp_file(tmp_path: Path) -> None:
+    hanging = asyncio.Event()
+
+    async def hang(
+        current: int,
+        total: int,
+    ) -> None:
+        hanging.set()
+        await asyncio.Event().wait()
+
+    packet = (_document_file_id(), str(tmp_path), "f.bin", False, _PAYLOAD_SIZE, hang, ())
+    task = asyncio.create_task(Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet))
+    await hanging.wait()
+
+    # The second cancel lands while the cleanup closes the file in a worker thread.
+    task.cancel()
+    await asyncio.sleep(0)
+    task.cancel()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
 @pytest.mark.parametrize("close_early", [False, True])
 async def test_download_prefetches_in_parallel_and_yields_in_order(
     monkeypatch: pytest.MonkeyPatch, *, close_early: bool
