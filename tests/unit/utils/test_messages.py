@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from pyrogram import raw, utils
-from pyrogram.errors import ChannelPrivate
+from pyrogram.errors import ChannelInvalid, ChannelPrivate, MessageIdsEmpty, RPCError
 
 if TYPE_CHECKING:
     from pyrogram import Client
@@ -109,11 +109,20 @@ async def test_a_reply_in_the_same_chat_is_fetched(
 
 
 @pytest.mark.asyncio
-async def test_a_reply_in_a_private_channel_leaves_the_rest_of_the_batch(
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(ChannelPrivate(), id="channel-private"),
+        pytest.param(ChannelInvalid(), id="channel-invalid"),
+        pytest.param(MessageIdsEmpty(), id="message-ids-empty"),
+    ],
+)
+async def test_an_unreadable_reply_in_another_chat_leaves_the_rest_of_the_batch(
     scripted_client: Client,
     telegram: TelegramDouble,
+    error: RPCError,
 ) -> None:
-    telegram.answer = ChannelPrivate()
+    telegram.answer = error
 
     header = raw.types.MessageReplyHeader(
         reply_to_peer_id=raw.types.PeerChannel(channel_id=_CHANNEL.id),
