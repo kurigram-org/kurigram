@@ -157,7 +157,7 @@ async def parse_messages(
                     messages_with_story_replies[m.id] = m.reply_to
 
             # We need a chat id, but some messages might be empty (no chat attribute available)
-            # Scan until we find a message with a chat available (there must be one, because we are fetching replies)
+            #  Scan until we find a message with a chat available; only a fetched reply needs it
             chat_id = next(
                 (
                     message.chat.id
