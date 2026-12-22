@@ -52,6 +52,7 @@ async def test_a_channel_this_account_can_no_longer_see_is_left_out() -> None:
 
     chats = await client.get_personal_channels()
 
+    assert chats is not None
     assert [chat.id for chat in chats] == [-1000000000099]
 
 

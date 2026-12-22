@@ -51,6 +51,7 @@ async def test_a_new_folder_lists_its_chats_as_missing(client: pyrogram.Client) 
 
     info = await types.ChatFolderInviteLinkInfo._parse(client, invite)
 
+    assert info.missing_chats is not None
     assert [chat.id for chat in info.missing_chats] == [-1000000000099]
 
 
@@ -73,5 +74,7 @@ async def test_a_folder_already_added_splits_its_chats_into_missing_and_added(
 
     info = await types.ChatFolderInviteLinkInfo._parse(client, invite)
 
+    assert info.missing_chats is not None
+    assert info.added_chats is not None
     assert [chat.id for chat in info.missing_chats] == [-42]
     assert [chat.id for chat in info.added_chats] == [-1000000000099]

@@ -54,6 +54,8 @@ async def test_each_result_list_is_built_from_its_own_peers(client: pyrogram.Cli
 
     contacts = await types.FoundContacts._parse(client, found)
 
+    assert contacts.my_results is not None
+    assert contacts.global_results is not None
     assert [chat.id for chat in contacts.my_results] == [7, -1000000000099]
     assert [chat.id for chat in contacts.global_results] == [-42]
 

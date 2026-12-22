@@ -46,4 +46,5 @@ async def test_a_chat_rule_lists_the_chats_it_names_and_can_see(client: pyrogram
 
     privacy_rule = await types.PrivacyRule._parse(client, rule, {}, chats)
 
+    assert privacy_rule.chats is not None
     assert [chat.id for chat in privacy_rule.chats] == [-42, -1000000000099]
