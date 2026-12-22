@@ -310,20 +310,32 @@ async def test_stop_transmission_from_a_progress_callback_ends_a_download(
     assert list(tmp_path.iterdir()) == []
 
 
-def _downloader_cut_short_at(offset: int) -> Downloader:
+def _downloader_ending_at(received: int) -> Downloader:
     payload: bytes = b"x" * _PAYLOAD_SIZE
 
-    return Downloader(payload, {offset: file_part(payload[offset : offset + _CHUNK_SIZE // 2])})
+    # The chunk holding byte `received` comes back cut there, and a short chunk ends
+    #  the loop like the last one does.
+    offset: int = received - received % _CHUNK_SIZE
+
+    return Downloader(payload, {offset: file_part(payload[offset:received])})
 
 
-async def test_a_download_shorter_than_its_known_size_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "received",
+    [
+        pytest.param(_CHUNK_SIZE + _CHUNK_SIZE // 2, id="half-a-chunk-mid-file"),
+        pytest.param(_PAYLOAD_SIZE - 1, id="one-byte-at-the-end"),
+    ],
+)
+async def test_a_download_shorter_than_its_known_size_fails(
+    tmp_path: Path,
+    *,
+    received: int,
+) -> None:
     packet = (_document_file_id(), str(tmp_path), "short.bin", False, _PAYLOAD_SIZE, None, ())
 
-    # One full chunk, then the half chunk the cut-short answer carries.
-    received: int = _CHUNK_SIZE + _CHUNK_SIZE // 2
-
     with pytest.raises(IncompleteDownload, match=f"after {received} of") as caught:
-        await _downloader_cut_short_at(_CHUNK_SIZE).handle_download(packet)
+        await _downloader_ending_at(received).handle_download(packet)
 
     assert (caught.value.received, caught.value.expected) == (received, _PAYLOAD_SIZE)
 
@@ -334,7 +346,7 @@ async def test_an_in_memory_download_shorter_than_its_known_size_fails(tmp_path:
     packet = (_document_file_id(), str(tmp_path), "short.bin", True, _PAYLOAD_SIZE, None, ())
 
     with pytest.raises(IncompleteDownload):
-        await _downloader_cut_short_at(0).handle_download(packet)
+        await _downloader_ending_at(_CHUNK_SIZE // 2).handle_download(packet)
 
 
 async def test_a_download_of_unknown_size_is_not_checked_against_one(tmp_path: Path) -> None:
