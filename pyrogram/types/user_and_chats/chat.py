@@ -29,7 +29,7 @@ from pyrogram import enums, raw, types, utils
 from ..object import Object
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Iterable
     from datetime import datetime, timedelta
 
     from pyrogram._typing import PathType
@@ -1512,6 +1512,23 @@ class Chat(Object):
             return await Chat._parse_user_chat(client, chat)
         else:
             return await Chat._parse_channel_chat(client, chat)
+
+    @staticmethod
+    async def _parse_chats(
+        client: pyrogram.Client,
+        raw_chats: Iterable[raw.base.Chat | raw.base.User | None],
+    ) -> types.List:
+        """Every chat but the empty ones, which `_parse_chat()` answers `None` for."""
+
+        chats = types.List()
+
+        for raw_chat in raw_chats:
+            chat = await Chat._parse_chat(client, raw_chat)
+
+            if chat is not None:
+                chats.append(chat)
+
+        return chats
 
     @staticmethod
     async def _parse_preview(client, chat_invite: raw.types.ChatInvite) -> Chat:
