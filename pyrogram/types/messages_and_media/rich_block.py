@@ -130,27 +130,33 @@ class RichBlock(Object):
             )
         if isinstance(rich_block, raw.types.PageBlockHeading1):
             return RichBlockSectionHeading(
-                text=await types.RichText._parse(client, rich_block.text, users, chats), size=1
+                text=await types.RichText._parse(client, rich_block.text, users, chats),
+                size=1,
             )
         if isinstance(rich_block, raw.types.PageBlockHeading2):
             return RichBlockSectionHeading(
-                text=await types.RichText._parse(client, rich_block.text, users, chats), size=2
+                text=await types.RichText._parse(client, rich_block.text, users, chats),
+                size=2,
             )
         if isinstance(rich_block, raw.types.PageBlockHeading3):
             return RichBlockSectionHeading(
-                text=await types.RichText._parse(client, rich_block.text, users, chats), size=3
+                text=await types.RichText._parse(client, rich_block.text, users, chats),
+                size=3,
             )
         if isinstance(rich_block, raw.types.PageBlockHeading4):
             return RichBlockSectionHeading(
-                text=await types.RichText._parse(client, rich_block.text, users, chats), size=4
+                text=await types.RichText._parse(client, rich_block.text, users, chats),
+                size=4,
             )
         if isinstance(rich_block, raw.types.PageBlockHeading5):
             return RichBlockSectionHeading(
-                text=await types.RichText._parse(client, rich_block.text, users, chats), size=5
+                text=await types.RichText._parse(client, rich_block.text, users, chats),
+                size=5,
             )
         if isinstance(rich_block, raw.types.PageBlockHeading6):
             return RichBlockSectionHeading(
-                text=await types.RichText._parse(client, rich_block.text, users, chats), size=6
+                text=await types.RichText._parse(client, rich_block.text, users, chats),
+                size=6,
             )
         if isinstance(rich_block, raw.types.PageBlockPreformatted):
             return RichBlockPreformatted(
@@ -234,7 +240,10 @@ class RichBlock(Object):
                     ]
                 ),
                 caption=await types.RichBlockCaption._parse_caption(
-                    client, rich_block.caption, users, chats
+                    client,
+                    rich_block.caption,
+                    users,
+                    chats,
                 ),
             )
         if isinstance(rich_block, raw.types.PageBlockSlideshow):
@@ -248,7 +257,10 @@ class RichBlock(Object):
                     ]
                 ),
                 caption=await types.RichBlockCaption._parse_caption(
-                    client, rich_block.caption, users, chats
+                    client,
+                    rich_block.caption,
+                    users,
+                    chats,
                 ),
             )
         if isinstance(rich_block, raw.types.PageBlockTable):
@@ -276,7 +288,10 @@ class RichBlock(Object):
                 width=rich_block.w,
                 height=rich_block.h,
                 caption=await types.RichBlockCaption._parse_caption(
-                    client, rich_block.caption, users, chats
+                    client,
+                    rich_block.caption,
+                    users,
+                    chats,
                 ),
             )
         if isinstance(rich_block, raw.types.PageBlockButtonRow):
@@ -302,7 +317,10 @@ class RichBlock(Object):
             doc = documents.get(rich_block.video_id)
 
             if not isinstance(doc, raw.types.Document):
-                return RichBlockUnsupported(original_type=type(rich_block).__name__, raw=rich_block)
+                return RichBlockUnsupported(
+                    original_type=type(rich_block).__name__,
+                    raw=rich_block,
+                )
 
             attributes = {type(i): i for i in doc.attributes}
 
@@ -317,7 +335,10 @@ class RichBlock(Object):
                     animation=types.Animation._parse(client, doc, video_attributes, file_name),
                     has_spoiler=rich_block.spoiler,
                     caption=await types.RichBlockCaption._parse_caption(
-                        client, rich_block.caption, users, chats
+                        client,
+                        rich_block.caption,
+                        users,
+                        chats,
                     ),
                 )
             elif raw.types.DocumentAttributeVideo in attributes:
@@ -327,7 +348,10 @@ class RichBlock(Object):
                     video=types.Video._parse(client, doc, video_attributes, file_name),
                     has_spoiler=rich_block.spoiler,
                     caption=await types.RichBlockCaption._parse_caption(
-                        client, rich_block.caption, users, chats
+                        client,
+                        rich_block.caption,
+                        users,
+                        chats,
                     ),
                 )
             elif raw.types.DocumentAttributeAudio in attributes:
@@ -337,21 +361,30 @@ class RichBlock(Object):
                     return RichBlockVoiceNote(
                         voice_note=types.Voice._parse(client, doc, audio_attributes),
                         caption=await types.RichBlockCaption._parse_caption(
-                            client, rich_block.caption, users, chats
+                            client,
+                            rich_block.caption,
+                            users,
+                            chats,
                         ),
                     )
                 else:
                     return RichBlockAudio(
                         audio=types.Audio._parse(client, doc, audio_attributes, file_name),
                         caption=await types.RichBlockCaption._parse_caption(
-                            client, rich_block.caption, users, chats
+                            client,
+                            rich_block.caption,
+                            users,
+                            chats,
                         ),
                     )
         if isinstance(rich_block, raw.types.PageBlockDocument):
             doc = documents.get(rich_block.document_id)
 
             if not isinstance(doc, raw.types.Document):
-                return RichBlockUnsupported(original_type=type(rich_block).__name__, raw=rich_block)
+                return RichBlockUnsupported(
+                    original_type=type(rich_block).__name__,
+                    raw=rich_block,
+                )
 
             attributes = {type(i): i for i in doc.attributes}
 
@@ -362,14 +395,20 @@ class RichBlock(Object):
             return RichBlockDocument(
                 document=types.Document._parse(client, doc, file_name),
                 caption=await types.RichBlockCaption._parse_caption(
-                    client, rich_block.caption, users, chats
+                    client,
+                    rich_block.caption,
+                    users,
+                    chats,
                 ),
             )
         if isinstance(rich_block, raw.types.PageBlockAudio):
             doc = documents.get(rich_block.audio_id)
 
             if not isinstance(doc, raw.types.Document):
-                return RichBlockUnsupported(original_type=type(rich_block).__name__, raw=rich_block)
+                return RichBlockUnsupported(
+                    original_type=type(rich_block).__name__,
+                    raw=rich_block,
+                )
 
             attributes = {type(i): i for i in doc.attributes}
 
@@ -383,14 +422,20 @@ class RichBlock(Object):
                 return RichBlockVoiceNote(
                     voice_note=types.Voice._parse(client, doc, audio_attributes),
                     caption=await types.RichBlockCaption._parse_caption(
-                        client, rich_block.caption, users, chats
+                        client,
+                        rich_block.caption,
+                        users,
+                        chats,
                     ),
                 )
 
             return RichBlockAudio(
                 audio=types.Audio._parse(client, doc, audio_attributes, file_name),
                 caption=await types.RichBlockCaption._parse_caption(
-                    client, rich_block.caption, users, chats
+                    client,
+                    rich_block.caption,
+                    users,
+                    chats,
                 ),
             )
         if isinstance(rich_block, raw.types.PageBlockPhoto):
@@ -406,7 +451,10 @@ class RichBlock(Object):
                 photo=types.Photo._parse(client, photo),
                 has_spoiler=rich_block.spoiler,
                 caption=await types.RichBlockCaption._parse_caption(
-                    client, rich_block.caption, users, chats
+                    client,
+                    rich_block.caption,
+                    users,
+                    chats,
                 ),
             )
         if isinstance(rich_block, raw.types.PageBlockThinking):
@@ -427,7 +475,10 @@ class RichBlock(Object):
         # if isinstance(rich_block, raw.types.PageBlockTitle):
         # if isinstance(rich_block, raw.types.PageBlockUnsupported):
 
-        return RichBlockUnsupported(original_type=type(rich_block).__name__, raw=rich_block)
+        return RichBlockUnsupported(
+            original_type=type(rich_block).__name__,
+            raw=rich_block,
+        )
 
 
 class RichBlockUnsupported(RichBlock):
@@ -441,7 +492,12 @@ class RichBlockUnsupported(RichBlock):
             The raw object as received from the server.
     """
 
-    def __init__(self, original_type: str | None = None, raw: raw.base.PageBlock | None = None):
+    def __init__(
+        self,
+        *,
+        original_type: str | None = None,
+        raw: raw.base.PageBlock | None = None,
+    ) -> None:
         super().__init__()
 
         self.original_type = original_type
@@ -534,11 +590,11 @@ class RichBlockTableCell(RichBlock):
 
     @staticmethod
     async def _parse_table_cell(
-        client,
+        client: pyrogram.Client,
         table_cell: raw.base.PageTableCell,
         users: dict[int, raw.base.User] | None = None,
         chats: dict[int, raw.base.Chat] | None = None,
-    ):
+    ) -> RichBlockTableCell:
         align = "left"
         if table_cell.align_center:
             align = "center"
@@ -959,11 +1015,11 @@ class RichBlockTable(RichBlock):
 
     @staticmethod
     async def _parse_table(
-        client,
+        client: pyrogram.Client,
         page_block: raw.types.PageBlockTable,
         users: dict[int, raw.base.User] | None = None,
         chats: dict[int, raw.base.Chat] | None = None,
-    ):
+    ) -> RichBlockTable:
         cells = []
 
         if page_block.rows:
@@ -972,7 +1028,10 @@ class RichBlockTable(RichBlock):
                 if row.cells:
                     for table_cell in row.cells:
                         cell = await RichBlockTableCell._parse_table_cell(
-                            client, table_cell, users, chats
+                            client,
+                            table_cell,
+                            users,
+                            chats,
                         )
                         row_cells.append(cell)
 

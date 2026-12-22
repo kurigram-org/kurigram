@@ -208,7 +208,10 @@ class RichText(Object):
         if isinstance(rich_text, raw.types.TextAutoUrl):
             content = await RichText._parse(client, rich_text.text, users, chats)
 
-            return RichTextUrl(text=content, url=RichText._to_plain_text(content))
+            return RichTextUrl(
+                text=content,
+                url=RichText._to_plain_text(content),
+            )
 
         if isinstance(rich_text, raw.types.TextEmail):
             return RichTextEmailAddress(
@@ -220,7 +223,8 @@ class RichText(Object):
             content = await RichText._parse(client, rich_text.text, users, chats)
 
             return RichTextEmailAddress(
-                text=content, email_address=RichText._to_plain_text(content)
+                text=content,
+                email_address=RichText._to_plain_text(content),
             )
 
         if isinstance(rich_text, raw.types.TextPhone):
@@ -232,13 +236,17 @@ class RichText(Object):
         if isinstance(rich_text, raw.types.TextAutoPhone):
             content = await RichText._parse(client, rich_text.text, users, chats)
 
-            return RichTextPhoneNumber(text=content, phone_number=RichText._to_plain_text(content))
+            return RichTextPhoneNumber(
+                text=content,
+                phone_number=RichText._to_plain_text(content),
+            )
 
         if isinstance(rich_text, raw.types.TextBankCard):
             content = await RichText._parse(client, rich_text.text, users, chats)
 
             return RichTextBankCardNumber(
-                text=content, bank_card_number=RichText._to_plain_text(content)
+                text=content,
+                bank_card_number=RichText._to_plain_text(content),
             )
 
         if isinstance(rich_text, raw.types.TextMention):
@@ -351,7 +359,7 @@ class RichTextUnsupported(RichText):
         original_type: str | None = None,
         text: types.RichText | None = None,
         raw: raw.base.RichText | None = None,
-    ):
+    ) -> None:
         super().__init__()
 
         self.original_type = original_type
