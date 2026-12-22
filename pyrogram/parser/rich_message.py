@@ -958,9 +958,6 @@ class RichMessageSerializer:
         syntax: _Syntax,
         path: str,
     ) -> str:
-        if not node.items:
-            return ""
-
         is_simple = all(
             type(item) is types.RichBlockListItem
             and _is_bullet(item)
