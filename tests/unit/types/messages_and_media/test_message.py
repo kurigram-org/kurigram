@@ -183,6 +183,7 @@ async def test_a_basic_group_message_sent_as_a_channel_names_the_channel() -> No
         date=DATE,
         version=1,
     )
+
     raw_message = raw.types.Message(
         id=1,
         peer_id=raw.types.PeerChat(chat_id=group_id),
@@ -192,6 +193,7 @@ async def test_a_basic_group_message_sent_as_a_channel_names_the_channel() -> No
         entities=[],
         restriction_reason=[],
     )
+
     channel = monoforum_chat()
     channel.monoforum = False
 
@@ -221,6 +223,7 @@ async def test_an_unknown_user_sender_is_not_taken_for_the_group() -> None:
         date=DATE,
         version=1,
     )
+
     raw_message = raw.types.Message(
         id=1,
         peer_id=raw.types.PeerChat(chat_id=group_id),
@@ -428,6 +431,7 @@ async def test_a_user_fetched_as_user_empty_is_left_out_of_every_field(
         first_name="User",
         access_hash=0,
     )
+
     app = client()
 
     async def resolve_peer(peer_id: int) -> raw.types.InputPeerUser:
@@ -481,6 +485,7 @@ async def test_the_guest_bot_caller_is_looked_up_by_its_own_peer_type(
         first_name="User",
         access_hash=0,
     )
+
     raw_message = raw.types.Message(
         id=1,
         peer_id=raw.types.PeerChannel(channel_id=CHANNEL_ID),

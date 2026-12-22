@@ -154,4 +154,5 @@ async def test_parse_full_without_optional_fields_leaves_them_none() -> None:
         "pending_rating",
         "accepted_gift_types",
     )
+
     assert {field: getattr(user, field) for field in fields} == dict.fromkeys(fields)

@@ -57,6 +57,7 @@ async def test_an_address_names_its_user_only_when_users_has_it(
         public_key=b"key",
         user_id=_USER_ID,
     )
+
     client = pyrogram.Client(
         "test",
         api_id=1,

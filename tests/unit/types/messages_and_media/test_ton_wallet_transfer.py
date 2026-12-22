@@ -57,6 +57,7 @@ async def test_a_transfer_names_its_sender_only_when_users_has_it(
         peer_address="address",
         transaction_id="transaction",
     )
+
     client = pyrogram.Client(
         "test",
         api_id=1,

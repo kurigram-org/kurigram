@@ -65,12 +65,14 @@ async def test_a_channel_among_recent_voters_is_parsed_as_a_channel() -> None:
             recent_voters=[],
         ),
     )
+
     user = raw.types.User(
         id=_USER_ID,
         first_name="User",
         usernames=[],
         restriction_reason=[],
     )
+
     channel = raw.types.Channel(
         id=_CHANNEL_ID,
         title="Channel",
@@ -81,6 +83,7 @@ async def test_a_channel_among_recent_voters_is_parsed_as_a_channel() -> None:
         usernames=[],
         restriction_reason=[],
     )
+
     client = pyrogram.Client(
         "test",
         api_id=1,
@@ -139,12 +142,14 @@ async def test_a_channel_sharing_its_raw_id_with_a_user_is_still_parsed_as_the_c
             recent_voters=[],
         ),
     )
+
     user = raw.types.User(
         id=_CHANNEL_ID,
         first_name="User",
         usernames=[],
         restriction_reason=[],
     )
+
     channel = raw.types.Channel(
         id=_CHANNEL_ID,
         title="Channel",
@@ -155,6 +160,7 @@ async def test_a_channel_sharing_its_raw_id_with_a_user_is_still_parsed_as_the_c
         usernames=[],
         restriction_reason=[],
     )
+
     client = pyrogram.Client(
         "test",
         api_id=1,

@@ -62,6 +62,7 @@ async def test_an_ephemeral_message_without_a_peer_takes_its_chat_from_the_sende
         chats={},
         is_chat=True,
     )
+
     assert raw_chat is not None
     chat = await types.Chat._parse_chat(client, raw_chat)
 
@@ -103,6 +104,7 @@ async def test_a_sender_of_another_peer_kind_than_the_chat_is_looked_up_as_its_o
         chats={_CHANNEL_ID: channel},
         is_chat=False,
     )
+
     assert raw_chat is not None
     chat = await types.Chat._parse_chat(client, raw_chat)
 
@@ -217,6 +219,7 @@ async def test_get_chat_full_user_without_optional_fields_leaves_them_none() -> 
         "pending_rating",
         "accepted_gift_types",
     )
+
     assert {field: getattr(chat, field) for field in fields} == dict.fromkeys(fields)
 
 
