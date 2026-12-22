@@ -56,7 +56,7 @@ class BusinessRecipients(Object):
         contacts: bool | None = None,
         non_contacts: bool | None = None,
         exclude_selected: bool | None = None,
-        users: list[int] | None = None,
+        users: list[types.User] | None = None,
     ):
         self.existing_chats = existing_chats
         self.new_chats = new_chats
