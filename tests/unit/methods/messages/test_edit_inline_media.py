@@ -22,6 +22,7 @@
 from __future__ import annotations as _annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -85,20 +86,23 @@ async def test_edit_goes_to_the_inline_message_dc_with_the_client_settings(
     assert probe.session.sent == [_SENT_EDIT]
 
 
-# `MediaEmpty` comes from a server race, so only it waits a second before the next try.
+# `MediaEmpty` comes from a server race, so only it waits a second before the next try,
+#  and every other RPC error logs a warning instead.
 @pytest.mark.parametrize(
-    ("error", "expected_sleeps"),
+    ("error", "expected_sleeps", "expected_warnings"),
     [
-        pytest.param(MediaEmpty(), [1], id="media-empty"),
-        pytest.param(MessageNotModified(), [], id="other-rpc-error"),
+        pytest.param(MediaEmpty(), [1], 0, id="media-empty"),
+        pytest.param(MessageNotModified(), [], 1, id="other-rpc-error"),
     ],
 )
 async def test_an_rpc_error_is_retried_once_the_next_try_succeeds(
     session_probe_factory: SessionProbeFactory,
     sleeps: list[float],
+    caplog: pytest.LogCaptureFixture,
     *,
     error: RPCError,
     expected_sleeps: list[float],
+    expected_warnings: int,
 ) -> None:
     probe = await session_probe_factory(
         True,
@@ -113,6 +117,13 @@ async def test_an_rpc_error_is_retried_once_the_next_try_succeeds(
     assert result is True
     assert probe.session.sent == [_SENT_EDIT, _SENT_EDIT]
     assert sleeps == expected_sleeps
+    retry_warning = (
+        "pyrogram.methods.messages.edit_inline_media",
+        logging.WARNING,
+        f"Retrying the inline media edit after {error}",
+    )
+
+    assert caplog.record_tuples == [retry_warning] * expected_warnings
 
 
 @pytest.mark.parametrize(
