@@ -142,6 +142,7 @@ def documented_parameters(
             line=first_line + offset,
             marked_optional=_OPTIONAL_MARKER in entry["spec"],
         )
+
         found.append(parameter)
 
     return found
@@ -219,6 +220,7 @@ def is_unwritten_type(
     methods = {
         item.name for item in node.body if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
+
     return "write" not in methods
 
 
@@ -291,6 +293,7 @@ def block_name_drift(found_function: DocumentedFunction) -> list[Drift]:
             function=found_function.name,
             complaint=complaint,
         )
+
         found.append(drift)
 
     for name in sorted(set(omittable) - written):
@@ -300,6 +303,7 @@ def block_name_drift(found_function: DocumentedFunction) -> list[Drift]:
             function=found_function.name,
             complaint=f"`{name}` has no entry",
         )
+
         found.append(drift)
 
     return found
@@ -329,12 +333,14 @@ def block_marker_drift(found_function: DocumentedFunction) -> list[Drift]:
             if parameter.marked_optional
             else f"`{parameter.name}` has a default and is not marked optional"
         )
+
         drift = Drift(
             module=found_function.module,
             line=parameter.line,
             function=found_function.name,
             complaint=complaint,
         )
+
         found.append(drift)
 
     return found
@@ -474,6 +480,7 @@ def test_a_marker_is_held_against_the_default_except_on_a_type_without_write() -
         "            Set when known.",
         '    """',
     ]
+
     source = [
         "class Origin:",
         *block,
@@ -546,6 +553,7 @@ def test_the_sweep_reads_the_defaults_it_claims_to() -> None:
         "def f(self, required, defaulted=1, *args, keyword_only, keyword_defaulted=2, **kwargs):"
         " ...\n"
     )
+
     node = ast.parse(source).body[0]
 
     assert signature_parameters(node) == {
