@@ -425,6 +425,32 @@ async def test_a_download_cancelled_twice_still_deletes_its_temp_file(tmp_path: 
     assert await aiofiles.os.listdir(tmp_path) == []
 
 
+async def test_a_download_cancelled_while_closing_its_finished_file_leaves_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closing = asyncio.Event()
+    real_close = AsyncBufferedIOBase.close
+
+    async def close_that_hangs_once(self: AsyncBufferedIOBase) -> None:
+        if not closing.is_set():
+            closing.set()
+            await asyncio.Event().wait()
+
+        await real_close(self)
+
+    monkeypatch.setattr(AsyncBufferedIOBase, "close", close_that_hangs_once)
+    packet = (_document_file_id(), str(tmp_path), "f.bin", False, _PAYLOAD_SIZE, None, ())
+    task = asyncio.create_task(Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet))
+    await closing.wait()
+
+    task.cancel()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
 @pytest.mark.parametrize("close_early", [False, True])
 async def test_download_prefetches_in_parallel_and_yields_in_order(
     monkeypatch: pytest.MonkeyPatch, *, close_early: bool

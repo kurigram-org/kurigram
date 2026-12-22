@@ -1389,6 +1389,7 @@ class Client(Methods):
 
         try:
             await self._write_download(chunks, write=file.write)
+            await file.close()
         except BaseException as e:
             await _discard_download(file, path=temp_file_path)
 
@@ -1397,7 +1398,6 @@ class Client(Methods):
 
             raise
 
-        await file.close()
         file_path = str(Path(temp_file_path).with_suffix(""))
         shutil.move(temp_file_path, file_path)
         return file_path
