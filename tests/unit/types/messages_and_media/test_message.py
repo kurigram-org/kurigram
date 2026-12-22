@@ -20,7 +20,7 @@
 
 from __future__ import annotations as _annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
@@ -28,10 +28,25 @@ import pyrogram
 from pyrogram import enums, raw, types
 from pyrogram.types.messages_and_media.message import Str
 
+if TYPE_CHECKING:
+    from tests.unit.conftest import TelegramDouble
+
 CHANNEL_ID = 1000000000
 USER_ID = 777000
 DATE = 1755100000
 _BUTTON_URL: Final[str] = "https://example.com"
+
+_REPLY_CHANNEL: Final[raw.types.Channel] = raw.types.Channel(
+    id=555,
+    title="News",
+    photo=raw.types.ChatPhotoEmpty(),
+    date=DATE,
+)
+
+_REPLY_SENDER: Final[raw.types.User] = raw.types.User(
+    id=USER_ID,
+    first_name="Alice",
+)
 
 
 def client():
@@ -170,3 +185,75 @@ def test_an_entity_offset_still_indexes_the_text_that_entity_marks() -> None:
     text = Str("😀 bold").init([entity])
 
     assert text[entity.offset : entity.offset + entity.length] == "bold"
+
+
+def _reply_to_the_channel(reply_to: raw.types.MessageReplyHeader) -> raw.types.Message:
+    return raw.types.Message(
+        id=10,
+        peer_id=raw.types.PeerUser(user_id=USER_ID),
+        date=DATE,
+        message="hi",
+        reply_to=reply_to,
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_reply_to_another_chat_without_a_message_id_keeps_only_its_origin(
+    offline_client: pyrogram.Client,
+    telegram: TelegramDouble,
+) -> None:
+    # Telegram omits `reply_to_msg_id` (optional in `messageReplyHeader`) when the
+    #  replied message is hidden, for example a reply to a channel the user cannot read.
+    header = raw.types.MessageReplyHeader(
+        reply_to_peer_id=raw.types.PeerChannel(channel_id=_REPLY_CHANNEL.id),
+        reply_from=raw.types.MessageFwdHeader(
+            date=DATE,
+            from_name="hidden",
+        ),
+    )
+
+    parsed = await types.Message._parse(
+        offline_client,
+        _reply_to_the_channel(header),
+        users={USER_ID: _REPLY_SENDER},
+        chats={},
+    )
+
+    assert parsed.reply_to_message is None
+    assert parsed.external_reply is not None
+    assert telegram.queries == []
+
+
+@pytest.mark.asyncio
+async def test_a_reply_to_another_chat_is_fetched_from_that_chat(
+    offline_client: pyrogram.Client,
+    telegram: TelegramDouble,
+) -> None:
+    replied = raw.types.Message(
+        id=5,
+        peer_id=raw.types.PeerChannel(channel_id=_REPLY_CHANNEL.id),
+        date=DATE,
+        message="news",
+    )
+
+    telegram.answer = raw.types.messages.Messages(
+        messages=[replied],
+        chats=[_REPLY_CHANNEL],
+        users=[],
+        topics=[],
+    )
+
+    header = raw.types.MessageReplyHeader(
+        reply_to_peer_id=raw.types.PeerChannel(channel_id=_REPLY_CHANNEL.id),
+        reply_to_msg_id=5,
+    )
+
+    parsed = await types.Message._parse(
+        offline_client,
+        _reply_to_the_channel(header),
+        users={USER_ID: _REPLY_SENDER},
+        chats={},
+    )
+
+    assert parsed.reply_to_message is not None
+    assert parsed.reply_to_message.id == 5
