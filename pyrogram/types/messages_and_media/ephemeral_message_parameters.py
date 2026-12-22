@@ -33,6 +33,7 @@ class EphemeralMessageParameters(Object):
             Required unless the message is an ephemeral reply to a callback query.
             If omitted, the *chat_id* of the method is ignored.
             If passed together with *callback_query_id*, it must be the user who pressed the button.
+            Must be omitted for messages sent in chats where the bot isn't a member, unless the message is a reply to an ephemeral message.
             See `here <https://core.telegram.org/bots/api#ephemeral-messages-and-commands>`__ for more details.
 
         callback_query_id (``str``, *optional*):
