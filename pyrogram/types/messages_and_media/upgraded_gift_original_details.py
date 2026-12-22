@@ -35,10 +35,10 @@ class UpgradedGiftOriginalDetails(Object):
 
     Parameters:
         sender (:obj:`~pyrogram.types.Chat`, *optional*):
-            Identifier of the user or the chat that sent the gift.
+            The user or chat that sent the gift.
 
         receiver (:obj:`~pyrogram.types.Chat`, *optional*):
-            Identifier of the user or the chat that received the gift.
+            The user or chat that received the gift.
 
         text (:obj:`~pyrogram.types.FormattedText`, *optional*):
             Message added to the gift.
