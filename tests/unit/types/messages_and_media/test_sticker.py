@@ -27,8 +27,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Final
 
-from pyrogram import raw, types
-from pyrogram.file_id import FileId
+import pytest
+
+from pyrogram import raw, types, utils
+from pyrogram.file_id import FileId, FileType
 from tests.unit.test_client import Downloader
 
 # Different sizes, so a download of the sticker in place of its effect ends short.
@@ -97,3 +99,16 @@ async def test_the_premium_animation_downloads_the_effect(tmp_path: Path) -> Non
 
     assert file_path is not None
     assert Path(file_path).read_bytes() == effect
+
+
+async def test_the_premium_animation_file_id_cannot_be_sent() -> None:
+    sticker = await _premium_sticker()
+
+    assert sticker.premium_animation is not None
+    assert isinstance(
+        utils.get_input_media_from_file_id(sticker.file_id, FileType.STICKER),
+        raw.types.InputMediaDocument,
+    )
+
+    with pytest.raises(ValueError, match="can only be used for download"):
+        utils.get_input_media_from_file_id(sticker.premium_animation.file_id)

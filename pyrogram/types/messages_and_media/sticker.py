@@ -77,8 +77,10 @@ class Sticker(Object):
         set_name (``str``, *optional*):
             Name of the sticker set to which the sticker belongs.
 
-        premium_animation (:obj:`~pyrogram.types.Animation`, *optional*):
+        premium_animation (:obj:`~pyrogram.types.Sticker`, *optional*):
             For premium regular stickers, premium animation for the sticker.
+            Its ``file_id`` can only be used to download the animation;
+            send the sticker itself with the sticker's own ``file_id``.
 
         mask_position (:obj:`~pyrogram.types.MaskPosition`, *optional*):
             For mask stickers, the position where the mask should be placed.
@@ -114,7 +116,7 @@ class Sticker(Object):
         date: datetime | None = None,
         emoji: str | None = None,
         set_name: str | None = None,
-        premium_animation: types.Animation | None = None,
+        premium_animation: types.Sticker | None = None,
         mask_position: types.MaskPosition | None = None,
         custom_emoji_id: str | None = None,
         needs_repainting: bool | None = None,
