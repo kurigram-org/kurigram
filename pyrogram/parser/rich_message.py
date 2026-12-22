@@ -8,30 +8,70 @@ from __future__ import annotations as _annotations
 
 import re
 import warnings
+from enum import Enum
 from html import escape
-from typing import Final
+from typing import TYPE_CHECKING, Final, TypeAlias
 
 from pyrogram import enums, types, utils
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+_AttributeValue: TypeAlias = str | int | float | bool | None
+
 _MARKDOWN_PUNCTUATION: Final[re.Pattern[str]] = re.compile(r"([\\`*_{}\[\]()#+.!|~=$^-])")
+_BULLET_LABELS: Final[tuple[str, ...]] = ("•", "-", "*", "+")
+_MARKDOWN_ALIGNMENT: Final[dict[str, str]] = {
+    "left": ":---",
+    "center": ":---:",
+    "right": "---:",
+}
 
 
 class UnsupportedRichContentWarning(UserWarning):
     """An unsupported rich node was skipped or its formatting was discarded."""
 
 
-def _tag(tag_name, content=None, **attributes):
-    attrs = "".join(
-        " "
-        + key.replace("_", "-")
-        + ("" if value is True else '="' + escape(str(value), quote=True) + '"')
-        for key, value in attributes.items()
+class _Syntax(Enum):
+    MARKDOWN = "markdown"
+    HTML = "html"
+    # HTML inside Markdown: Telegram parses Markdown punctuation in it, so literals need entities.
+    INLINE_HTML = "inline_html"
+
+
+class _ButtonAction(Enum):
+    # Each value names both the `RichMessageButton` field and the `type` of `<tg-button>`.
+    URL = "url"
+    CALLBACK_DATA = "callback_data"
+    WEB_APP = "web_app"
+    LOGIN_URL = "login_url"
+    INLINE_QUERY = "switch_inline_query"
+    INLINE_QUERY_HERE = "switch_inline_query_current_chat"
+    INLINE_QUERY_IN_CHOSEN_CHAT = "switch_inline_query_chosen_chat"
+    COPY_TEXT = "copy_text"
+    DISABLED = "disabled"
+
+
+def _as_html(syntax: _Syntax) -> _Syntax:
+    return _Syntax.HTML if syntax is _Syntax.HTML else _Syntax.INLINE_HTML
+
+
+def _tag(
+    name: str,
+    *,
+    content: str | None = None,
+    attributes: Mapping[str, _AttributeValue] | None = None,
+) -> str:
+    rendered = "".join(
+        f" {key}" if value is True else f' {key}="{escape(str(value), quote=True)}"'
+        for key, value in (attributes or {}).items()
         if value is not None and value is not False
     )
 
-    return (
-        f"<{tag_name}{attrs}/>" if content is None else f"<{tag_name}{attrs}>{content}</{tag_name}>"
-    )
+    if content is None:
+        return f"<{name}{rendered}/>"
+
+    return f"<{name}{rendered}>{content}</{name}>"
 
 
 def _entities(text: str) -> str:
@@ -40,84 +80,169 @@ def _entities(text: str) -> str:
     return _MARKDOWN_PUNCTUATION.sub(lambda match: f"&#{ord(match[0])};", text)
 
 
-def _literal(text, html):
+def _literal(
+    text: str,
+    *,
+    syntax: _Syntax,
+) -> str:
     text = escape(text, quote=False)
 
-    if html:
-        if html == "inline":
-            text = _entities(text)
+    if syntax is _Syntax.INLINE_HTML:
+        text = _entities(text)
 
-        return text.replace("\n", "<br>")
+    if syntax is _Syntax.MARKDOWN:
+        # Escape punctuation even at line starts, where it may introduce a block.
+        text = _MARKDOWN_PUNCTUATION.sub(r"\\\1", text)
 
-    # Escape punctuation even at line starts, where it may introduce a block.
-    return _MARKDOWN_PUNCTUATION.sub(r"\\\1", text).replace("\n", "<br>")
+    return text.replace("\n", "<br>")
 
 
 def _verbatim(
     text: str,
     *,
-    html: bool | str,
+    syntax: _Syntax,
 ) -> str:
     # Code and formulas keep their newlines and backslashes as written.
     text = escape(text, quote=False)
 
-    return text if html is True else _entities(text)
+    return text if syntax is _Syntax.HTML else _entities(text)
+
+
+def _longest_backtick_run(text: str) -> int:
+    return max((len(run) for run in re.findall(r"`+", text)), default=0)
+
+
+def _is_bullet(item: types.RichBlockListItem) -> bool:
+    return item.value is None and item.type is None and item.label in _BULLET_LABELS
 
 
 class RichMessageSerializer:
     """Serialize a tree with reusable file IDs embedded in media links."""
 
     @staticmethod
-    def _warn(node, path, reason=None):
-        name = getattr(node, "original_type", None) or type(node).__name__
+    def _warn(
+        node: types.Object,
+        *,
+        path: str,
+        reason: str = "skipping unsupported content or formatting",
+    ) -> None:
+        name: str = getattr(node, "original_type", None) or type(node).__name__
         warnings.warn(
-            f"Unsupported rich content {name} at {path}; "
-            f"{reason or 'skipping unsupported content or formatting'}; content={node!r}",
+            f"Unsupported rich content {name} at {path}; {reason}; content={node!r}",
             UnsupportedRichContentWarning,
             stacklevel=4,
         )
 
-    def render(self, message, html):
-        return self.blocks(message.blocks, html, "blocks")
+    def render(
+        self,
+        message: types.RichMessage,
+        *,
+        html: bool,
+    ) -> str:
+        return self.blocks(
+            message.blocks,
+            syntax=_Syntax.HTML if html else _Syntax.MARKDOWN,
+            path="blocks",
+        )
 
-    def blocks(self, blocks, html, path):
-        rendered = [self.block(block, html, f"{path}[{i}]") for i, block in enumerate(blocks)]
+    def blocks(
+        self,
+        blocks: Sequence[types.RichBlock],
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
+        rendered = (
+            self.block(
+                block,
+                syntax=syntax,
+                path=f"{path}[{index}]",
+            )
+            for index, block in enumerate(blocks)
+        )
 
-        return ("\n" if html else "\n\n").join(part for part in rendered if part)
+        separator: str = "\n\n" if syntax is _Syntax.MARKDOWN else "\n"
 
-    def plain_text(self, node, path):
-        # Validate/warn through the same dispatcher before dropping formatting.
-        # Code blocks still need to report unknown wrappers inside their text.
-        self.text(node, True, path)
+        return separator.join(part for part in rendered if part)
+
+    def plain_text(
+        self,
+        node: types.RichText | None,
+        *,
+        path: str,
+    ) -> str:
+        # Validate and warn through the same dispatcher before dropping formatting:
+        #  code blocks still report unknown wrappers inside their text.
+        self.text(
+            node,
+            syntax=_Syntax.HTML,
+            path=path,
+        )
 
         return types.RichText._to_plain_text(node)
 
-    def text(self, node, html, path):
+    def text(
+        self,
+        node: types.RichText | None,
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
         if node is None:
             return ""
 
         if isinstance(node, str):
-            return _literal(node, html)
+            return _literal(node, syntax=syntax)
 
         if isinstance(node, (list, tuple)):
-            parts = []
+            return "".join(
+                self.text(
+                    value,
+                    syntax=self._sequence_item_syntax(
+                        node,
+                        index=index,
+                        syntax=syntax,
+                    ),
+                    path=f"{path}[{index}]",
+                )
+                for index, value in enumerate(node)
+            )
 
-            for i, value in enumerate(node):
-                mode = html
+        return self._formatted_text(
+            node,
+            syntax=syntax,
+            path=path,
+        )
 
-                if not html and not isinstance(value, str):
-                    before = types.RichText._to_plain_text(node[i - 1]) if i else ""
-                    after = types.RichText._to_plain_text(node[i + 1]) if i + 1 < len(node) else ""
+    @staticmethod
+    def _sequence_item_syntax(
+        node: Sequence[types.RichText],
+        *,
+        index: int,
+        syntax: _Syntax,
+    ) -> _Syntax:
+        if syntax is not _Syntax.MARKDOWN or isinstance(node[index], str):
+            return syntax
 
-                    if (before and not before[-1].isspace()) or (after and not after[0].isspace()):
-                        mode = "inline"
+        before = types.RichText._to_plain_text(node[index - 1]) if index else ""
+        after = types.RichText._to_plain_text(node[index + 1]) if index + 1 < len(node) else ""
 
-                parts.append(self.text(value, mode, f"{path}[{i}]"))
+        # Markdown delimiters cannot open or close in the middle of a word.
+        if (before and not before[-1].isspace()) or (after and not after[0].isspace()):
+            return _Syntax.INLINE_HTML
 
-            return "".join(parts)
+        return syntax
 
-        inline_mode = html or "inline"
+    def _formatted_text(
+        self,
+        node: types.RichText,
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
         kind = type(node)
+        inline_syntax = _as_html(syntax)
+        text_path = f"{path}.text"
         styles = {
             types.RichTextBold: ("b", "**"),
             types.RichTextItalic: ("i", "*"),
@@ -131,85 +256,106 @@ class RichMessageSerializer:
 
         if kind in styles:
             tag, delimiter = styles[kind]
-            content = self.text(
-                node.text, (inline_mode if delimiter is None else html), path + ".text"
+
+            return self._styled(
+                node,
+                tag=tag,
+                delimiter=delimiter,
+                syntax=syntax,
+                path=text_path,
             )
 
-            if html or delimiter is None:
-                return _tag(tag, content)
-
-            # Delimiters cannot open/close next to whitespace. Use HTML when
-            # nesting the same delimiter would make the syntax ambiguous.
-            if not content or content != content.strip() or delimiter in content:
-                return _tag(tag, self.text(node.text, inline_mode, path + ".text"))
-
-            return delimiter + content + delimiter
-
         if kind is types.RichTextCode:
-            content = self.plain_text(node.text, path + ".text")
-
-            if html or not content.strip() or "\n" in content:
-                return _tag("code", _verbatim(content, html=html))
-
-            fence = "`" * (max([len(m) for m in re.findall(r"`+", content)] or [0]) + 1)
-            padding = " " if content.startswith(("`", " ")) or content.endswith(("`", " ")) else ""
-
-            return fence + padding + content + padding + fence
+            return self._code(
+                self.plain_text(node.text, path=text_path),
+                syntax=syntax,
+            )
 
         if kind is types.RichTextMathematicalExpression:
-            return _tag("tg-math", _verbatim(node.expression, html=html))
+            return _tag(
+                "tg-math",
+                content=_verbatim(node.expression, syntax=syntax),
+            )
 
         if kind is types.RichTextCustomEmoji:
             return _tag(
                 "tg-emoji",
-                _literal(node.alternative_text, inline_mode),
-                emoji_id=node.custom_emoji_id,
+                content=_literal(node.alternative_text, syntax=inline_syntax),
+                attributes={"emoji-id": node.custom_emoji_id},
             )
 
         if kind is types.RichTextDateTime:
             return _tag(
                 "tg-time",
-                self.text(node.text, inline_mode, path + ".text"),
-                unix=utils.datetime_to_timestamp(node.date),
-                format=node.date_time_format,
+                content=self.text(
+                    node.text,
+                    syntax=inline_syntax,
+                    path=text_path,
+                ),
+                attributes={
+                    "unix": utils.datetime_to_timestamp(node.date),
+                    "format": node.date_time_format,
+                },
             )
 
         if kind is types.RichTextButton:
-            return self.button(node.button, inline_mode, path + ".button")
+            return self.button(
+                node.button,
+                syntax=inline_syntax,
+                path=f"{path}.button",
+            )
 
         if kind is types.RichTextAnchor:
-            return _tag("a", "", name=node.name) + self.text(node.text, html, path + ".text")
+            anchor = _tag(
+                "a",
+                content="",
+                attributes={"name": node.name},
+            )
+
+            return anchor + self.text(
+                node.text,
+                syntax=syntax,
+                path=text_path,
+            )
 
         if kind is types.RichTextReference:
             return _tag(
                 "tg-reference",
-                self.text(node.text, inline_mode, path + ".text"),
-                name=node.name,
+                content=self.text(
+                    node.text,
+                    syntax=inline_syntax,
+                    path=text_path,
+                ),
+                attributes={"name": node.name},
             )
-
-        links = {
-            types.RichTextUrl: ("url", ""),
-            types.RichTextEmailAddress: ("email_address", "mailto:"),
-            types.RichTextPhoneNumber: ("phone_number", "tel:"),
-            types.RichTextAnchorLink: ("anchor_name", "#"),
-            types.RichTextReferenceLink: ("reference_name", "#"),
-        }
 
         # The parser leaves `user` empty when the update did not carry the mentioned user.
         if kind is types.RichTextTextMention and node.user is None:
-            self._warn(node, path, "the mentioned user is unknown; retaining its text")
+            self._warn(
+                node,
+                path=path,
+                reason="the mentioned user is unknown; retaining its text",
+            )
 
-            return self.text(node.text, html, path + ".text")
+            return self.text(
+                node.text,
+                syntax=syntax,
+                path=text_path,
+            )
 
-        if kind in links or kind is types.RichTextTextMention:
-            if kind is types.RichTextTextMention:
-                url = f"tg://user?id={node.user.id}"
-            else:
-                field, prefix = links[kind]
-                url = prefix + getattr(node, field)
+        url = self._link_url(node)
 
+        if url is not None:
             # HTML avoids ambiguous parentheses and quotes in Markdown links.
-            return _tag("a", self.text(node.text, inline_mode, path + ".text"), href=url)
+            return _tag(
+                "a",
+                content=self.text(
+                    node.text,
+                    syntax=inline_syntax,
+                    path=text_path,
+                ),
+                attributes={"href": url},
+            )
 
         if kind in (
             types.RichTextMention,
@@ -219,99 +365,220 @@ class RichMessageSerializer:
             types.RichTextBankCardNumber,
             types.RichTextTonAddress,
         ):
-            return self.text(node.text, html, path + ".text")
+            return self.text(
+                node.text,
+                syntax=syntax,
+                path=text_path,
+            )
 
-        self._warn(node, path)
+        self._warn(node, path=path)
 
-        return self.text(getattr(node, "text", None), html, path + ".text")
-
-    def button(self, node, html, path):
-        content = self.text(node.text, html, path + ".text")
-        actions = (
-            "url",
-            "callback_data",
-            "web_app",
-            "login_url",
-            "switch_inline_query",
-            "switch_inline_query_current_chat",
-            "switch_inline_query_chosen_chat",
-            "copy_text",
-            "disabled",
+        return self.text(
+            getattr(node, "text", None),
+            syntax=syntax,
+            path=text_path,
         )
-        selected = [field for field in actions if getattr(node, field) is not None]
+
+    @staticmethod
+    def _link_url(node: types.RichText) -> str | None:
+        kind = type(node)
+
+        if kind is types.RichTextTextMention:
+            return f"tg://user?id={node.user.id}"
+
+        links = {
+            types.RichTextUrl: ("url", ""),
+            types.RichTextEmailAddress: ("email_address", "mailto:"),
+            types.RichTextPhoneNumber: ("phone_number", "tel:"),
+            types.RichTextAnchorLink: ("anchor_name", "#"),
+            types.RichTextReferenceLink: ("reference_name", "#"),
+        }
+
+        if kind not in links:
+            return None
+
+        field, prefix = links[kind]
+
+        return prefix + getattr(node, field)
+
+    def _styled(
+        self,
+        node: types.RichText,
+        *,
+        tag: str,
+        delimiter: str | None,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
+        inline_syntax = _as_html(syntax)
+        content = self.text(
+            node.text,
+            syntax=inline_syntax if delimiter is None else syntax,
+            path=path,
+        )
+
+        if syntax is not _Syntax.MARKDOWN or delimiter is None:
+            return _tag(tag, content=content)
+
+        # Delimiters cannot open or close next to whitespace. Use HTML when
+        #  nesting the same delimiter would make the syntax ambiguous.
+        if not content or content != content.strip() or delimiter in content:
+            return _tag(
+                tag,
+                content=self.text(
+                    node.text,
+                    syntax=inline_syntax,
+                    path=path,
+                ),
+            )
+
+        return delimiter + content + delimiter
+
+    @staticmethod
+    def _code(
+        content: str,
+        *,
+        syntax: _Syntax,
+    ) -> str:
+        if syntax is not _Syntax.MARKDOWN or not content.strip() or "\n" in content:
+            return _tag(
+                "code",
+                content=_verbatim(content, syntax=syntax),
+            )
+
+        fence: str = "`" * (_longest_backtick_run(content) + 1)
+        padding = " " if content.startswith(("`", " ")) or content.endswith(("`", " ")) else ""
+
+        return fence + padding + content + padding + fence
+
+    def button(
+        self,
+        node: types.RichMessageButton,
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
+        content = self.text(
+            node.text,
+            syntax=syntax,
+            path=f"{path}.text",
+        )
+
+        selected = [action for action in _ButtonAction if getattr(node, action.value) is not None]
 
         if len(selected) != 1:
-            self._warn(node, path, "expected exactly one button action; retaining its text")
+            self._warn(
+                node,
+                path=path,
+                reason="expected exactly one button action; retaining its text",
+            )
 
             return content
 
-        action = selected[0]
-        value = getattr(node, action)
-        attributes = {"type": action}
+        attributes = self._button_attributes(
+            node,
+            action=selected[0],
+            path=path,
+        )
+
+        if attributes is None:
+            return content
+
+        return _tag(
+            "tg-button",
+            content=content,
+            attributes=attributes,
+        )
+
+    def _button_attributes(
+        self,
+        node: types.RichMessageButton,
+        *,
+        action: _ButtonAction,
+        path: str,
+    ) -> dict[str, _AttributeValue] | None:
+        value = getattr(node, action.value)
+        attributes: dict[str, _AttributeValue] = {"type": action.value}
 
         if node.style not in (None, enums.ButtonStyle.DEFAULT):
             attributes["style"] = node.style.value
 
-        if action == "url":
-            attributes["url"] = value
-        elif action == "callback_data":
-            if isinstance(value, bytes):
-                try:
-                    value = value.decode("utf-8")
-                except UnicodeDecodeError:
-                    self._warn(
-                        node,
-                        path,
-                        "callback data is not UTF-8 and cannot be represented in HTML/Markdown; "
-                        "use blocks to preserve binary data; retaining its text",
-                    )
-
-                    return content
-
-            attributes["data"] = value
-        elif action == "web_app":
-            attributes["url"] = value.url
-        elif action == "login_url":
-            attributes.update(
-                url=value.url,
-                forward_text=value.forward_text,
-                request_write_access=value.request_write_access,
-            )
-
-            if value.bot_username:
+        if action is _ButtonAction.CALLBACK_DATA and isinstance(value, bytes):
+            try:
+                value = value.decode("utf-8")
+            except UnicodeDecodeError:
                 self._warn(
                     node,
-                    path,
-                    "HTML/Markdown login buttons use the sending bot; "
-                    "use blocks to preserve bot_username; retaining its text",
+                    path=path,
+                    reason="callback data is not UTF-8 and cannot be represented in HTML/Markdown; "
+                    "use blocks to preserve binary data; retaining its text",
                 )
 
-                return content
-        elif action in ("switch_inline_query", "switch_inline_query_current_chat"):
-            attributes["query"] = value
-        elif action == "switch_inline_query_chosen_chat":
-            attributes.update(
-                query=value.query or "",
-                allow_user_chats=value.allow_user_chats,
-                allow_bot_chats=value.allow_bot_chats,
-                allow_group_chats=value.allow_group_chats,
-                allow_channel_chats=value.allow_channel_chats,
+                return None
+
+        if action is _ButtonAction.LOGIN_URL and value.bot_username:
+            self._warn(
+                node,
+                path=path,
+                reason="HTML/Markdown login buttons use the sending bot; "
+                "use blocks to preserve bot_username; retaining its text",
             )
-        elif action == "copy_text":
+
+            return None
+
+        if action is _ButtonAction.CALLBACK_DATA:
+            attributes["data"] = value
+
+        if action in (_ButtonAction.URL, _ButtonAction.WEB_APP, _ButtonAction.LOGIN_URL):
+            attributes["url"] = value if action is _ButtonAction.URL else value.url
+
+        if action is _ButtonAction.LOGIN_URL:
+            attributes["forward-text"] = value.forward_text
+            attributes["request-write-access"] = value.request_write_access
+
+        if action in (
+            _ButtonAction.INLINE_QUERY,
+            _ButtonAction.INLINE_QUERY_HERE,
+        ):
+            attributes["query"] = value
+
+        if action is _ButtonAction.INLINE_QUERY_IN_CHOSEN_CHAT:
+            attributes["query"] = value.query or ""
+            attributes["allow-user-chats"] = value.allow_user_chats
+            attributes["allow-bot-chats"] = value.allow_bot_chats
+            attributes["allow-group-chats"] = value.allow_group_chats
+            attributes["allow-channel-chats"] = value.allow_channel_chats
+
+        if action is _ButtonAction.COPY_TEXT:
             attributes["text"] = value.text
 
-        return _tag("tg-button", content, **attributes)
+        return attributes
 
-    def caption(self, node, path, tag="figcaption"):
+    def caption(
+        self,
+        node: types.RichBlockCaption | types.RichText | None,
+        *,
+        path: str,
+        tag: str = "figcaption",
+    ) -> str:
         # A table caption is plain `RichText`: `pageBlockTable.title` carries no credit.
         if isinstance(node, types.RichBlockCaption):
-            content = self.text(node.text, True, path + ".text")
+            content = self.text(
+                node.text,
+                syntax=_Syntax.HTML,
+                path=f"{path}.text",
+            )
+
             content += self.cite(node, path=path)
         else:
-            content = self.text(node, True, path)
+            content = self.text(
+                node,
+                syntax=_Syntax.HTML,
+                path=path,
+            )
 
         # A received block always carries its caption and credit, empty when nothing was written.
-        return _tag(tag, content) if content else ""
+        return _tag(tag, content=content) if content else ""
 
     def cite(
         self,
@@ -322,124 +589,277 @@ class RichMessageSerializer:
         *,
         path: str,
     ) -> str:
-        content = self.text(node.credit, True, path + ".credit")
+        content = self.text(
+            node.credit,
+            syntax=_Syntax.HTML,
+            path=f"{path}.credit",
+        )
 
-        return _tag("cite", content) if content else ""
+        return _tag("cite", content=content) if content else ""
 
-    def block(self, node, html, path):
+    def block(
+        self,
+        node: types.RichBlock,
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
         kind = type(node)
+        is_html: bool = syntax is not _Syntax.MARKDOWN
+        text_path = f"{path}.text"
 
         if kind is types.RichBlockParagraph:
-            content = self.text(node.text, html, path + ".text")
+            content = self.text(
+                node.text,
+                syntax=syntax,
+                path=text_path,
+            )
 
-            if not html and (not content or content.startswith((" ", "\t"))):
-                return _tag("p", self.text(node.text, True, path + ".text"))
+            if is_html:
+                return _tag("p", content=content)
 
-            return _tag("p", content) if html else content
+            if not content or content.startswith((" ", "\t")):
+                return _tag(
+                    "p",
+                    content=self.text(
+                        node.text,
+                        syntax=_Syntax.HTML,
+                        path=text_path,
+                    ),
+                )
+
+            return content
 
         if kind is types.RichBlockSectionHeading:
             if node.size not in range(1, 7):
-                raise ValueError("Rich heading size must be between 1 and 6")
+                msg: str = "Rich heading size must be between 1 and 6"
+                raise ValueError(msg)
 
-            content = self.text(node.text, html, path + ".text")
+            content = self.text(
+                node.text,
+                syntax=syntax,
+                path=text_path,
+            )
 
-            return _tag(f"h{node.size}", content) if html else "#" * node.size + " " + content
+            if is_html:
+                return _tag(f"h{node.size}", content=content)
+
+            return f"{'#' * node.size} {content}"
 
         if kind is types.RichBlockDivider:
-            return "<hr/>" if html else "---"
+            return "<hr/>" if is_html else "---"
 
         if kind is types.RichBlockPreformatted:
-            content = self.plain_text(node.text, path + ".text")
-            language = node.language or ""
-
-            if html or any(c in language for c in "`\r\n"):
-                code = escape(content, quote=False)
-
-                if language:
-                    code = _tag("code", code, **{"class": "language-" + language})
-
-                return _tag("pre", code)
-
-            fence = "`" * max([3, *(len(m) + 1 for m in re.findall(r"`+", content))])
-
-            return f"{fence}{language}\n{content}\n{fence}"
+            return self._preformatted(
+                self.plain_text(node.text, path=text_path),
+                language=node.language or "",
+                syntax=syntax,
+            )
 
         if kind is types.RichBlockAnchor:
-            return _tag("a", "", name=node.name)
+            return _tag(
+                "a",
+                content="",
+                attributes={"name": node.name},
+            )
 
         if kind is types.RichBlockMathematicalExpression:
-            return _tag("tg-math-block", escape(node.expression, quote=False))
+            return _tag(
+                "tg-math-block",
+                content=escape(node.expression, quote=False),
+            )
 
         if kind in (types.RichBlockFooter, types.RichBlockThinking):
             return _tag(
                 "footer" if kind is types.RichBlockFooter else "tg-thinking",
-                self.text(node.text, True, path + ".text"),
+                content=self.text(
+                    node.text,
+                    syntax=_Syntax.HTML,
+                    path=text_path,
+                ),
             )
 
         if kind is types.RichBlockBlockQuotation:
-            cite = self.cite(node, path=path)
-
-            if not html and not cite:
-                content = self.blocks(node.blocks, False, path + ".blocks")
-
-                return "\n".join("> " + line for line in content.split("\n")) if content else ""
-
-            content = self.blocks(node.blocks, True, path + ".blocks")
-
-            return _tag("blockquote", content + cite)
+            return self._block_quotation(
+                node,
+                syntax=syntax,
+                path=path,
+            )
 
         if kind is types.RichBlockButtons:
             content = "".join(
-                self.button(button, True, f"{path}.buttons[{i}]")
-                for i, button in enumerate(node.buttons)
+                self.button(
+                    button,
+                    syntax=_Syntax.HTML,
+                    path=f"{path}.buttons[{index}]",
+                )
+                for index, button in enumerate(node.buttons)
             )
 
-            return _tag("tg-button-row", content, align=node.align)
+            return _tag(
+                "tg-button-row",
+                content=content,
+                attributes={"align": node.align},
+            )
 
         if kind is types.RichBlockExpandableBlockQuotation:
-            content = self.text(node.text, True, path + ".text")
+            content = self.text(
+                node.text,
+                syntax=_Syntax.HTML,
+                path=text_path,
+            )
+
             content += self.cite(node, path=path)
 
-            return _tag("blockquote", content, expandable=True)
+            return _tag(
+                "blockquote",
+                content=content,
+                attributes={"expandable": True},
+            )
 
         if kind is types.RichBlockPullQuotation:
-            content = self.text(node.text, True, path + ".text")
+            content = self.text(
+                node.text,
+                syntax=_Syntax.HTML,
+                path=text_path,
+            )
+
             content += self.cite(node, path=path)
 
-            return _tag("aside", content)
+            return _tag("aside", content=content)
 
         if kind is types.RichBlockDetails:
-            content = _tag("summary", self.text(node.summary, html or "inline", path + ".summary"))
-            content += self.blocks(node.blocks, True, path + ".blocks")
+            summary = self.text(
+                node.summary,
+                syntax=_as_html(syntax),
+                path=f"{path}.summary",
+            )
 
-            return _tag("details", content, open=node.is_open)
+            content = _tag("summary", content=summary)
+            content += self.blocks(
+                node.blocks,
+                syntax=_Syntax.HTML,
+                path=f"{path}.blocks",
+            )
+
+            return _tag(
+                "details",
+                content=content,
+                attributes={"open": node.is_open},
+            )
 
         if kind in (types.RichBlockCollage, types.RichBlockSlideshow):
-            content = self.blocks(node.blocks, True, path + ".blocks")
-            content += self.caption(node.caption, path + ".caption")
+            content = self.blocks(
+                node.blocks,
+                syntax=_Syntax.HTML,
+                path=f"{path}.blocks",
+            )
+
+            content += self.caption(node.caption, path=f"{path}.caption")
 
             return _tag(
                 "tg-collage" if kind is types.RichBlockCollage else "tg-slideshow",
-                content,
+                content=content,
             )
 
         if kind is types.RichBlockList:
-            return self.list_block(node, html, path)
+            return self.list_block(
+                node,
+                syntax=syntax,
+                path=path,
+            )
 
         if kind is types.RichBlockTable:
-            return self.table(node, html, path)
+            return self.table(
+                node,
+                syntax=syntax,
+                path=path,
+            )
 
         if kind is types.RichBlockMap:
             content = _tag(
                 "tg-map",
-                lat=node.location.latitude,
-                long=node.location.longitude,
-                zoom=node.zoom,
+                attributes={
+                    "lat": node.location.latitude,
+                    "long": node.location.longitude,
+                    "zoom": node.zoom,
+                },
             )
-            caption = self.caption(node.caption, path + ".caption")
 
-            return _tag("figure", content + caption) if caption else content
+            caption = self.caption(node.caption, path=f"{path}.caption")
 
+            return _tag("figure", content=content + caption) if caption else content
+
+        media = self._media_block(
+            node,
+            syntax=syntax,
+            path=path,
+        )
+
+        if media is not None:
+            return media
+
+        self._warn(node, path=path)
+
+        return ""
+
+    @staticmethod
+    def _preformatted(
+        content: str,
+        *,
+        language: str,
+        syntax: _Syntax,
+    ) -> str:
+        if syntax is not _Syntax.MARKDOWN or any(character in language for character in "`\r\n"):
+            code = escape(content, quote=False)
+
+            if language:
+                code = _tag(
+                    "code",
+                    content=code,
+                    attributes={"class": f"language-{language}"},
+                )
+
+            return _tag("pre", content=code)
+
+        fence: str = "`" * max(3, _longest_backtick_run(content) + 1)
+
+        return f"{fence}{language}\n{content}\n{fence}"
+
+    def _block_quotation(
+        self,
+        node: types.RichBlockBlockQuotation,
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
+        cite = self.cite(node, path=path)
+        blocks_path = f"{path}.blocks"
+
+        if syntax is not _Syntax.MARKDOWN or cite:
+            content = self.blocks(
+                node.blocks,
+                syntax=_Syntax.HTML,
+                path=blocks_path,
+            )
+
+            return _tag("blockquote", content=content + cite)
+
+        content = self.blocks(
+            node.blocks,
+            syntax=_Syntax.MARKDOWN,
+            path=blocks_path,
+        )
+
+        return "\n".join(f"> {line}" for line in content.split("\n")) if content else ""
+
+    def _media_block(
+        self,
+        node: types.RichBlock,
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str | None:
         media_types = {
             types.RichBlockPhoto: ("photo", "photo", "img"),
             types.RichBlockVideo: ("video", "video", "video"),
@@ -449,172 +869,269 @@ class RichMessageSerializer:
             types.RichBlockDocument: ("document", "document", "tg-document"),
         }
 
-        if kind in media_types:
-            field, scheme, tag = media_types[kind]
-            file_id = getattr(node, field).file_id
-            src = f"tg://{scheme}?id={file_id}"
-            spoiler = getattr(node, "has_spoiler", None)
-            caption = self.caption(node.caption, path + ".caption")
+        kind = type(node)
 
-            if not html and not caption and not spoiler:
-                return f"![]({src})"
+        if kind not in media_types:
+            return None
 
-            content = _tag(tag, None if tag == "img" else "", src=src, tg_spoiler=spoiler)
+        field, scheme, tag = media_types[kind]
+        file_id: str = getattr(node, field).file_id
 
-            return _tag("figure", content + caption) if caption else content
+        source = f"tg://{scheme}?id={file_id}"
+        spoiler = getattr(node, "has_spoiler", None)
+        caption = self.caption(node.caption, path=f"{path}.caption")
 
-        self._warn(node, path)
+        if syntax is _Syntax.MARKDOWN and not caption and not spoiler:
+            return f"![]({source})"
 
-        return ""
+        content = _tag(
+            tag,
+            content=None if tag == "img" else "",
+            attributes={
+                "src": source,
+                "tg-spoiler": spoiler,
+            },
+        )
 
-    def list_block(self, node, html, path):
+        return _tag("figure", content=content + caption) if caption else content
+
+    def list_block(
+        self,
+        node: types.RichBlockList,
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
         if not node.items:
             return ""
 
-        def ordered(item):
-            return (
-                item.value is not None
-                or item.type is not None
-                or item.label not in ("•", "-", "*", "+")
-            )
-
-        simple = all(
+        is_simple = all(
             type(item) is types.RichBlockListItem
-            and not ordered(item)
+            and _is_bullet(item)
             and len(item.blocks) == 1
             and type(item.blocks[0]) is types.RichBlockParagraph
             for item in node.items
         )
 
-        if not html and simple:
-            result = []
-
-            for i, item in enumerate(node.items):
-                prefix = (
-                    "- " + ("[x] " if item.is_checked else "[ ] ") if item.has_checkbox else "- "
+        if syntax is _Syntax.MARKDOWN and is_simple:
+            return "\n".join(
+                self._markdown_list_item(
+                    item,
+                    path=f"{path}.items[{index}]",
                 )
-                result.append(
-                    prefix + self.block(item.blocks[0], False, f"{path}.items[{i}].blocks[0]")
-                )
+                for index, item in enumerate(node.items)
+            )
 
-            return "\n".join(result)
+        # Group consecutive items by list kind, keeping ordered item values and types.
+        groups: list[str] = []
+        current: list[str] = []
+        previous_is_ordered: bool | None = None
 
-        # Group consecutive items by list kind, preserving ordered item values/types.
-        groups = []
-        current = []
-        previous = None
-
-        for i, item in enumerate(node.items):
-            item_path = f"{path}.items[{i}]"
+        for index, item in enumerate(node.items):
+            item_path = f"{path}.items[{index}]"
 
             if type(item) is not types.RichBlockListItem:
-                self._warn(item, item_path)
+                self._warn(item, path=item_path)
                 continue
 
-            is_ordered = ordered(item)
+            is_ordered: bool = not _is_bullet(item)
 
-            if previous is not None and previous != is_ordered:
-                groups.append(_tag("ol" if previous else "ul", "".join(current)))
+            if previous_is_ordered is not None and previous_is_ordered != is_ordered:
+                groups.append(_tag("ol" if previous_is_ordered else "ul", content="".join(current)))
                 current = []
 
-            content = self.blocks(item.blocks, True, item_path + ".blocks")
+            list_item = self._html_list_item(
+                item,
+                is_ordered=is_ordered,
+                path=item_path,
+            )
 
-            if item.has_checkbox:
-                content = _tag("input", type="checkbox", checked=item.is_checked) + content
+            current.append(list_item)
 
-            value = item.value
-
-            if is_ordered and value is None and item.label.rstrip(".").isdigit():
-                value = int(item.label.rstrip("."))
-
-            current.append(_tag("li", content, value=value if is_ordered else None, type=item.type))
-            previous = is_ordered
+            previous_is_ordered = is_ordered
 
         if current:
-            groups.append(_tag("ol" if previous else "ul", "".join(current)))
+            groups.append(_tag("ol" if previous_is_ordered else "ul", content="".join(current)))
 
         return "".join(groups)
 
-    def table(self, node, html, path):
-        caption = self.caption(node.caption, path + ".caption", "caption")
-        rows = node.cells
-        simple = bool(rows and rows[0]) and not (
-            caption or node.is_bordered or node.is_striped or node.is_compact
-        )
-        simple = simple and all(len(row) == len(rows[0]) for row in rows)
-        simple = simple and all(
-            type(cell) is types.RichBlockTableCell
-            and cell.text is not None
-            and (cell.colspan or 1) == 1
-            and (cell.rowspan or 1) == 1
-            and cell.valign in (None, "top")
-            and bool(cell.is_header) == (r == 0)
-            and (cell.align or "left") == (rows[0][c].align or "left")
-            for r, row in enumerate(rows)
-            for c, cell in enumerate(row)
+    def _markdown_list_item(
+        self,
+        item: types.RichBlockListItem,
+        *,
+        path: str,
+    ) -> str:
+        prefix: str = "- "
+
+        if item.has_checkbox:
+            prefix += "[x] " if item.is_checked else "[ ] "
+
+        return prefix + self.block(
+            item.blocks[0],
+            syntax=_Syntax.MARKDOWN,
+            path=f"{path}.blocks[0]",
         )
 
-        if not html and simple:
-            lines = []
+    def _html_list_item(
+        self,
+        item: types.RichBlockListItem,
+        *,
+        is_ordered: bool,
+        path: str,
+    ) -> str:
+        content = self.blocks(
+            item.blocks,
+            syntax=_Syntax.HTML,
+            path=f"{path}.blocks",
+        )
 
-            for r, row in enumerate(rows):
-                # Inline HTML in cells safely handles pipes in code/links too.
-                values = [
-                    self.text(cell.text, False, f"{path}.cells[{r}][{c}].text")
-                    for c, cell in enumerate(row)
-                ]
+        if item.has_checkbox:
+            checkbox = _tag(
+                "input",
+                attributes={
+                    "type": "checkbox",
+                    "checked": item.is_checked,
+                },
+            )
 
-                if any("|" in value.replace("\\|", "") or "\n" in value for value in values):
-                    return self.table(node, True, path)
+            content = checkbox + content
 
-                lines.append("| " + " | ".join(values) + " |")
+        value = item.value
+        label_number = item.label.rstrip(".")
 
-                if r == 0:
-                    lines.append(
-                        "| "
-                        + " | ".join(
-                            {"left": ":---", "center": ":---:", "right": "---:"}[
-                                cell.align or "left"
-                            ]
-                            for cell in row
-                        )
-                        + " |"
-                    )
+        if is_ordered and value is None and label_number.isdigit():
+            value = int(label_number)
 
-            return "\n".join(lines)
+        return _tag(
+            "li",
+            content=content,
+            attributes={
+                "value": value if is_ordered else None,
+                "type": item.type,
+            },
+        )
+
+    def table(
+        self,
+        node: types.RichBlockTable,
+        *,
+        syntax: _Syntax,
+        path: str,
+    ) -> str:
+        caption = self.caption(
+            node.caption,
+            path=f"{path}.caption",
+            tag="caption",
+        )
+
+        if syntax is _Syntax.MARKDOWN and not caption and self._is_simple_table(node):
+            markdown = self._markdown_table(node, path=path)
+
+            if markdown is not None:
+                return markdown
 
         content = caption
 
-        for r, row in enumerate(rows):
-            cells = []
-
-            for c, cell in enumerate(row):
-                cell_path = f"{path}.cells[{r}][{c}]"
-
-                if type(cell) is not types.RichBlockTableCell:
-                    self._warn(cell, cell_path)
-                    continue
-
-                if cell.text is None:
-                    continue
-
-                cells.append(
-                    _tag(
-                        "th" if cell.is_header else "td",
-                        self.text(cell.text, True, cell_path + ".text"),
-                        colspan=cell.colspan if (cell.colspan or 1) > 1 else None,
-                        rowspan=cell.rowspan if (cell.rowspan or 1) > 1 else None,
-                        align=cell.align,
-                        valign=cell.valign,
-                    )
+        for row_index, row in enumerate(node.cells):
+            cells = (
+                self._html_table_cell(
+                    cell,
+                    path=f"{path}.cells[{row_index}][{column_index}]",
                 )
+                for column_index, cell in enumerate(row)
+            )
 
-            content += _tag("tr", "".join(cells))
+            content += _tag("tr", content="".join(cells))
 
         return _tag(
             "table",
-            content,
-            bordered=node.is_bordered,
-            striped=node.is_striped,
-            compact=node.is_compact,
+            content=content,
+            attributes={
+                "bordered": node.is_bordered,
+                "striped": node.is_striped,
+                "compact": node.is_compact,
+            },
+        )
+
+    @staticmethod
+    def _is_simple_table(node: types.RichBlockTable) -> bool:
+        rows = node.cells
+
+        if not rows or not rows[0] or node.is_bordered or node.is_striped or node.is_compact:
+            return False
+
+        header = rows[0]
+
+        return all(
+            len(row) == len(header)
+            and all(
+                type(cell) is types.RichBlockTableCell
+                and cell.text is not None
+                and (cell.colspan or 1) == 1
+                and (cell.rowspan or 1) == 1
+                and cell.valign in (None, "top")
+                and bool(cell.is_header) == (row_index == 0)
+                and (cell.align or "left") == (header[column_index].align or "left")
+                for column_index, cell in enumerate(row)
+            )
+            for row_index, row in enumerate(rows)
+        )
+
+    def _markdown_table(
+        self,
+        node: types.RichBlockTable,
+        *,
+        path: str,
+    ) -> str | None:
+        lines: list[str] = []
+
+        for row_index, row in enumerate(node.cells):
+            values = [
+                self.text(
+                    cell.text,
+                    syntax=_Syntax.MARKDOWN,
+                    path=f"{path}.cells[{row_index}][{column_index}].text",
+                )
+                for column_index, cell in enumerate(row)
+            ]
+
+            # Inline HTML in cells safely handles pipes in code and links too.
+            if any("|" in value.replace("\\|", "") or "\n" in value for value in values):
+                return None
+
+            lines.append(f"| {' | '.join(values)} |")
+
+            if row_index == 0:
+                alignments = (_MARKDOWN_ALIGNMENT[cell.align or "left"] for cell in row)
+                lines.append(f"| {' | '.join(alignments)} |")
+
+        return "\n".join(lines)
+
+    def _html_table_cell(
+        self,
+        cell: types.RichBlockTableCell,
+        *,
+        path: str,
+    ) -> str:
+        if type(cell) is not types.RichBlockTableCell:
+            self._warn(cell, path=path)
+
+            return ""
+
+        if cell.text is None:
+            return ""
+
+        return _tag(
+            "th" if cell.is_header else "td",
+            content=self.text(
+                cell.text,
+                syntax=_Syntax.HTML,
+                path=f"{path}.text",
+            ),
+            attributes={
+                "colspan": cell.colspan if (cell.colspan or 1) > 1 else None,
+                "rowspan": cell.rowspan if (cell.rowspan or 1) > 1 else None,
+                "align": cell.align,
+                "valign": cell.valign,
+            },
         )
