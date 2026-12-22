@@ -22,7 +22,7 @@ from __future__ import annotations as _annotations
 
 import asyncio
 from io import BytesIO
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, BinaryIO, Final, cast
 
 import pytest
 
@@ -33,7 +33,6 @@ from pyrogram.methods.advanced.save_file import SaveFile
 if TYPE_CHECKING:
     from collections.abc import Generator
     from concurrent.futures import Executor
-    from typing import BinaryIO
     from pathlib import Path
 
 _PART_SIZE: Final[int] = 512 * 1024
