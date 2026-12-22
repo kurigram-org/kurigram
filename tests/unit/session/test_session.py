@@ -803,8 +803,8 @@ async def test_a_restart_keeps_the_acks_the_session_still_owes() -> None:
     assert session.pending_acks == {unacked_msg_id}
 
 
-async def test_an_ack_below_the_threshold_is_sent_once_it_has_waited_the_interval() -> None:
-    session = _started_session()
+def _recorded_sends(session: Session) -> list[TLObject]:
+    """Replace `session.send` with one that only records what it is given"""
     sent: list[TLObject] = []
 
     async def send(
@@ -816,24 +816,40 @@ async def test_an_ack_below_the_threshold_is_sent_once_it_has_waited_the_interva
 
     session.send = send
 
-    # A server message identity is odd.
-    owed_msg_id: int = await session.msg_factory.allocate_message_identity() + 1
-    session.pending_acks.add(owed_msg_id)
+    return sent
+
+
+async def _updates_too_long_packet(session: Session) -> bytes:
+    """A content-related server message, which the session owes an ack for"""
+    return await _server_packet(
+        session=session,
+        body=raw.types.UpdatesTooLong(),
+    )
+
+
+async def test_the_acks_leave_once_the_threshold_is_owed() -> None:
+    session = _started_session()
+    sent = _recorded_sends(session)
+
+    for _ in range(Session.ACKS_THRESHOLD - 1):
+        await session.handle_packet(await _updates_too_long_packet(session))
+
+    assert sent == []
+
+    await session.handle_packet(await _updates_too_long_packet(session))
+
+    assert [type(data) for data in sent] == [raw.types.MsgsAck]
+    assert len(sent[0].msg_ids) == Session.ACKS_THRESHOLD
+    assert session.pending_acks == set()
+
+
+async def test_no_ack_is_sent_when_none_is_owed() -> None:
+    session = _started_session()
+    sent = _recorded_sends(session)
 
     await session._send_acks()
 
     assert sent == []
-
-    # As if the ack had been owed for the whole interval.
-    session._acks_owed_since = time.monotonic() - Session.ACKS_INTERVAL
-
-    await session._send_acks()
-
-    assert len(sent) == 1
-    assert isinstance(sent[0], raw.types.MsgsAck)
-    assert sent[0].msg_ids == [owed_msg_id]
-    assert session.pending_acks == set()
-    assert session._acks_owed_since is None
 
 
 async def test_an_ack_queued_while_the_acks_are_on_their_way_stays_owed() -> None:
@@ -843,7 +859,6 @@ async def test_an_ack_queued_while_the_acks_are_on_their_way_stays_owed() -> Non
     late_msg_id: int = await session.msg_factory.allocate_message_identity() + 1
 
     session.pending_acks.add(sent_msg_id)
-    session._acks_owed_since = time.monotonic() - Session.ACKS_INTERVAL
 
     async def send(
         data: TLObject,
@@ -858,28 +873,30 @@ async def test_an_ack_queued_while_the_acks_are_on_their_way_stays_owed() -> Non
     await session._send_acks()
 
     assert session.pending_acks == {late_msg_id}
-    assert session._acks_owed_since is not None
 
 
-async def test_the_ping_task_sends_the_acks_a_quiet_session_owes(
+async def test_the_ping_task_sends_a_single_owed_ack(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Above zero, for the reason `test_the_ping_task_outlives_a_bad_msg_notification_for_its_future_salts` gives.
     monkeypatch.setattr(Session, "PING_INTERVAL", _SHORT_STOP_TIMEOUT / 10)
 
     session = _started_session()
+    sent: list[TLObject] = []
     acked = asyncio.Event()
 
+    # A server message identity is odd.
     owed_msg_id: int = await session.msg_factory.allocate_message_identity() + 1
     session.pending_acks.add(owed_msg_id)
-    session._acks_owed_since = time.monotonic() - Session.ACKS_INTERVAL
 
     async def send(
         data: TLObject,
         wait_response: bool = True,
         timeout: float = Session.WAIT_TIMEOUT,
     ) -> None:
-        if isinstance(data, raw.types.MsgsAck) and data.msg_ids == [owed_msg_id]:
+        sent.append(data)
+
+        if isinstance(data, raw.types.MsgsAck):
             acked.set()
 
     async def update_future_salts() -> None:
@@ -894,6 +911,9 @@ async def test_the_ping_task_sends_the_acks_a_quiet_session_owes(
     session.ping_task_event.set()
     await ping_task
 
+    acks = [data for data in sent if isinstance(data, raw.types.MsgsAck)]
+
+    assert acks == [raw.types.MsgsAck(msg_ids=[owed_msg_id])]
     assert session.pending_acks == set()
 
 
