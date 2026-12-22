@@ -160,10 +160,16 @@ class RichText(Object):
 
         if isinstance(rich_text, raw.types.TextMentionName):
             raw_user = users.get(rich_text.user_id)
+            user: types.User | None = None
+
+            # Telegram answers `userEmpty` for an id with nothing behind it, `utils.parse_messages`
+            #  keeps it in `users`, and `User._parse` raises `EmptyObjectError` on it.
+            if raw_user is not None and not isinstance(raw_user, raw.types.UserEmpty):
+                user = await types.User._parse(client, raw_user)
 
             return RichTextTextMention(
                 text=await RichText._parse(client, rich_text.text, users, chats),
-                user=await types.User._parse(client, raw_user) if raw_user is not None else None,
+                user=user,
             )
 
         if isinstance(rich_text, raw.types.TextSubscript):

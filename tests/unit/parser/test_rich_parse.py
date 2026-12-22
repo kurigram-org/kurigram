@@ -93,6 +93,17 @@ def test_nested_mentions_preserve_users() -> None:
     assert parsed.text[0].text.text.user.id == 42
 
 
+def test_a_mention_of_an_empty_user_has_no_user() -> None:
+    parsed = _parse_block(
+        raw.types.PageBlockParagraph(text=raw.types.TextBold(text=_mention())),
+        users={42: raw.types.UserEmpty(id=42)},
+    )
+
+    assert isinstance(parsed.text.text, types.RichTextTextMention)
+    assert parsed.text.text.text == "Ada"
+    assert parsed.text.text.user is None
+
+
 def test_table_caption_and_cells_preserve_mentions() -> None:
     parsed = _parse_block(
         raw.types.PageBlockTable(
