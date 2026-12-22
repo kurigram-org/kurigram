@@ -117,7 +117,15 @@ def _is_bullet(item: types.RichBlockListItem) -> bool:
 
 
 class RichMessageSerializer:
-    """Serialize a tree with reusable file IDs embedded in media links."""
+    """Serialize a tree, naming each media file by an alias collected in ``media``."""
+
+    def __init__(self) -> None:
+        self._media: dict[str, types.InputRichMessageMedia] = {}
+
+    @property
+    def media(self) -> list[types.InputRichMessageMedia]:
+        """The files behind the ``tg://`` media links of the rendered text, in alias order."""
+        return list(self._media.values())
 
     @staticmethod
     def _warn(
@@ -878,12 +886,17 @@ class RichMessageSerializer:
         path: str,
     ) -> str | None:
         media_types = {
-            types.RichBlockPhoto: ("photo", "photo", "img"),
-            types.RichBlockVideo: ("video", "video", "video"),
-            types.RichBlockAnimation: ("animation", "video", "video"),
-            types.RichBlockAudio: ("audio", "audio", "audio"),
-            types.RichBlockVoiceNote: ("voice_note", "audio", "audio"),
-            types.RichBlockDocument: ("document", "document", "tg-document"),
+            types.RichBlockPhoto: ("photo", "photo", "img", types.InputMediaPhoto),
+            types.RichBlockVideo: ("video", "video", "video", types.InputMediaVideo),
+            types.RichBlockAnimation: ("animation", "video", "video", types.InputMediaAnimation),
+            types.RichBlockAudio: ("audio", "audio", "audio", types.InputMediaAudio),
+            types.RichBlockVoiceNote: ("voice_note", "audio", "audio", types.InputMediaVoiceNote),
+            types.RichBlockDocument: (
+                "document",
+                "document",
+                "tg-document",
+                types.InputMediaDocument,
+            ),
         }
 
         kind = type(node)
@@ -891,10 +904,13 @@ class RichMessageSerializer:
         if kind not in media_types:
             return None
 
-        field, scheme, tag = media_types[kind]
-        file_id: str = getattr(node, field).file_id
+        field, scheme, tag, media_class = media_types[kind]
+        alias = self._alias(
+            getattr(node, field).file_id,
+            media_class=media_class,
+        )
 
-        source = f"tg://{scheme}?id={file_id}"
+        source = f"tg://{scheme}?id={alias}"
         spoiler = getattr(node, "has_spoiler", None)
         caption = self.caption(node.caption, path=f"{path}.caption")
 
@@ -911,6 +927,29 @@ class RichMessageSerializer:
         )
 
         return _tag("figure", content=content + caption) if caption else content
+
+    def _alias(
+        self,
+        file_id: str,
+        *,
+        media_class: type[
+            types.InputMediaAnimation
+            | types.InputMediaAudio
+            | types.InputMediaDocument
+            | types.InputMediaPhoto
+            | types.InputMediaVideo
+            | types.InputMediaVoiceNote
+        ],
+    ) -> str:
+        if file_id not in self._media:
+            input_media = types.InputRichMessageMedia(
+                id=f"media_{len(self._media) + 1}",
+                media=media_class(media=file_id),
+            )
+
+            self._media[file_id] = input_media
+
+        return self._media[file_id].id
 
     def list_block(
         self,

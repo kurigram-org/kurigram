@@ -5,13 +5,18 @@ import warnings
 from datetime import datetime, timezone
 from io import BytesIO
 from types import SimpleNamespace
+from typing import Final
 
 import pytest
 
 from pyrogram import raw, types
+from pyrogram.file_id import FileId, FileType
 from pyrogram.parser.rich_message import UnsupportedRichContentWarning
 
 DOCUMENT_ID = "BQACAgIAAx0CAAGgr9AAAgmPX7b4UxbjNoFEO_L0I4s6wrXNJA8AAgQAA4GkuUm9FFvIaOhXWR4E"
+_PHOTO_ID: Final[str] = (
+    "AgACAgIAAx0CAAGgr9AAAgmZX7b7IPLRl8NcV3EJkzHwI1gwT-oAAq2nMRuBpLlJPJY-URZfhTkgfeqKEAADAQADAgADeQAD_54BAAEeBA"
+)
 
 
 def message(*blocks):
@@ -101,27 +106,21 @@ def test_embedded_media_and_to_input():
         is_rtl=True,
     )
 
-    assert rich.markdown == "![](tg://photo?id=photo-id)"
-    assert rich.html == '<img src="tg://photo?id=photo-id"/>'
+    assert rich.markdown == "![](tg://photo?id=media_1)"
+    assert rich.html == '<img src="tg://photo?id=media_1"/>'
     outgoing = rich.to_input(format="markdown")
 
     assert outgoing.markdown == rich.markdown
-    assert outgoing.media is None
+    assert outgoing.media == [
+        types.InputRichMessageMedia(
+            id="media_1",
+            media=types.InputMediaPhoto(media="photo-id"),
+        ),
+    ]
     assert outgoing.is_rtl is True
 
     with pytest.raises(ValueError):
         rich.to_input(format="invalid")
-
-
-def test_input_document_file_mapping():
-    outgoing = types.InputRichMessage(markdown=f"![](tg://document?id={DOCUMENT_ID})")
-    result = write(outgoing)
-
-    assert isinstance(result, raw.types.InputRichMessageMarkdown)
-    assert isinstance(result.files[0], raw.types.InputRichFileDocument)
-    assert result.files[0].id == "media_1"
-    assert result.files[0].document.id == 5312458109417947140
-    assert write(result)
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"html": "a", "markdown": "b"}, {"html": ""}])
@@ -278,7 +277,7 @@ def test_all_media_with_formatted_captions(cls, field, scheme, tag):
         caption=types.RichBlockCaption(text=types.RichTextBold(text="caption"), credit="author"),
     )
     rich = message(block)
-    media = f'<{tag} src="tg://{scheme}?id=fid"' + ("/>" if tag == "img" else f"></{tag}>")
+    media: str = f'<{tag} src="tg://{scheme}?id=media_1"' + ("/>" if tag == "img" else f"></{tag}>")
 
     assert (
         rich.html
@@ -295,10 +294,10 @@ def test_nested_media_dedup_and_edits_are_not_cached():
         types.RichBlockSlideshow(blocks=[photo]),
     )
 
-    assert rich.markdown.count("tg://photo?id=photo-id") == 3
+    assert rich.markdown.count("tg://photo?id=media_1") == 3
     photo.photo.file_id = "changed"
 
-    assert "tg://photo?id=changed" in rich.to_input().html
+    assert rich.to_input().media[0].media.media == "changed"
     assert "tg-spoiler" in rich.html
 
 
@@ -362,23 +361,9 @@ def test_to_input_document_serializes_at_wire_level():
     decoded = raw.core.TLObject.read(BytesIO(write(outgoing)))
 
     assert decoded.html == '<tg-document src="tg://document?id=media_1"></tg-document>'
-    assert DOCUMENT_ID in rich.html
     assert decoded.rtl
     assert decoded.files[0].id == "media_1"
     assert decoded.files[0].document.id == outgoing.files[0].document.id
-
-
-def test_input_photo_file_mapping():
-    photo_id = "AgACAgIAAx0CAAGgr9AAAgmZX7b7IPLRl8NcV3EJkzHwI1gwT-oAAq2nMRuBpLlJPJY-URZfhTkgfeqKEAADAQADAgADeQAD_54BAAEeBA"
-    result = write(types.InputRichMessage(html=f'<img src="tg://photo?id={photo_id}"/>'))
-
-    assert isinstance(result.files[0], raw.types.InputRichFilePhoto)
-    assert write(result)
-
-
-def test_invalid_file_id_rejected():
-    with pytest.raises(ValueError):
-        write(types.InputRichMessage(html='<img src="tg://photo?id=invalid"/>'))
 
 
 def test_inline_html_in_markdown_protects_literal_markdown():
@@ -506,10 +491,8 @@ def test_received_blocks_with_empty_captions_render_without_them() -> None:
         asyncio.run(types.RichBlock._parse(None, table)),
         asyncio.run(types.RichBlock._parse(None, quote)),
     ]
-    file_id = blocks[0].photo.file_id
-
     assert message(*blocks).markdown == (
-        f"![](tg://photo?id={file_id})\n\n| Status |\n| :--- |\n| Ready |\n\n> Quote"
+        "![](tg://photo?id=media_1)\n\n| Status |\n| :--- |\n| Ready |\n\n> Quote"
     )
 
 
@@ -526,7 +509,8 @@ def test_caption_with_empty_credit_has_no_cite() -> None:
     )
 
     assert (
-        rich.html == '<figure><img src="tg://photo?id=fid"/><figcaption>Rome</figcaption></figure>'
+        rich.html
+        == '<figure><img src="tg://photo?id=media_1"/><figcaption>Rome</figcaption></figure>'
     )
 
 
@@ -741,3 +725,131 @@ def test_list_after_another_block_stays_markdown() -> None:
     )
 
     assert rich.markdown == "intro\n\n- c"
+
+
+def test_to_input_sends_media_through_aliases() -> None:
+    photo = types.RichBlockPhoto(photo=SimpleNamespace(file_id=_PHOTO_ID))
+    document = types.RichBlockDocument(document=SimpleNamespace(file_id=DOCUMENT_ID))
+    rich = message(
+        photo,
+        document,
+        photo,
+    )
+
+    outgoing = rich.to_input()
+
+    assert outgoing.html == (
+        '<img src="tg://photo?id=media_1"/>\n'
+        '<tg-document src="tg://document?id=media_2"></tg-document>\n'
+        '<img src="tg://photo?id=media_1"/>'
+    )
+
+    assert outgoing.media == [
+        types.InputRichMessageMedia(
+            id="media_1",
+            media=types.InputMediaPhoto(media=_PHOTO_ID),
+        ),
+        types.InputRichMessageMedia(
+            id="media_2",
+            media=types.InputMediaDocument(media=DOCUMENT_ID),
+        ),
+    ]
+
+    written = write(outgoing)
+    photo_file = FileId.decode(_PHOTO_ID)
+    document_file = FileId.decode(DOCUMENT_ID)
+
+    assert written.html == outgoing.html
+    assert written.files == [
+        raw.types.InputRichFilePhoto(
+            id="media_1",
+            photo=raw.types.InputPhoto(
+                id=photo_file.media_id,
+                access_hash=photo_file.access_hash,
+                file_reference=photo_file.file_reference,
+            ),
+        ),
+        raw.types.InputRichFileDocument(
+            id="media_2",
+            document=raw.types.InputDocument(
+                id=document_file.media_id,
+                access_hash=document_file.access_hash,
+                file_reference=document_file.file_reference,
+            ),
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("block_class", "field", "file_type", "media_class", "scheme"),
+    [
+        pytest.param(
+            types.RichBlockVideo,
+            "video",
+            FileType.VIDEO,
+            types.InputMediaVideo,
+            "video",
+            id="video",
+        ),
+        pytest.param(
+            types.RichBlockAnimation,
+            "animation",
+            FileType.ANIMATION,
+            types.InputMediaAnimation,
+            "video",
+            id="animation",
+        ),
+        pytest.param(
+            types.RichBlockAudio,
+            "audio",
+            FileType.AUDIO,
+            types.InputMediaAudio,
+            "audio",
+            id="audio",
+        ),
+        pytest.param(
+            types.RichBlockVoiceNote,
+            "voice_note",
+            FileType.VOICE,
+            types.InputMediaVoiceNote,
+            "audio",
+            id="voice-note",
+        ),
+    ],
+)
+def test_to_input_media_keeps_the_file_type(
+    *,
+    block_class: type[types.RichBlock],
+    field: str,
+    file_type: FileType,
+    media_class: type[types.InputMedia],
+    scheme: str,
+) -> None:
+    file_id = FileId(
+        file_type=file_type,
+        dc_id=2,
+        media_id=11,
+        access_hash=22,
+    ).encode()
+
+    block = block_class(**{field: SimpleNamespace(file_id=file_id)})
+    outgoing = message(block).to_input(format="markdown")
+
+    assert outgoing.markdown == f"![](tg://{scheme}?id=media_1)"
+    assert outgoing.media == [
+        types.InputRichMessageMedia(
+            id="media_1",
+            media=media_class(media=file_id),
+        ),
+    ]
+
+    assert write(outgoing).files == [
+        raw.types.InputRichFileDocument(
+            id="media_1",
+            document=raw.types.InputDocument(
+                id=11,
+                access_hash=22,
+                file_reference=b"",
+            ),
+        ),
+    ]

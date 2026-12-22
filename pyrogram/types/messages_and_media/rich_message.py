@@ -56,8 +56,10 @@ class RichMessage(Object):
 
     @property
     def html(self) -> str:
-        """Telegram rich HTML with reusable file IDs embedded in media links.
+        """Telegram rich HTML; each media link names its file by an alias such as ``media_1``.
 
+        Sending the string needs the files behind the aliases, which
+        :meth:`~pyrogram.types.RichMessage.to_input` passes as *media*.
         Unsupported content emits ``pyrogram.parser.UnsupportedRichContentWarning`` and is skipped.
         """
         return RichMessageSerializer().render(self, html=True)
@@ -66,8 +68,8 @@ class RichMessage(Object):
     def markdown(self) -> str:
         """Telegram rich Markdown, with HTML for structures Markdown cannot preserve.
 
-        This differs from Message.text.markdown. Media links embed reusable file IDs
-        which InputRichMessage resolves automatically when sending.
+        This differs from Message.text.markdown. Media links use aliases, as in
+        :attr:`~pyrogram.types.RichMessage.html`.
         """
         return RichMessageSerializer().render(self, html=False)
 
@@ -86,7 +88,11 @@ class RichMessage(Object):
         serializer = RichMessageSerializer()
         content = serializer.render(self, html=format == "html")
 
-        return types.InputRichMessage(**{format: content}, is_rtl=self.is_rtl)
+        return types.InputRichMessage(
+            **{format: content},
+            media=serializer.media or None,
+            is_rtl=self.is_rtl,
+        )
 
     @staticmethod
     async def _parse(
