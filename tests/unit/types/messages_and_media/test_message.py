@@ -257,3 +257,66 @@ async def test_a_reply_to_another_chat_is_fetched_from_that_chat(
 
     assert parsed.reply_to_message is not None
     assert parsed.reply_to_message.id == 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "service"),
+    [
+        pytest.param(
+            raw.types.MessageActionSuggestedPostApproval(),
+            enums.MessageServiceType.SUGGESTED_POST_APPROVED,
+            id="approved",
+        ),
+        pytest.param(
+            raw.types.MessageActionSuggestedPostApproval(rejected=True),
+            enums.MessageServiceType.SUGGESTED_POST_DECLINED,
+            id="declined",
+        ),
+        pytest.param(
+            raw.types.MessageActionSuggestedPostApproval(balance_too_low=True),
+            enums.MessageServiceType.SUGGESTED_POST_APPROVAL_FAILED,
+            id="approval-failed",
+        ),
+        pytest.param(
+            raw.types.MessageActionSuggestedPostSuccess(
+                price=raw.types.StarsAmount(
+                    amount=1,
+                    nanos=0,
+                ),
+            ),
+            enums.MessageServiceType.SUGGESTED_POST_PAID,
+            id="paid",
+        ),
+        pytest.param(
+            raw.types.MessageActionSuggestedPostRefund(),
+            enums.MessageServiceType.SUGGESTED_POST_REFUNDED,
+            id="refunded",
+        ),
+    ],
+)
+async def test_a_suggested_post_without_a_message_id_fetches_nothing(
+    scripted_client: pyrogram.Client,
+    telegram: TelegramDouble,
+    action: raw.base.MessageAction,
+    service: enums.MessageServiceType,
+) -> None:
+    message = raw.types.MessageService(
+        id=10,
+        peer_id=raw.types.PeerUser(user_id=USER_ID),
+        date=DATE,
+        action=action,
+        reply_to=raw.types.MessageReplyHeader(
+            reply_to_peer_id=raw.types.PeerUser(user_id=USER_ID),
+        ),
+    )
+
+    parsed = await types.Message._parse(
+        scripted_client,
+        message,
+        users={USER_ID: _REPLY_SENDER},
+        chats={},
+    )
+
+    assert parsed.service == service
+    assert telegram.queries == []
