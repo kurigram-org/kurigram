@@ -20,9 +20,12 @@
 
 from __future__ import annotations as _annotations
 
-import pytest
+from typing import TYPE_CHECKING
 
 from pyrogram import Client, enums, raw, types, utils
+
+if TYPE_CHECKING:
+    import pytest
 
 
 async def test_parse_text_entities_resolves_a_text_mention_through_the_client(
