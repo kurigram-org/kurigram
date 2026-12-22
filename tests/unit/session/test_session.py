@@ -1226,6 +1226,52 @@ async def test_an_unknown_constructor_under_a_forged_msg_key_fails_no_request() 
     assert not result.event.is_set()
 
 
+async def test_a_readable_answer_beside_an_unreadable_one_leaves_its_request_waiting() -> None:
+    session = _started_session()
+
+    readable_request_id = await session.msg_factory.allocate_message_identity()
+    readable_result = Result()
+    session.results[readable_request_id] = readable_result
+
+    unreadable_request_id = await session.msg_factory.allocate_message_identity()
+    unreadable_result = Result()
+    session.results[unreadable_request_id] = unreadable_result
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+
+    readable_answer = await _written_server_message(
+        session=session,
+        body=Int(raw.types.RpcResult.ID, False) + Long(readable_request_id) + pong.write(),
+    )
+
+    unreadable_answer = await _unreadable_answer(
+        session=session,
+        request_id=unreadable_request_id,
+        in_container=False,
+    )
+
+    container = await _written_server_message(
+        session=session,
+        body=Int(MsgContainer.ID, False) + Int(2) + readable_answer + unreadable_answer,
+    )
+
+    # Before: both requests failed, the readable one naming a constructor its answer
+    #  does not hold.
+    await session.handle_packet(
+        _seal_as_server(
+            container,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    assert not readable_result.event.is_set()
+    assert isinstance(unreadable_result.exception, UnknownConstructorError)
+
+
 async def test_a_bad_msg_notification_answer_is_raised_not_returned() -> None:
     session = _started_session()
     session.connection = AnsweringConnection(

@@ -25,19 +25,26 @@ from io import BytesIO
 from os import urandom
 
 from pyrogram.errors import SecurityCheckMismatch, UnknownConstructorError
-from pyrogram.raw.core import Int, Long, Message, MsgContainer
+from pyrogram.raw.core import Int, Long, Message, MsgContainer, TLObject
 from pyrogram.raw.types import RpcResult
 from . import aes
 
 
 def _answered_request_ids(message: BytesIO) -> list[int]:
-    """The `req_msg_id` of every `rpc_result` in a written `message`, containers included."""
+    """The `req_msg_id` of every unreadable `rpc_result` in a written `message`, containers included."""
     message.read(12)  # msg_id (8), seqno (4)
     body = BytesIO(message.read(Int.read(message)))
     constructor_id = Int.read(body, False)
 
     if constructor_id == RpcResult.ID:
-        return [Long.read(body)]
+        request_id = Long.read(body)
+
+        try:
+            TLObject.read(body)
+        except KeyError:
+            return [request_id]
+
+        return []
 
     if constructor_id != MsgContainer.ID:
         return []
