@@ -111,9 +111,6 @@ class EditInlineText:
             link_preview_options = types.LinkPreviewOptions(is_disabled=disable_web_page_preview)
 
         unpacked = utils.unpack_inline_message_id(inline_message_id)
-        dc_id = unpacked.dc_id
-
-        session = await self.get_session(dc_id, is_media=True)
 
         message = ""
         _entities = None
@@ -128,7 +125,7 @@ class EditInlineText:
         else:
             raise ValueError("Either text or rich_message must be specified")
 
-        return await session.invoke(
+        return await self._invoke_in_dc(
             raw.functions.messages.EditInlineBotMessage(
                 id=unpacked,
                 no_webpage=getattr(link_preview_options, "is_disabled", None),
@@ -137,5 +134,5 @@ class EditInlineText:
                 entities=_entities,
                 rich_message=input_rich_message,
             ),
-            sleep_threshold=self.sleep_threshold,
+            dc_id=unpacked.dc_id,
         )

@@ -207,9 +207,6 @@ class EditInlineMedia:
                 media = utils.get_input_media_from_file_id(media.media, FileType.DOCUMENT)
 
         unpacked = utils.unpack_inline_message_id(inline_message_id)
-        dc_id = unpacked.dc_id
-
-        session = await self.get_session(dc_id, is_media=True)
 
         if is_uploaded_file:
             uploaded_media = await self.invoke(
@@ -240,7 +237,7 @@ class EditInlineMedia:
 
         for i in range(self.MAX_RETRIES):
             try:
-                return await session.invoke(
+                return await self._invoke_in_dc(
                     raw.functions.messages.EditInlineBotMessage(
                         id=unpacked,
                         media=actual_media,
@@ -249,7 +246,7 @@ class EditInlineMedia:
                             self, caption, parse_mode, caption_entities
                         ),
                     ),
-                    sleep_threshold=self.sleep_threshold,
+                    dc_id=unpacked.dc_id,
                 )
             except RPCError as e:
                 if i == self.MAX_RETRIES - 1:

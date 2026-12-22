@@ -28,6 +28,7 @@ from pyrogram import raw
 
 if TYPE_CHECKING:
     from pyrogram.raw.core import ReturnType, TLObject
+    from pyrogram.session import Session
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +107,39 @@ class Invoke:
         if self.takeout_id:
             query = raw.functions.InvokeWithTakeout(takeout_id=self.takeout_id, query=query)
 
-        r = await session.invoke(
+        return await self._invoke_session(
+            session,
+            query=query,
+            retries=retries,
+            timeout=timeout,
+            sleep_threshold=sleep_threshold,
+            retry_delay=retry_delay,
+        )
+
+    async def _invoke_in_dc(
+        self: pyrogram.Client,
+        query: TLObject[ReturnType],
+        *,
+        dc_id: int,
+    ) -> ReturnType:
+        session = await self.get_session(dc_id, is_media=True)
+
+        return await self._invoke_session(
+            session,
+            query=query,
+        )
+
+    async def _invoke_session(
+        self: pyrogram.Client,
+        session: Session,
+        *,
+        query: TLObject[ReturnType],
+        retries: int | None = None,
+        timeout: float | None = None,
+        sleep_threshold: float | None = None,
+        retry_delay: float | None = None,
+    ) -> ReturnType:
+        response = await session.invoke(
             query=query,
             retries=retries or self.retries,
             timeout=timeout if timeout is not None else self.timeout,
@@ -116,7 +149,7 @@ class Invoke:
             retry_delay=retry_delay if retry_delay is not None else self.retry_delay,
         )
 
-        await self.fetch_peers(getattr(r, "users", None) or [])
-        await self.fetch_peers(getattr(r, "chats", None) or [])
+        await self.fetch_peers(getattr(response, "users", None) or [])
+        await self.fetch_peers(getattr(response, "chats", None) or [])
 
-        return r
+        return response

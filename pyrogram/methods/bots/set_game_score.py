@@ -84,11 +84,8 @@ class SetGameScore:
         """
         if inline_message_id is not None:
             unpacked = utils.unpack_inline_message_id(inline_message_id)
-            dc_id = unpacked.dc_id
 
-            session = await self.get_session(dc_id, is_media=True)
-
-            r = await session.invoke(
+            response = await self._invoke_in_dc(
                 raw.functions.messages.SetInlineGameScore(
                     id=unpacked,
                     user_id=await self.resolve_peer(user_id),
@@ -96,13 +93,13 @@ class SetGameScore:
                     edit_message=not disable_edit_message,
                     force=force,
                 ),
-                sleep_threshold=self.sleep_threshold,
+                dc_id=unpacked.dc_id,
             )
         else:
             if chat_id is None or message_id is None:
                 raise ValueError("chat_id and message_id are required")
 
-            r = await self.invoke(
+            response = await self.invoke(
                 raw.functions.messages.SetGameScore(
                     peer=await self.resolve_peer(chat_id),
                     id=message_id,
@@ -115,7 +112,7 @@ class SetGameScore:
 
         messages = await utils.parse_messages(
             client=self,
-            messages=r,
+            messages=response,
         )
 
         return next(iter(messages), True)
