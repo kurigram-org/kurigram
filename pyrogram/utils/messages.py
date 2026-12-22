@@ -20,11 +20,78 @@
 
 from __future__ import annotations as _annotations
 
+import logging
+
 import pyrogram
 from pyrogram import enums, raw, types
+from pyrogram.errors import ChannelInvalid, ChannelPrivate, MessageIdsEmpty
 
 from .peers import get_channel_id, get_peer_id, get_raw_peer_id
 from .text import parse_text_entities
+
+log = logging.getLogger(__name__)
+
+
+async def _fetch_reply(
+    client: pyrogram.Client,
+    *,
+    reply_header: raw.types.MessageReplyHeader,
+    chat_id: int,
+    replies: int,
+) -> types.Message | None:
+    reply_chat_id = (
+        get_peer_id(reply_header.reply_to_peer_id) if reply_header.reply_to_peer_id else chat_id
+    )
+
+    try:
+        return await client.get_messages(
+            chat_id=reply_chat_id,
+            message_ids=reply_header.reply_to_msg_id,
+            replies=replies - 1,
+        )
+    # A reply in a chat the user cannot read leaves only that message without it,
+    #  as `Message._parse` does for a single message.
+    except (ChannelPrivate, ChannelInvalid, MessageIdsEmpty) as e:
+        log.debug(
+            "Reply %s in chat %s not fetched: %s",
+            reply_header.reply_to_msg_id,
+            reply_chat_id,
+            e,
+        )
+
+        return None
+
+
+async def _fetch_replies(
+    client: pyrogram.Client,
+    *,
+    messages_with_replies: dict[int, raw.types.MessageReplyHeader],
+    chat_id: int,
+    replies: int,
+) -> list[types.Message]:
+    is_all_replies_in_same_chat = not any(
+        reply_header.reply_to_peer_id for reply_header in messages_with_replies.values()
+    )
+
+    if is_all_replies_in_same_chat:
+        return await client.get_messages(
+            chat_id=chat_id,
+            message_ids=list(messages_with_replies.keys()),
+            reply=True,
+            replies=replies - 1,
+        )
+
+    fetched_replies = [
+        await _fetch_reply(
+            client=client,
+            reply_header=reply_header,
+            chat_id=chat_id,
+            replies=replies,
+        )
+        for reply_header in messages_with_replies.values()
+    ]
+
+    return [reply for reply in fetched_replies if reply is not None]
 
 
 async def parse_messages(
@@ -88,29 +155,12 @@ async def parse_messages(
                     0,
                 )
 
-                is_all_replies_in_same_chat = not any(
-                    m.reply_to_peer_id for m in messages_with_replies.values()
+                reply_messages = await _fetch_replies(
+                    client=client,
+                    messages_with_replies=messages_with_replies,
+                    chat_id=chat_id,
+                    replies=replies,
                 )
-                reply_messages: list[types.Message] = []
-
-                if is_all_replies_in_same_chat:
-                    reply_messages = await client.get_messages(
-                        chat_id=chat_id,
-                        message_ids=list(messages_with_replies.keys()),
-                        reply=True,
-                        replies=replies - 1,
-                    )
-                else:
-                    for reply_header in messages_with_replies.values():
-                        reply_messages.append(
-                            await client.get_messages(
-                                chat_id=get_peer_id(reply_header.reply_to_peer_id)
-                                if getattr(reply_header, "reply_to_peer_id", None)
-                                else chat_id,
-                                message_ids=reply_header.reply_to_msg_id,
-                                replies=replies - 1,
-                            )
-                        )
 
                 for message in parsed_messages:
                     reply_to = messages_with_replies.get(message.id, None)

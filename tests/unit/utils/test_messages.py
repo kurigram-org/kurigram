@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from pyrogram import raw, utils
+from pyrogram.errors import ChannelPrivate
 
 if TYPE_CHECKING:
     from pyrogram import Client
@@ -105,3 +106,24 @@ async def test_a_reply_in_the_same_chat_is_fetched(
 
     assert parsed[0].reply_to_message is not None
     assert parsed[0].reply_to_message.id == 5
+
+
+@pytest.mark.asyncio
+async def test_a_reply_in_a_private_channel_leaves_the_rest_of_the_batch(
+    offline_client: Client,
+    telegram: TelegramDouble,
+) -> None:
+    telegram.answer = ChannelPrivate()
+
+    header = raw.types.MessageReplyHeader(
+        reply_to_peer_id=raw.types.PeerChannel(channel_id=_CHANNEL.id),
+        reply_to_msg_id=5,
+    )
+
+    parsed = await utils.parse_messages(
+        client=offline_client,
+        messages=_batch([_message(10, reply_to=header), _message(11)]),
+    )
+
+    assert [message.id for message in parsed] == [10, 11]
+    assert parsed[0].reply_to_message is None
