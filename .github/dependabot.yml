@@ -16,6 +16,14 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      uv-minor-patch:
+        patterns:
+          - "*"
+
+        update-types:
+          - minor
+          - patch
 
     # The `>=` floors in `pyproject.toml` are measured by hand and checked by `test-floor`.
     #  The default `auto` treats the project as an app whenever its `description` differs
