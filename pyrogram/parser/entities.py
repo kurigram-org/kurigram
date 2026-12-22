@@ -50,7 +50,9 @@ BLOCKQUOTE_MARKER: Final[str] = ">"
 BLOCKQUOTE_EXPANDABLE_MARKER: Final[str] = "**>"
 BLOCKQUOTE_EXPANDABLE_END: Final[str] = "||"
 
-_MENTION_URL_RE: Final[re.Pattern[str]] = re.compile(re.escape(_MENTION_URL) + r"\d+")
+# TDLib's `to_integer_safe` takes only the digits an integer prints back as, so no sign
+#  and no leading zero, and `UserId::is_valid` refuses 0. `int()` would also take `\u0663`.
+_USER_ID_RE: Final[re.Pattern[str]] = re.compile(r"[1-9][0-9]*")
 
 # `r` is relative; otherwise an optional day of week, an optional date in one of two widths
 #  and an optional time in one of two widths.
@@ -68,6 +70,40 @@ class Insertion:
 def _link_url(attributes: dict[str, str]) -> str:
     """The `href` an anchor carries, empty where it carries none."""
     return attributes.get("href", "")
+
+
+def _link_user_id(url: str) -> int:
+    """The user a `tg://user?id=` link names, 0 where it names none.
+
+    Port of TDLib's `LinkManager::get_link_user_id`, so a link Telegram apps open as a
+    mention is a mention here:
+    https://github.com/tdlib/td/blob/03220f6b3043c6fd7785fbf0901d63f19ad19974/td/telegram/LinkManager.cpp#L4933-L4973
+    """
+    url = url.lower()
+
+    if not url.startswith("tg:"):
+        return 0
+
+    address = url.removeprefix("tg:").removeprefix("//")
+    host, separator, query = address.partition("?")
+
+    if not separator or host not in ("user", "user/"):
+        return 0
+
+    query, _, _ = query.partition("#")
+
+    for parameter in query.split("&"):
+        key, _, value = parameter.partition("=")
+
+        if key != "id":
+            continue
+
+        if not _USER_ID_RE.fullmatch(value):
+            return 0
+
+        return int(value)
+
+    return 0
 
 
 def valid_date_time_format(date_time_format: str) -> bool:
@@ -285,10 +321,10 @@ class _MentionSpec(_TextLinkSpec):
         *,
         attributes: dict[str, str],
     ) -> bool:
-        return tag in self.html_tags and bool(_MENTION_URL_RE.fullmatch(_link_url(attributes)))
+        return tag in self.html_tags and _link_user_id(_link_url(attributes)) != 0
 
     def raw_arguments(self, attributes: dict[str, str]) -> _EntityArgumentsType:
-        return {"user_id": int(_link_url(attributes).removeprefix(_MENTION_URL))}
+        return {"user_id": _link_user_id(_link_url(attributes))}
 
     def html_open(self, entity: types.MessageEntity) -> str:
         return f'<a href="{_MENTION_URL}{entity.user.id}">'

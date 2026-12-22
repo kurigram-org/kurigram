@@ -438,7 +438,7 @@ def test_html_unparse_takes_entities_positionally() -> None:
 
 
 # The parse side. `HTML.parse` needs a client only to resolve a `tg://user` mention,
-#  so every test past the two mention tests passes `None`.
+#  so every test past the mention tests passes `None`.
 
 
 async def test_html_parse_resolves_a_mention_through_the_client(
@@ -500,6 +500,77 @@ async def test_html_parse_drops_a_mention_the_client_cannot_resolve(
             pyrogram.raw.types.MessageEntityBold(
                 offset=2,
                 length=1,
+            )
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        pytest.param("tg://user?id=123", id="canonical"),
+        pytest.param("tg://user?id=123&amp;x=1", id="extra-parameter"),
+        pytest.param("tg://user?x=1&amp;id=123", id="id-not-first"),
+        pytest.param("TG://USER?ID=123", id="upper-case"),
+        pytest.param("tg:user?id=123", id="no-slashes"),
+        pytest.param("tg://user/?id=123#x", id="trailing-slash-and-fragment"),
+    ],
+)
+async def test_html_parse_reads_a_mention_link_as_tdlib_does(
+    monkeypatch: pytest.MonkeyPatch,
+    href: str,
+) -> None:
+    client = pyrogram.Client(
+        name="html_parse_mention",
+        in_memory=True,
+    )
+
+    async def resolve_peer(peer_id: int) -> pyrogram.raw.types.InputPeerUser:
+        return pyrogram.raw.types.InputPeerUser(
+            user_id=peer_id,
+            access_hash=456,
+        )
+
+    monkeypatch.setattr(client, "resolve_peer", resolve_peer)
+
+    parsed = await HTML(client).parse(f'<a href="{href}">x</a>')
+
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
+        repr(
+            pyrogram.raw.types.InputMessageEntityMentionName(
+                offset=0,
+                length=1,
+                user_id=pyrogram.raw.types.InputPeerUser(
+                    user_id=123,
+                    access_hash=456,
+                ),
+            )
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        pytest.param("tg://user?id=123abc", id="id-with-letters"),
+        pytest.param("tg://user?id=", id="empty-id"),
+        pytest.param("tg://user?id=0123", id="leading-zero"),
+        pytest.param("tg://user?id=0", id="zero"),
+        pytest.param("tg://user?id=\u0661\u0662\u0663", id="non-ascii-digits"),
+        pytest.param("tg://users?id=123", id="other-host"),
+        pytest.param("tg://user#?id=123", id="query-in-fragment"),
+        pytest.param("https://t.me/user?id=123", id="other-scheme"),
+    ],
+)
+async def test_html_parse_keeps_a_link_naming_no_user_a_text_link(href: str) -> None:
+    parsed = await HTML(None).parse(f'<a href="{href}">x</a>')
+
+    assert [repr(entity) for entity in parsed["entities"] or []] == [
+        repr(
+            pyrogram.raw.types.MessageEntityTextUrl(
+                offset=0,
+                length=1,
+                url=href,
             )
         ),
     ]
