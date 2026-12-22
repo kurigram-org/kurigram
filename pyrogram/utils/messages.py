@@ -68,7 +68,7 @@ async def _fetch_replies(
     messages_with_replies: dict[int, raw.types.MessageReplyHeader],
     chat_id: int,
     replies: int,
-) -> dict[int, types.Message]:
+) -> dict[int, types.Message | None]:
     if not messages_with_replies:
         return {}
 
@@ -92,20 +92,15 @@ async def _fetch_replies(
             if reply_header.reply_to_msg_id in replies_by_id
         }
 
-    reply_messages: dict[int, types.Message] = {}
-
-    for message_id, reply_header in messages_with_replies.items():
-        reply = await _fetch_reply(
+    return {
+        message_id: await _fetch_reply(
             client=client,
             reply_header=reply_header,
             chat_id=chat_id,
             replies=replies,
         )
-
-        if reply is not None:
-            reply_messages[message_id] = reply
-
-    return reply_messages
+        for message_id, reply_header in messages_with_replies.items()
+    }
 
 
 async def parse_messages(
