@@ -45,7 +45,7 @@ class _BridgedAsyncGenerator:
 
     def __init__(
         self,
-        agen: AsyncGenerator[Any, None],
+        agen: AsyncGenerator[Any],
         *,
         loop: asyncio.AbstractEventLoop,
     ) -> None:
