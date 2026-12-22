@@ -53,8 +53,7 @@ class ChatJoinResult(Object):
 
             return ChatJoinResultGuardBotApprovalRequired(
                 bot=await types.User._parse_by_id(client, users, result.bot_id),
-                url=result.webview.url,
-                query_id=str(result.webview.query_id) if result.webview.query_id else None,
+                query_id=str(result.query_id),
             )
 
 
@@ -90,20 +89,21 @@ class ChatJoinResultGuardBotApprovalRequired(ChatJoinResult):
 
     Parameters:
         bot (:obj:`~pyrogram.types.User`):
-            Information about the joined chat.
-
-        url (``str``):
-            The URL of the Web App to open.
+            The guard bot that has to approve the join.
 
         query_id (``str``):
             Unique identifier of the join request.
     """
 
-    def __init__(self, *, bot: types.User, url: str, query_id: str):
+    def __init__(
+        self,
+        *,
+        bot: types.User,
+        query_id: str,
+    ) -> None:
         super().__init__()
 
         self.bot = bot
-        self.url = url
         self.query_id = query_id
 
 
