@@ -1126,6 +1126,37 @@ def test_markdown_warns_once_per_unsupported_node(*, block: types.RichBlock) -> 
             '<table><tr><th>h</th></tr><tr><td valign="middle">c</td></tr></table>',
             id="middle-aligned-cell",
         ),
+        pytest.param(
+            [
+                [
+                    types.RichBlockTableCell(
+                        text="h",
+                        is_header=True,
+                    ),
+                ],
+                [
+                    types.RichBlockTableCell(
+                        text="c",
+                        align="center",
+                    ),
+                ],
+            ],
+            '<table><tr><th>h</th></tr><tr><td align="center">c</td></tr></table>',
+            id="body-cell-aligned-unlike-its-header",
+        ),
+        pytest.param(
+            [
+                [
+                    types.RichBlockTableCell(
+                        text="h",
+                        is_header=True,
+                    ),
+                ],
+                [types.RichBlockTableCell(text=types.RichTextCode(text="a\nb"))],
+            ],
+            "<table><tr><th>h</th></tr><tr><td><code>a\nb</code></td></tr></table>",
+            id="code-cell-with-a-newline",
+        ),
     ],
 )
 def test_markdown_keeps_a_table_markdown_cannot_say_as_html(
@@ -1148,6 +1179,35 @@ def test_a_heading_larger_than_six_is_rejected() -> None:
 
     with pytest.raises(ValueError, match="between 1 and 6"):
         _ = rich.markdown
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        pytest.param(
+            types.RichBlockBlockQuotation(
+                blocks=[types.RichBlockParagraph(text="q")],
+                credit="Ann",
+            ),
+            "<blockquote><p>q</p><cite>Ann</cite></blockquote>",
+            id="quote-with-credit",
+        ),
+        pytest.param(
+            types.RichBlockPhoto(
+                photo=SimpleNamespace(file_id="fid"),
+                has_spoiler=True,
+            ),
+            '<img src="tg://photo?id=media_1" tg-spoiler/>',
+            id="spoiler-photo-without-caption",
+        ),
+    ],
+)
+def test_markdown_keeps_a_block_markdown_cannot_say_as_html(
+    *,
+    block: types.RichBlock,
+    expected: str,
+) -> None:
+    assert _message([block]).markdown == expected
 
 
 async def test_an_ordered_item_without_a_label_is_a_plain_list_item() -> None:
