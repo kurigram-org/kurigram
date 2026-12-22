@@ -101,6 +101,36 @@ def get_peer_id(peer: raw.base.Peer | raw.base.InputPeer | raw.base.RequestedPee
     raise ValueError(f"Peer type invalid: {peer}")
 
 
+# Calls naming a channel or a user (`channels.getChannels`, `users.getFullUser`) take `InputChannel`
+#  and `InputUser`, whose from-message constructors differ from the `InputPeer` ones the message
+#  cache resolves to.
+#  https://core.telegram.org/constructor/inputChannelFromMessage
+def get_input_channel(
+    peer: raw.types.InputPeerChannel | raw.types.InputPeerChannelFromMessage,
+) -> raw.types.InputPeerChannel | raw.types.InputChannelFromMessage:
+    if isinstance(peer, raw.types.InputPeerChannel):
+        return peer
+
+    return raw.types.InputChannelFromMessage(
+        peer=peer.peer,
+        msg_id=peer.msg_id,
+        channel_id=peer.channel_id,
+    )
+
+
+def get_input_user(
+    peer: raw.types.InputPeerUser | raw.types.InputPeerSelf | raw.types.InputPeerUserFromMessage,
+) -> raw.types.InputPeerUser | raw.types.InputPeerSelf | raw.types.InputUserFromMessage:
+    if not isinstance(peer, raw.types.InputPeerUserFromMessage):
+        return peer
+
+    return raw.types.InputUserFromMessage(
+        peer=peer.peer,
+        msg_id=peer.msg_id,
+        user_id=peer.user_id,
+    )
+
+
 def get_peer_type(peer_id: int) -> str:
     if peer_id < 0:
         if -MAX_CHAT_ID <= peer_id:

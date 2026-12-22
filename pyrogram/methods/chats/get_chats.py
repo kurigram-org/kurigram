@@ -36,35 +36,6 @@ if TYPE_CHECKING:
 _SELF: Final[int] = 0
 
 
-# `channels.getChannels` and `users.getUsers` take `InputChannel` and `InputUser`, whose
-#  from-message constructors differ from the `InputPeer` ones the message cache resolves to.
-#  https://core.telegram.org/constructor/inputChannelFromMessage
-def _as_input_channel(
-    peer: raw.types.InputPeerChannel | raw.types.InputPeerChannelFromMessage,
-) -> raw.types.InputPeerChannel | raw.types.InputChannelFromMessage:
-    if isinstance(peer, raw.types.InputPeerChannel):
-        return peer
-
-    return raw.types.InputChannelFromMessage(
-        peer=peer.peer,
-        msg_id=peer.msg_id,
-        channel_id=peer.channel_id,
-    )
-
-
-def _as_input_user(
-    peer: raw.types.InputPeerUser | raw.types.InputPeerSelf | raw.types.InputPeerUserFromMessage,
-) -> raw.types.InputPeerUser | raw.types.InputPeerSelf | raw.types.InputUserFromMessage:
-    if not isinstance(peer, raw.types.InputPeerUserFromMessage):
-        return peer
-
-    return raw.types.InputUserFromMessage(
-        peer=peer.peer,
-        msg_id=peer.msg_id,
-        user_id=peer.user_id,
-    )
-
-
 async def _fetch_channels(
     client: pyrogram.Client,
     *,
@@ -109,7 +80,7 @@ async def _fetch_raw_chats(
         _fetch_channels(
             client,
             channels=[
-                _as_input_channel(peer)
+                utils.get_input_channel(peer)
                 for peer in peers
                 if isinstance(
                     peer,
@@ -123,7 +94,7 @@ async def _fetch_raw_chats(
         _fetch_users(
             client,
             users=[
-                _as_input_user(peer)
+                utils.get_input_user(peer)
                 for peer in peers
                 if isinstance(
                     peer,

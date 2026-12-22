@@ -91,11 +91,22 @@ class GetChat:
 
         peer = await self.resolve_peer(chat_id)
 
-        if isinstance(peer, raw.types.InputPeerChannel):
-            r = await self.invoke(raw.functions.channels.GetFullChannel(channel=peer))
-        elif isinstance(peer, (raw.types.InputPeerUser, raw.types.InputPeerSelf)):
-            r = await self.invoke(raw.functions.users.GetFullUser(id=peer))
+        if isinstance(peer, (raw.types.InputPeerChannel, raw.types.InputPeerChannelFromMessage)):
+            chat_full = await self.invoke(
+                raw.functions.channels.GetFullChannel(channel=utils.get_input_channel(peer))
+            )
+        elif isinstance(
+            peer,
+            (
+                raw.types.InputPeerUser,
+                raw.types.InputPeerSelf,
+                raw.types.InputPeerUserFromMessage,
+            ),
+        ):
+            chat_full = await self.invoke(
+                raw.functions.users.GetFullUser(id=utils.get_input_user(peer))
+            )
         else:
-            r = await self.invoke(raw.functions.messages.GetFullChat(chat_id=peer.chat_id))
+            chat_full = await self.invoke(raw.functions.messages.GetFullChat(chat_id=peer.chat_id))
 
-        return await types.Chat._parse_full(self, r)
+        return await types.Chat._parse_full(self, chat_full)

@@ -157,3 +157,54 @@ async def test_full_information_is_asked_for_one_chat_at_a_time(
     answer = await FullAnswerer(peer).get_chat("chat")
 
     assert type(answer) is query_type
+
+
+@pytest.mark.parametrize(
+    ("peer", "expected"),
+    [
+        pytest.param(
+            raw.types.InputPeerChannelFromMessage(
+                peer=raw.types.InputPeerChat(chat_id=1),
+                msg_id=2,
+                channel_id=_CHANNEL_ID,
+            ),
+            raw.functions.channels.GetFullChannel(
+                channel=raw.types.InputChannelFromMessage(
+                    peer=raw.types.InputPeerChat(chat_id=1),
+                    msg_id=2,
+                    channel_id=_CHANNEL_ID,
+                ),
+            ),
+            id="channel-from-message",
+        ),
+        pytest.param(
+            raw.types.InputPeerUserFromMessage(
+                peer=raw.types.InputPeerChat(chat_id=1),
+                msg_id=2,
+                user_id=7,
+            ),
+            raw.functions.users.GetFullUser(
+                id=raw.types.InputUserFromMessage(
+                    peer=raw.types.InputPeerChat(chat_id=1),
+                    msg_id=2,
+                    user_id=7,
+                ),
+            ),
+            id="user-from-message",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_full_information_of_a_peer_met_in_a_message(
+    monkeypatch: pytest.MonkeyPatch,
+    peer: raw.base.InputPeer,
+    expected: raw.core.TLObject,
+) -> None:
+    # A peer known only from a message resolves to its `InputPeer...FromMessage` form, which the
+    #  full calls do not take: they want `InputChannel` and `InputUser`. Sending it as is fell into
+    #  the basic group branch and crashed on `peer.chat_id`.
+    monkeypatch.setattr(Chat, "_parse_full", answer_unparsed)
+
+    answer = await FullAnswerer(peer).get_chat("chat")
+
+    assert answer.write() == expected.write()
