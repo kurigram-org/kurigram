@@ -65,6 +65,7 @@ class UnpinChatMessage:
                         channel=utils.get_input_user_or_channel(peer)
                     )
                 )
+
                 message_id = full.full_chat.pinned_msg_id
             elif isinstance(peer, raw.types.InputPeerChat):
                 full = await self.invoke(raw.functions.messages.GetFullChat(chat_id=peer.chat_id))
@@ -73,6 +74,7 @@ class UnpinChatMessage:
                 full = await self.invoke(
                     raw.functions.users.GetFullUser(id=utils.get_input_user_or_channel(peer))
                 )
+
                 message_id = full.full_user.pinned_msg_id
 
             if not message_id:

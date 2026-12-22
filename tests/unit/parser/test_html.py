@@ -20,11 +20,19 @@
 
 from __future__ import annotations as _annotations
 
+from typing import Final
+
 import pytest
 
 import pyrogram
 from pyrogram import raw
 from pyrogram.parser.html import HTML
+
+# The supergroup a `min` peer was seen in.
+_SEEN_IN: Final[raw.types.InputPeerChannel] = raw.types.InputPeerChannel(
+    channel_id=5,
+    access_hash=55,
+)
 
 
 # expected: the expected unparsed HTML
@@ -259,31 +267,45 @@ class FakeClient:
     """Resolves every id to one fixed peer."""
 
     def __init__(self, peer: raw.base.InputPeer) -> None:
-        self.peer = peer
+        self._peer = peer
 
     async def resolve_peer(self, peer_id: int) -> raw.base.InputPeer:
-        return self.peer
-
-
-_SEEN_IN = raw.types.InputPeerChannel(channel_id=5, access_hash=55)
+        return self._peer
 
 
 @pytest.mark.parametrize(
     ("peer", "expected"),
     [
-        (
-            raw.types.InputPeerUser(user_id=42, access_hash=7),
-            raw.types.InputUser(user_id=42, access_hash=7),
+        pytest.param(
+            raw.types.InputPeerUser(
+                user_id=42,
+                access_hash=7,
+            ),
+            raw.types.InputUser(
+                user_id=42,
+                access_hash=7,
+            ),
+            id="user",
         ),
         # A `min` user, which `resolve_peer` addresses through a message it was seen in.
-        (
-            raw.types.InputPeerUserFromMessage(peer=_SEEN_IN, msg_id=3, user_id=42),
-            raw.types.InputUserFromMessage(peer=_SEEN_IN, msg_id=3, user_id=42),
+        pytest.param(
+            raw.types.InputPeerUserFromMessage(
+                peer=_SEEN_IN,
+                msg_id=3,
+                user_id=42,
+            ),
+            raw.types.InputUserFromMessage(
+                peer=_SEEN_IN,
+                msg_id=3,
+                user_id=42,
+            ),
+            id="min-user",
         ),
     ],
 )
 async def test_html_parse_text_mention_gets_an_input_user(
-    peer: raw.base.InputPeer, expected: raw.base.InputUser
+    peer: raw.base.InputPeer,
+    expected: raw.base.InputUser,
 ) -> None:
     parsed = await HTML(FakeClient(peer)).parse('<a href="tg://user?id=42">Dan</a>')
 

@@ -116,7 +116,8 @@ class EditStoryPrivacy:
                     if isinstance(peer, utils.PEERS_WITH_A_USER_ID):
                         _allowed_users.append(utils.get_input_user_or_channel(peer))
                     elif isinstance(
-                        peer, (raw.types.InputPeerChat, *utils.PEERS_WITH_A_CHANNEL_ID)
+                        peer,
+                        (raw.types.InputPeerChat, *utils.PEERS_WITH_A_CHANNEL_ID),
                     ):
                         _allowed_chats.append(utils.get_raw_peer_id(peer))
 

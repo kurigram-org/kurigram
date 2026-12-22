@@ -64,7 +64,8 @@ class SetAdministratorTitle:
         r = (
             await self.invoke(
                 raw.functions.channels.GetParticipant(
-                    channel=utils.get_input_user_or_channel(chat_id), participant=user_id
+                    channel=utils.get_input_user_or_channel(chat_id),
+                    participant=user_id,
                 )
             )
         ).participant

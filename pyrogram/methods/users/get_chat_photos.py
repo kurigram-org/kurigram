@@ -29,7 +29,11 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
 
-def _access_hash_in(peers: list[raw.base.User] | list[raw.base.Chat], peer_id: int | None) -> int:
+def _access_hash_in(
+    peers: list[raw.base.User] | list[raw.base.Chat],
+    *,
+    peer_id: int | None,
+) -> int:
     """Get the `access_hash` an answer's `users` or `chats` carries for `peer_id`, `0` if none."""
     for peer in peers:
         if (
@@ -144,7 +148,7 @@ class GetChatPhotos:
             )
 
             if isinstance(peer, raw.types.InputPeerChannelFromMessage):
-                peer_access_hash = _access_hash_in(r.chats, peer_id)
+                peer_access_hash = _access_hash_in(r.chats, peer_id=peer_id)
 
             if not isinstance(r.full_chat.chat_photo, raw.types.PhotoEmpty):
                 current_photo = await types.ChatPhoto._parse(
@@ -202,8 +206,11 @@ class GetChatPhotos:
                     )
                 )
 
-                if isinstance(peer, raw.types.InputPeerUserFromMessage):
-                    peer_access_hash = _access_hash_in(r.users, peer_id) or peer_access_hash
+                peer_access_hash = (
+                    _access_hash_in(r.users, peer_id=peer_id) or peer_access_hash
+                    if isinstance(peer, raw.types.InputPeerUserFromMessage)
+                    else peer_access_hash
+                )
 
                 photos = [
                     await types.ChatPhoto._parse(

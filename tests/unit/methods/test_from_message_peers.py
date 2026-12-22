@@ -50,19 +50,35 @@ _CHANNEL_ID: Final[int] = utils.get_channel_id(_CHANNEL)
 _BASIC_GROUP_ID: Final[int] = -_BASIC_GROUP
 
 # The supergroup both peers were seen in.
-_SEEN_IN: Final = raw.types.InputPeerChannel(channel_id=_GROUP, access_hash=555)
+_SEEN_IN: Final[raw.types.InputPeerChannel] = raw.types.InputPeerChannel(
+    channel_id=_GROUP,
+    access_hash=555,
+)
 
 _PEERS: Final[dict[int, raw.base.InputPeer]] = {
-    _USER: raw.types.InputPeerUserFromMessage(peer=_SEEN_IN, msg_id=10, user_id=_USER),
+    _USER: raw.types.InputPeerUserFromMessage(
+        peer=_SEEN_IN,
+        msg_id=10,
+        user_id=_USER,
+    ),
     _CHANNEL_ID: raw.types.InputPeerChannelFromMessage(
-        peer=_SEEN_IN, msg_id=10, channel_id=_CHANNEL
+        peer=_SEEN_IN,
+        msg_id=10,
+        channel_id=_CHANNEL,
     ),
     _BASIC_GROUP_ID: raw.types.InputPeerChat(chat_id=_BASIC_GROUP),
 }
 
-_INPUT_USER: Final = raw.types.InputUserFromMessage(peer=_SEEN_IN, msg_id=10, user_id=_USER)
-_INPUT_CHANNEL: Final = raw.types.InputChannelFromMessage(
-    peer=_SEEN_IN, msg_id=10, channel_id=_CHANNEL
+_INPUT_USER: Final[raw.types.InputUserFromMessage] = raw.types.InputUserFromMessage(
+    peer=_SEEN_IN,
+    msg_id=10,
+    user_id=_USER,
+)
+
+_INPUT_CHANNEL: Final[raw.types.InputChannelFromMessage] = raw.types.InputChannelFromMessage(
+    peer=_SEEN_IN,
+    msg_id=10,
+    channel_id=_CHANNEL,
 )
 
 # `chats:Vector<long>` in the schema: the bare ids, whatever form the peer was resolved in.
@@ -75,7 +91,11 @@ class _Sent(Exception):
     """Raised by the fake `invoke`, carrying the first query the method built."""
 
     def __init__(self, query: TLObject) -> None:
-        self.query = query
+        self._query = query
+
+    @property
+    def query(self) -> TLObject:
+        return self._query
 
 
 @pytest.fixture
@@ -85,16 +105,32 @@ def resolved() -> list[int]:
 
 
 @pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch, resolved: list[int]) -> Client:
-    client = Client("from_message_probe", api_id=1, api_hash="0" * 32, in_memory=True)
-    client.me = types.User(id=1, is_bot=False)
+def client(
+    monkeypatch: pytest.MonkeyPatch,
+    resolved: list[int],
+) -> Client:
+    client = Client(
+        "from_message_probe",
+        api_id=1,
+        api_hash="0" * 32,
+        in_memory=True,
+    )
+
+    client.me = types.User(
+        id=1,
+        is_bot=False,
+    )
 
     async def resolve_peer(peer_id: int) -> raw.base.InputPeer:
         resolved.append(peer_id)
 
         return _PEERS[peer_id]
 
-    async def invoke(query: TLObject, *args: Any, **kwargs: Any) -> None:
+    async def invoke(
+        query: TLObject,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
         raise _Sent(query)
 
     monkeypatch.setattr(client, "resolve_peer", resolve_peer)
@@ -348,7 +384,10 @@ async def test_ban_chat_member_still_refuses_a_private_chat(client: Client) -> N
         await client.ban_chat_member(_USER, _USER)
 
 
-async def test_leave_chat_resolves_the_chat_once(client: Client, resolved: list[int]) -> None:
+async def test_leave_chat_resolves_the_chat_once(
+    client: Client,
+    resolved: list[int],
+) -> None:
     await first_query(client.leave_chat(_CHANNEL_ID))
 
     assert resolved == [_CHANNEL_ID]
@@ -363,21 +402,35 @@ async def test_a_basic_group_reaches_a_channel_field_unchanged(client: Client) -
 
 
 async def test_set_game_score_of_an_inline_message_sends_an_input_user(
-    client: Client, monkeypatch: pytest.MonkeyPatch
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Sent through the session of the message's DC rather than `Client.invoke`.
     class Session:
-        async def invoke(self, query: TLObject, *args: Any, **kwargs: Any) -> None:
+        async def invoke(
+            self,
+            query: TLObject,
+            *args: Any,
+            **kwargs: Any,
+        ) -> None:
             raise _Sent(query)
 
-    async def get_session(*args: Any, **kwargs: Any) -> Session:
+    async def get_session(
+        *args: Any,
+        **kwargs: Any,
+    ) -> Session:
         return Session()
 
     monkeypatch.setattr(client, "get_session", get_session)
 
     inline_message_id = utils.pack_inline_message_id(
-        raw.types.InputBotInlineMessageID(dc_id=2, id=1, access_hash=3)
+        raw.types.InputBotInlineMessageID(
+            dc_id=2,
+            id=1,
+            access_hash=3,
+        )
     )
+
     query = await first_query(client.set_game_score(_USER, 1, inline_message_id=inline_message_id))
 
     assert isinstance(query, raw.functions.messages.SetInlineGameScore)
@@ -430,7 +483,7 @@ async def test_send_story_allows_chats_by_their_ids(
     assert [rule.write() for rule in query.privacy_rules] == [_ALLOWED_CHAT_PARTICIPANTS.write()]
 
 
-def a_photo_without_a_concrete_size() -> raw.types.Photo:
+def _stripped_preview_photo() -> raw.types.Photo:
     # Only a stripped preview: `ChatPhoto._parse()` then keeps the `CHAT_PHOTO` ids, which
     #  download through the peer and so carry its `access_hash`.
     return raw.types.Photo(
@@ -438,24 +491,41 @@ def a_photo_without_a_concrete_size() -> raw.types.Photo:
         access_hash=2,
         file_reference=b"",
         date=0,
-        sizes=[raw.types.PhotoStrippedSize(type="i", bytes=b"")],
+        sizes=[
+            raw.types.PhotoStrippedSize(
+                type="i",
+                bytes=b"",
+            )
+        ],
         dc_id=2,
     )
 
 
 async def test_get_chat_photos_takes_a_min_users_access_hash_from_the_answer(
-    client: Client, monkeypatch: pytest.MonkeyPatch
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # A `*FromMessage` peer carries none. The answer's `users` hold the `min` one, which is
     #  still valid for profile photos, so no request is made for it.
     queries: list[TLObject] = []
 
-    async def invoke(query: TLObject, *args: Any, **kwargs: Any) -> raw.types.photos.Photos:
+    async def invoke(
+        query: TLObject,
+        *args: Any,
+        **kwargs: Any,
+    ) -> raw.types.photos.Photos:
         queries.append(query)
 
         return raw.types.photos.Photos(
-            photos=[a_photo_without_a_concrete_size()],
-            users=[raw.types.User(id=_USER, min=True, access_hash=99, usernames=[])],
+            photos=[_stripped_preview_photo()],
+            users=[
+                raw.types.User(
+                    id=_USER,
+                    min=True,
+                    access_hash=99,
+                    usernames=[],
+                )
+            ],
         )
 
     monkeypatch.setattr(client, "invoke", invoke)
@@ -467,9 +537,14 @@ async def test_get_chat_photos_takes_a_min_users_access_hash_from_the_answer(
 
 
 async def test_get_chat_photos_takes_a_min_channels_access_hash_from_the_answer(
-    client: Client, monkeypatch: pytest.MonkeyPatch
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def invoke(query: TLObject, *args: Any, **kwargs: Any) -> raw.types.messages.ChatFull:
+    async def invoke(
+        query: TLObject,
+        *args: Any,
+        **kwargs: Any,
+    ) -> raw.types.messages.ChatFull:
         assert isinstance(query, raw.functions.channels.GetFullChannel)
 
         return raw.types.messages.ChatFull(
@@ -479,7 +554,7 @@ async def test_get_chat_photos_takes_a_min_channels_access_hash_from_the_answer(
                 read_inbox_max_id=0,
                 read_outbox_max_id=0,
                 unread_count=0,
-                chat_photo=a_photo_without_a_concrete_size(),
+                chat_photo=_stripped_preview_photo(),
                 notify_settings=raw.types.PeerNotifySettings(),
                 bot_info=[],
                 pts=0,

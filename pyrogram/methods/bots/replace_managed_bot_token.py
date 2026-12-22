@@ -42,7 +42,8 @@ class ReplaceManagedBotToken:
         """
         r = await self.invoke(
             raw.functions.bots.ExportBotToken(
-                bot=utils.get_input_user_or_channel(await self.resolve_peer(user_id)), revoke=True
+                bot=utils.get_input_user_or_channel(await self.resolve_peer(user_id)),
+                revoke=True,
             )
         )
 

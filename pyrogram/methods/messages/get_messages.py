@@ -238,7 +238,8 @@ class GetMessages:
 
         if isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID):
             rpc = raw.functions.channels.GetMessages(
-                channel=utils.get_input_user_or_channel(peer), id=ids
+                channel=utils.get_input_user_or_channel(peer),
+                id=ids,
             )
         else:
             rpc = raw.functions.messages.GetMessages(id=ids)

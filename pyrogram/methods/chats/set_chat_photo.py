@@ -121,7 +121,8 @@ class SetChatPhoto:
         elif isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID):
             r = await self.invoke(
                 raw.functions.channels.EditPhoto(
-                    channel=utils.get_input_user_or_channel(peer), photo=photo
+                    channel=utils.get_input_user_or_channel(peer),
+                    photo=photo,
                 )
             )
         else:

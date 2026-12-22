@@ -49,6 +49,12 @@ _PEER_CONSTRUCTOR: Final[re.Pattern[str]] = re.compile(
 
 _EMPTY_INPUT_PEER: Final = raw.types.InputPeerEmpty()
 
+# The supergroup a `min` peer was seen in.
+_SEEN_IN: Final[raw.types.InputPeerChannel] = raw.types.InputPeerChannel(
+    channel_id=5,
+    access_hash=55,
+)
+
 
 @pytest.mark.parametrize(
     ("peer", "expected"),
@@ -161,31 +167,56 @@ def test_peer_tuples_match_the_schema(
     assert {peer.__name__ for peer in peers} == expected_constructors
 
 
-_SEEN_IN: Final = raw.types.InputPeerChannel(channel_id=5, access_hash=55)
-
-
 @pytest.mark.parametrize(
     ("peer", "expected"),
     [
         pytest.param(
-            raw.types.InputPeerUser(user_id=1, access_hash=11),
-            raw.types.InputUser(user_id=1, access_hash=11),
+            raw.types.InputPeerUser(
+                user_id=1,
+                access_hash=11,
+            ),
+            raw.types.InputUser(
+                user_id=1,
+                access_hash=11,
+            ),
             id="input-peer-user",
         ),
         pytest.param(
-            raw.types.InputPeerUserFromMessage(peer=_SEEN_IN, msg_id=7, user_id=1),
-            raw.types.InputUserFromMessage(peer=_SEEN_IN, msg_id=7, user_id=1),
+            raw.types.InputPeerUserFromMessage(
+                peer=_SEEN_IN,
+                msg_id=7,
+                user_id=1,
+            ),
+            raw.types.InputUserFromMessage(
+                peer=_SEEN_IN,
+                msg_id=7,
+                user_id=1,
+            ),
             id="input-peer-user-from-message",
         ),
         pytest.param(raw.types.InputPeerSelf(), raw.types.InputUserSelf(), id="input-peer-self"),
         pytest.param(
-            raw.types.InputPeerChannel(channel_id=2, access_hash=22),
-            raw.types.InputChannel(channel_id=2, access_hash=22),
+            raw.types.InputPeerChannel(
+                channel_id=2,
+                access_hash=22,
+            ),
+            raw.types.InputChannel(
+                channel_id=2,
+                access_hash=22,
+            ),
             id="input-peer-channel",
         ),
         pytest.param(
-            raw.types.InputPeerChannelFromMessage(peer=_SEEN_IN, msg_id=7, channel_id=2),
-            raw.types.InputChannelFromMessage(peer=_SEEN_IN, msg_id=7, channel_id=2),
+            raw.types.InputPeerChannelFromMessage(
+                peer=_SEEN_IN,
+                msg_id=7,
+                channel_id=2,
+            ),
+            raw.types.InputChannelFromMessage(
+                peer=_SEEN_IN,
+                msg_id=7,
+                channel_id=2,
+            ),
             id="input-peer-channel-from-message",
         ),
     ],
@@ -204,16 +235,36 @@ def test_get_input_user_or_channel_converts_a_user_or_channel_peer(
 @pytest.mark.parametrize(
     "peer",
     [
-        pytest.param(raw.types.InputUser(user_id=1, access_hash=11), id="input-user"),
         pytest.param(
-            raw.types.InputUserFromMessage(peer=_SEEN_IN, msg_id=7, user_id=1),
+            raw.types.InputUser(
+                user_id=1,
+                access_hash=11,
+            ),
+            id="input-user",
+        ),
+        pytest.param(
+            raw.types.InputUserFromMessage(
+                peer=_SEEN_IN,
+                msg_id=7,
+                user_id=1,
+            ),
             id="input-user-from-message",
         ),
         pytest.param(raw.types.InputUserSelf(), id="input-user-self"),
         pytest.param(raw.types.InputUserEmpty(), id="input-user-empty"),
-        pytest.param(raw.types.InputChannel(channel_id=2, access_hash=22), id="input-channel"),
         pytest.param(
-            raw.types.InputChannelFromMessage(peer=_SEEN_IN, msg_id=7, channel_id=2),
+            raw.types.InputChannel(
+                channel_id=2,
+                access_hash=22,
+            ),
+            id="input-channel",
+        ),
+        pytest.param(
+            raw.types.InputChannelFromMessage(
+                peer=_SEEN_IN,
+                msg_id=7,
+                channel_id=2,
+            ),
             id="input-channel-from-message",
         ),
         pytest.param(raw.types.InputChannelEmpty(), id="input-channel-empty"),

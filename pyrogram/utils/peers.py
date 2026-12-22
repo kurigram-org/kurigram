@@ -136,22 +136,32 @@ def get_input_user_or_channel(
     that has neither form, which the server then rejects as it did before this conversion.
     """
     if isinstance(peer, raw.types.InputPeerUser):
-        return raw.types.InputUser(user_id=peer.user_id, access_hash=peer.access_hash)
+        return raw.types.InputUser(
+            user_id=peer.user_id,
+            access_hash=peer.access_hash,
+        )
 
     if isinstance(peer, raw.types.InputPeerUserFromMessage):
         return raw.types.InputUserFromMessage(
-            peer=peer.peer, msg_id=peer.msg_id, user_id=peer.user_id
+            peer=peer.peer,
+            msg_id=peer.msg_id,
+            user_id=peer.user_id,
         )
 
     if isinstance(peer, raw.types.InputPeerSelf):
         return raw.types.InputUserSelf()
 
     if isinstance(peer, raw.types.InputPeerChannel):
-        return raw.types.InputChannel(channel_id=peer.channel_id, access_hash=peer.access_hash)
+        return raw.types.InputChannel(
+            channel_id=peer.channel_id,
+            access_hash=peer.access_hash,
+        )
 
     if isinstance(peer, raw.types.InputPeerChannelFromMessage):
         return raw.types.InputChannelFromMessage(
-            peer=peer.peer, msg_id=peer.msg_id, channel_id=peer.channel_id
+            peer=peer.peer,
+            msg_id=peer.msg_id,
+            channel_id=peer.channel_id,
         )
 
     # Already an `InputUser` or `InputChannel`, or `InputPeerChat` with neither form, or

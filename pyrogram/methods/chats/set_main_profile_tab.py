@@ -63,7 +63,8 @@ class SetMainProfileTab:
         else:
             r = await self.invoke(
                 raw.functions.channels.SetMainProfileTab(
-                    channel=utils.get_input_user_or_channel(peer), tab=main_profile_tab.value()
+                    channel=utils.get_input_user_or_channel(peer),
+                    tab=main_profile_tab.value(),
                 )
             )
 

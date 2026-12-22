@@ -57,7 +57,8 @@ class TransferBusinessAccountStars:
             )[0].id
 
         invoice = raw.types.InputInvoiceBusinessBotTransferStars(
-            bot=utils.get_input_user_or_channel(await self.resolve_peer(bot_id)), stars=star_count
+            bot=utils.get_input_user_or_channel(await self.resolve_peer(bot_id)),
+            stars=star_count,
         )
 
         payment_form = await self.invoke(

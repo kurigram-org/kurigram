@@ -57,7 +57,8 @@ class ReadChatHistory:
 
         if isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID):
             q = raw.functions.channels.ReadHistory(
-                channel=utils.get_input_user_or_channel(peer), max_id=max_id
+                channel=utils.get_input_user_or_channel(peer),
+                max_id=max_id,
             )
         else:
             q = raw.functions.messages.ReadHistory(peer=peer, max_id=max_id)

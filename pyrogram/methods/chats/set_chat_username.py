@@ -59,7 +59,8 @@ class SetChatUsername:
             return bool(
                 await self.invoke(
                     raw.functions.channels.UpdateUsername(
-                        channel=utils.get_input_user_or_channel(peer), username=username or ""
+                        channel=utils.get_input_user_or_channel(peer),
+                        username=username or "",
                     )
                 )
             )

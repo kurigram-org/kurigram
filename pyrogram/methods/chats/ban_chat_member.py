@@ -110,7 +110,8 @@ class BanChatMember:
             if revoke_messages:
                 await self.invoke(
                     raw.functions.channels.DeleteParticipantHistory(
-                        channel=utils.get_input_user_or_channel(chat_peer), participant=user_peer
+                        channel=utils.get_input_user_or_channel(chat_peer),
+                        participant=user_peer,
                     )
                 )
         else:

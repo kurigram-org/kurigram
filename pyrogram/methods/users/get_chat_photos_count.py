@@ -60,7 +60,10 @@ class GetChatPhotosCount:
         else:
             r = await self.invoke(
                 raw.functions.photos.GetUserPhotos(
-                    user_id=utils.get_input_user_or_channel(peer_id), offset=0, max_id=0, limit=1
+                    user_id=utils.get_input_user_or_channel(peer_id),
+                    offset=0,
+                    max_id=0,
+                    limit=1,
                 )
             )
 

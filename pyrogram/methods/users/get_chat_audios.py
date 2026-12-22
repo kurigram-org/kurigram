@@ -68,7 +68,10 @@ class GetChatAudios:
         while True:
             r = await self.invoke(
                 raw.functions.users.GetSavedMusic(
-                    id=utils.get_input_user_or_channel(peer_id), offset=offset, limit=limit, hash=0
+                    id=utils.get_input_user_or_channel(peer_id),
+                    offset=offset,
+                    limit=limit,
+                    hash=0,
                 )
             )
 
