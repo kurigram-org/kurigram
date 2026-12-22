@@ -52,8 +52,8 @@ async def test_a_via_bot_answered_as_user_empty_is_left_out(
     *,
     expected: str | None,
 ) -> None:
-    # A method answer listing `userEmpty` reached `User._parse`, which raises
-    #  `EmptyObjectError` for it, so the whole call failed where `main` gave `via_bot=None`.
+    # `User._parse` raises `EmptyObjectError` on `userEmpty`, so a method answer listing
+    #  one must leave it out rather than fail the whole call.
     client = pyrogram.Client(
         "test",
         api_id=1,

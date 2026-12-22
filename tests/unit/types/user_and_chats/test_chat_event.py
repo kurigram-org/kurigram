@@ -421,8 +421,8 @@ async def test_an_event_with_a_known_value_keeps_it(
     action: raw.base.ChannelAdminLogEventAction,
     expected: dict[str, str | int],
 ) -> None:
-    # Each of these fields is now `None` when its value is missing, so the value has to
-    #  survive the check when it is there.
+    # Each of these fields is `None` when its value is missing, so a value that is there
+    #  has to come through.
     event = raw.types.ChannelAdminLogEvent(
         id=1,
         date=0,

@@ -507,8 +507,8 @@ async def test_an_empty_entity_in_an_update_reaches_parsers_as_a_missing_one(
     client_with_storage: Client,
     kind: str,
 ) -> None:
-    # The strict parsers raise on `userEmpty` and `chatEmpty`, which dropped the whole
-    #  update, raw handlers included; on `main` the field was `None`.
+    # A `userEmpty` or `chatEmpty` in an update's `users` or `chats` must not stop the
+    #  update reaching its handlers, raw ones included: `User._parse` raises on it.
     messages: list[Message] = []
     raw_entities: list[str] = []
 
@@ -1113,8 +1113,8 @@ async def test_an_update_naming_a_known_entity_reaches_its_handler_with_it(
     field: str,
     expected: list[None] | User | None,
 ) -> None:
-    # The same parsers now give `None` or a user carrying only its id when the entity is
-    #  missing, so the entity has to survive that check when the update lists it in full.
+    # The parsers give `None` or a user carrying only its id for a missing entity, so a
+    #  listed one has to reach the handler in full.
     value = await _handled_field(
         client_with_storage,
         update=update,
