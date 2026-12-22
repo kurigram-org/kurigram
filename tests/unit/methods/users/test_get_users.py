@@ -78,8 +78,8 @@ async def test_a_list_keeps_only_the_users_telegram_answered_with() -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_id_no_account_has_arrives_as_nothing() -> None:
-    # `userEmpty` is what the server sends for an id no account has; `User._parse()` turns it
+async def test_an_empty_user_in_the_answer_is_nothing() -> None:
+    # A peer this session knows can still come back as a `userEmpty`; `User._parse()` turns it
     #  into `None`, and that is what the single-identifier path has always returned. A deleted
     #  account is not this, see `test_a_deleted_account_is_still_a_user`.
     #  https://core.telegram.org/constructor/userEmpty
@@ -87,7 +87,7 @@ async def test_an_id_no_account_has_arrives_as_nothing() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_list_leaves_out_the_ids_no_account_has() -> None:
+async def test_a_list_leaves_out_the_empty_users() -> None:
     # A `userEmpty` in the middle of the vector used to become a `None` element, which is a hole
     #  no caller can iterate past. The identifiers Telegram omits entirely are already absent
     #  from the list, so dropping these restores that invariant rather than inventing a second.

@@ -59,13 +59,15 @@ class GetUsers:
         Returns:
             :obj:`~pyrogram.types.User` | List of :obj:`~pyrogram.types.User` | ``None``: In case *user_ids* was not a
             list, a single user is returned, otherwise a list of users is returned. Telegram answers with nothing,
-            or with an empty user, for an identifier that belongs to no user (a channel, a chat, an id no account
-            has, or a peer this account cannot see), in which case ``None`` is returned for a single identifier
-            and the list simply leaves that identifier out. Use :meth:`~pyrogram.Client.get_user` to be told
-            which one is missing. A deleted account is still a user, and comes back with ``is_deleted`` set.
+            or with an empty user, for a known identifier that belongs to no user (a channel, a chat, or a peer
+            this account cannot see), in which case ``None`` is returned for a single identifier and the list
+            simply leaves that identifier out. Use :meth:`~pyrogram.Client.get_user` to be told which one is
+            missing. An identifier this session has never met raises instead, see below, and takes the rest of a
+            list down with it. A deleted account is still a user, and comes back with ``is_deleted`` set.
 
         Raises:
-            PeerIdInvalid: In case an identifier can't be resolved. The identifier is on the error's ``value``.
+            PeerIdInvalid: In case an identifier can't be resolved, such as an id this session has never met.
+                The identifier is on the error's ``value``.
             UsernameNotOccupied: In case an identifier is a username nobody has.
             PhoneNotOccupied: In case an identifier is a phone number nobody has.
 
