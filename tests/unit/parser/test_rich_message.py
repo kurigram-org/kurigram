@@ -1095,3 +1095,56 @@ def test_markdown_warns_once_per_unsupported_node(*, block: types.RichBlock) -> 
         _ = _message([block]).markdown
 
     assert len(caught) == 1
+
+
+@pytest.mark.parametrize(
+    ("cells", "expected"),
+    [
+        pytest.param(
+            [
+                [types.RichBlockTableCell(text="a"), types.RichBlockTableCell(text="b")],
+                [types.RichBlockTableCell(text="c"), types.RichBlockTableCell(text="d")],
+            ],
+            "<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>",
+            id="no-header-row",
+        ),
+        pytest.param(
+            [
+                [
+                    types.RichBlockTableCell(
+                        text="h",
+                        is_header=True,
+                    ),
+                ],
+                [
+                    types.RichBlockTableCell(
+                        text="c",
+                        valign="middle",
+                    ),
+                ],
+            ],
+            '<table><tr><th>h</th></tr><tr><td valign="middle">c</td></tr></table>',
+            id="middle-aligned-cell",
+        ),
+    ],
+)
+def test_markdown_keeps_a_table_markdown_cannot_say_as_html(
+    *,
+    cells: list[list[types.RichBlockTableCell]],
+    expected: str,
+) -> None:
+    assert _message([types.RichBlockTable(cells=cells)]).markdown == expected
+
+
+def test_a_heading_larger_than_six_is_rejected() -> None:
+    rich = _message(
+        [
+            types.RichBlockSectionHeading(
+                text="Title",
+                size=7,
+            ),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="between 1 and 6"):
+        _ = rich.markdown
