@@ -1148,3 +1148,15 @@ def test_a_heading_larger_than_six_is_rejected() -> None:
 
     with pytest.raises(ValueError, match="between 1 and 6"):
         _ = rich.markdown
+
+
+async def test_an_ordered_item_without_a_label_is_a_plain_list_item() -> None:
+    item = await types.RichBlockListItem._parse_list_item(
+        None,
+        raw.types.PageListOrderedItemText(text=raw.types.TextPlain(text="a")),
+    )
+
+    rich = _message([types.RichBlockList(items=[item])])
+
+    assert rich.html == '<ol><li type="1"><p>a</p></li></ol>'
+    assert rich.markdown == rich.html

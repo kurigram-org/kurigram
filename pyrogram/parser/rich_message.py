@@ -1091,7 +1091,7 @@ class RichMessageSerializer:
             content = checkbox + content
 
         value = item.value
-        label_number = item.label.rstrip(".")
+        label_number = (item.label or "").rstrip(".")
 
         if is_ordered and value is None and label_number.isdigit():
             value = int(label_number)
