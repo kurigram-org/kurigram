@@ -366,6 +366,11 @@ class RichTextUnsupported(RichText):
         self.text = text
         self.raw = raw
 
+    async def write(self, client: pyrogram.Client) -> raw.base.RichText:
+        # `raw` is not sent back: a `textImage` names a `document_id` that only resolves
+        #  among the documents of the message it came with.
+        return await RichText._write(client, self.text)
+
 
 class RichTextBold(RichText):
     """A bold text.
