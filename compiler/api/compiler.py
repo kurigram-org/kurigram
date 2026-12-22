@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -69,12 +71,6 @@ constructors_to_functions = {}
 namespaces_to_types = {}
 namespaces_to_constructors = {}
 namespaces_to_functions = {}
-
-try:
-    with open("docs.json", encoding="utf-8") as f:
-        docs = json.load(f)
-except FileNotFoundError:
-    docs = {"type": {}, "constructor": {}, "method": {}}
 
 
 class Combinator(NamedTuple):
@@ -259,6 +255,12 @@ def indent_desc(desc: str, indent: str = "    ") -> str:
 
 # noinspection PyShadowingBuiltins
 def start(format: bool = False):
+    try:
+        with (HOME_PATH / "docs.json").open(encoding="utf-8") as f:
+            docs = json.load(f)
+    except FileNotFoundError:
+        docs = {"type": {}, "constructor": {}, "method": {}}
+
     shutil.rmtree(DESTINATION_PATH / "types", ignore_errors=True)
     shutil.rmtree(DESTINATION_PATH / "functions", ignore_errors=True)
     shutil.rmtree(DESTINATION_PATH / "base", ignore_errors=True)
@@ -452,23 +454,18 @@ def start(format: bool = False):
         docstring_args = []
 
         if c.section == "functions":
-            combinator_docs = docs["method"]
+            combinator_doc = docs["method"].get(c.qualname, {})
         else:
-            combinator_docs = docs["constructor"]
+            combinator_doc = docs["constructor"].get(c.qualname, {})
 
         for arg in sorted_args:
             arg_name, arg_type = arg
             is_optional = FLAGS_RE.match(arg_type)
             arg_type = arg_type.split("?")[-1]
 
-            arg_docs = combinator_docs.get(c.qualname, None)
-
-            if arg_docs:
-                arg_docs = indent_desc(
-                    arg_docs["params"].get(arg_name, "N/A"), indent="            "
-                )
-            else:
-                arg_docs = "N/A"
+            arg_docs = indent_desc(
+                combinator_doc.get("params", {}).get(arg_name, "N/A"), indent="            "
+            )
 
             docstring_args.append(
                 "{} ({}{}):\n            {}\n".format(
@@ -480,17 +477,11 @@ def start(format: bool = False):
             )
 
         if c.section == "types":
-            constructor_docs = docs["constructor"].get(c.qualname, None)
-
-            if constructor_docs:
-                constructor_docs = constructor_docs["desc"]
-            else:
-                constructor_docs = "Telegram API type."
-
+            constructor_docs = combinator_doc.get("desc", "Telegram API type.")
             docstring += indent_desc(constructor_docs) + "\n"
             docstring += f"\n    Constructor of :obj:`~pyrogram.raw.base.{c.qualtype}`."
         else:
-            function_docs = docs["method"].get(c.qualname, None)
+            function_docs = combinator_doc
 
             if function_docs:
                 docstring += indent_desc(function_docs.get("desc", "").strip()) + "\n"
@@ -522,6 +513,16 @@ def start(format: bool = False):
         )
 
         if c.section == "functions":
+            if errors := combinator_doc.get("errors"):
+                docstring += "\n    Raises:\n"
+                for error in errors:
+                    description = (
+                        error["description"].replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+                    )
+                    docstring += (
+                        f"        :obj:`~pyrogram.errors.{error['exception']}`: {description}\n"
+                    )
+
             docstring += "\n    Returns:\n        " + get_docstring_arg_type(c.qualtype)
         else:
             references, count = get_references(c.qualname, "constructors")
@@ -543,6 +544,7 @@ def start(format: bool = False):
 
             if re.match(r"flags\d?", arg_name) and arg_type == "#":
                 write_flags = []
+                flag_fields: dict[str, list[tuple[str, str]]] = {}
 
                 for i in c.args:
                     flag = FLAGS_RE_2.match(i[1])
@@ -551,7 +553,9 @@ def start(format: bool = False):
                         if arg_name != f"flags{flag.group(1)}":
                             continue
 
-                        if flag.group(3) == "true" or flag.group(3).startswith("Vector"):
+                        flag_fields.setdefault(flag.group(2), []).append((i[0], flag.group(3)))
+
+                        if flag.group(3) == "true":
                             write_flags.append(
                                 f"{arg_name} |= (1 << {flag.group(2)}) if self.{i[0]} else 0"
                             )
@@ -559,6 +563,24 @@ def start(format: bool = False):
                             write_flags.append(
                                 f"{arg_name} |= (1 << {flag.group(2)}) if self.{i[0]} is not None else 0"
                             )
+
+                for bit, members in flag_fields.items():
+                    if len(members) < 2:
+                        continue
+
+                    # Flag-only fields have no payload. Setting the bit requires every payload field.
+                    payload_fields = [name for name, field_type in members if field_type != "true"]
+                    if not payload_fields:
+                        continue
+
+                    missing = " or ".join(f"self.{name} is None" for name in payload_fields)
+                    required = ", ".join(payload_fields)
+                    write_flags.extend(
+                        [
+                            f"if {arg_name} & (1 << {bit}) and ({missing}):",
+                            f'    raise ValueError("{c.name} requires all of: {required}")',
+                        ]
+                    )
 
                 write_flags = "\n        ".join(
                     [
@@ -597,9 +619,9 @@ def start(format: bool = False):
 
                     read_types += "\n        "
                     read_types += (
-                        "{} = TLObject.read(b{}) if flags{} & (1 << {}) else []\n        ".format(
+                        "{} = TLObject.read(b{}) if flags{} & (1 << {}) else None\n        ".format(
                             arg_name,
-                            f", {sub_type.title()}" if sub_type in CORE_TYPES else "",
+                            f", {sub_type.title()}" if sub_type in CORE_TYPES else ", TLObject",
                             number,
                             index,
                         )
@@ -628,7 +650,8 @@ def start(format: bool = False):
 
                     read_types += "\n        "
                     read_types += "{} = TLObject.read(b{})\n        ".format(
-                        arg_name, f", {sub_type.title()}" if sub_type in CORE_TYPES else ""
+                        arg_name,
+                        f", {sub_type.title()}" if sub_type in CORE_TYPES else ", TLObject",
                     )
                 else:
                     write_types += "\n        "
