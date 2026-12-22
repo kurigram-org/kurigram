@@ -46,6 +46,7 @@ _COMMUNITY: Final[raw.types.Community] = raw.types.Community(
     min=False,
     admin_rights=raw.types.ChatAdminRights(change_info=True),
 )
+
 # File ids of the photo above, as `types.ChatPhoto._parse` encodes them for this community.
 _PARSED_PHOTO: Final[types.ChatPhoto] = types.ChatPhoto(
     small_file_id="AQADAgADBQAXAgAD_-9aKxf___8CAAseBA",
@@ -53,6 +54,7 @@ _PARSED_PHOTO: Final[types.ChatPhoto] = types.ChatPhoto(
     big_file_id="AQADAgADBQAXAwAD_-9aKxf___8CAAseBA",
     big_photo_unique_id="AgADBQAH",
 )
+
 _PARSED_COMMUNITY: Final[types.Community] = types.Community(
     id=_COMMUNITY_CHAT_ID,
     have_access=True,

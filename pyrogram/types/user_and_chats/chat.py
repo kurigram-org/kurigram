@@ -1524,6 +1524,7 @@ class Chat(Object):
         parsed_chat = utils.require_parsed(
             await Chat._parse_channel_chat(client, chats[community.id])
         )
+
         parsed_chat.raw = community
 
         parsed_chat.description = community.about or None
