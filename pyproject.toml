@@ -257,11 +257,19 @@ select = [
     "SLOT",   # flake8-slots: an immutable-builtin subclass missing `__slots__`.
     "T10",    # flake8-debugger: a leftover `breakpoint()`/`pdb.set_trace()`.
     "TC",     # flake8-type-checking: an import needed only for annotations.
+    "TID251", # flake8-tidy-imports: an API banned below, with the replacement to use.
     "UP",     # pyupgrade: outdated typing syntax, and `.format()` calls an f-string replaces.
     "W",      # pycodestyle warnings: an invalid escape sequence, and whitespace the
               #  formatter already normalizes.
     "YTT",    # flake8-2020: a `sys.version_info` comparison that breaks on Python 10 and later.
 ]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"aiofiles.open".msg = "a cancel during the open leaks the file; use `pyrogram.utils.open_file`"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests read back what the library wrote, and no cancel reaches those opens.
+"tests/**" = ["TID251"]
 
 [tool.ty.src]
 # `pyrogram/raw/{base,functions,types,all.py}` and `pyrogram/errors/exceptions` are
