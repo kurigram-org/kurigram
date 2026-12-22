@@ -152,18 +152,35 @@ class RichMessageSerializer:
         syntax: _Syntax,
         path: str,
     ) -> str:
-        rendered = (
-            self.block(
+        if syntax is not _Syntax.MARKDOWN:
+            rendered = (
+                self.block(
+                    block,
+                    syntax=syntax,
+                    path=f"{path}[{index}]",
+                )
+                for index, block in enumerate(blocks)
+            )
+
+            return "\n".join(part for part in rendered if part)
+
+        parts: list[str] = []
+        follows_list: bool = False
+
+        for index, block in enumerate(blocks):
+            is_list: bool = type(block) is types.RichBlockList
+            # CommonMark joins two Markdown lists separated only by a blank line into one.
+            part = self.block(
                 block,
-                syntax=syntax,
+                syntax=_Syntax.HTML if is_list and follows_list else syntax,
                 path=f"{path}[{index}]",
             )
-            for index, block in enumerate(blocks)
-        )
 
-        separator: str = "\n\n" if syntax is _Syntax.MARKDOWN else "\n"
+            if part:
+                parts.append(part)
+                follows_list = is_list
 
-        return separator.join(part for part in rendered if part)
+        return "\n\n".join(parts)
 
     def plain_text(
         self,

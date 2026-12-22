@@ -695,3 +695,49 @@ def test_table_cell_without_text_keeps_its_column() -> None:
     )
 
     assert rich.markdown == "| A | B | C |\n| :--- | :--- | :--- |\n|  | b2 | c2 |"
+
+
+def test_adjacent_lists_stay_two_lists_in_markdown() -> None:
+    first = types.RichBlockList(
+        items=[
+            types.RichBlockListItem(
+                label="•",
+                blocks=[types.RichBlockParagraph(text=text)],
+            )
+            for text in ("a", "b")
+        ],
+    )
+
+    second = types.RichBlockList(
+        items=[
+            types.RichBlockListItem(
+                label="•",
+                blocks=[types.RichBlockParagraph(text="c")],
+            ),
+        ],
+    )
+
+    rich = message(
+        first,
+        second,
+    )
+
+    # CommonMark joins `- b` and `- c` across a blank line into one loose list.
+    assert rich.markdown == "- a\n- b\n\n<ul><li><p>c</p></li></ul>"
+    assert rich.html == "<ul><li><p>a</p></li><li><p>b</p></li></ul>\n<ul><li><p>c</p></li></ul>"
+
+
+def test_list_after_another_block_stays_markdown() -> None:
+    rich = message(
+        types.RichBlockParagraph(text="intro"),
+        types.RichBlockList(
+            items=[
+                types.RichBlockListItem(
+                    label="•",
+                    blocks=[types.RichBlockParagraph(text="c")],
+                ),
+            ],
+        ),
+    )
+
+    assert rich.markdown == "intro\n\n- c"
