@@ -377,8 +377,13 @@ def _downloader_cut_short_at(offset: int) -> Downloader:
 async def test_a_download_shorter_than_its_known_size_fails(tmp_path: Path) -> None:
     packet = (_document_file_id(), str(tmp_path), "short.bin", False, _PAYLOAD_SIZE, None, ())
 
-    with pytest.raises(IncompleteDownload, match=f"after {_CHUNK_SIZE + _CHUNK_SIZE // 2} of"):
+    # One full chunk, then the half chunk the cut-short answer carries.
+    received: int = _CHUNK_SIZE + _CHUNK_SIZE // 2
+
+    with pytest.raises(IncompleteDownload, match=f"after {received} of") as caught:
         await _downloader_cut_short_at(_CHUNK_SIZE).handle_download(packet)
+
+    assert (caught.value.received, caught.value.expected) == (received, _PAYLOAD_SIZE)
 
     assert list(tmp_path.iterdir()) == []
 
