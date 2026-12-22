@@ -35,6 +35,8 @@ _URL: Final[str] = "https://example.com"
 _TEXT: Final[str] = "label"
 _STYLE: Final[enums.ParseMode] = enums.ParseMode.HTML
 _LINK: Final[Link] = Link(_URL, _TEXT, _STYLE)
+_NAMED_ID: Final[int] = 5
+_OTHER_ID: Final[int] = 6
 
 # Protocol 0 and 1 refuse any `__slots__` class that does not define `__getstate__` of its
 #  own, `Str` included, so they are not `Link`'s to fix. The default protocol is 5.
@@ -44,6 +46,17 @@ _PICKLE_PROTOCOLS: Final[tuple[int, ...]] = tuple(range(2, pickle.HIGHEST_PROTOC
 
 class Copier(Protocol):
     def __call__(self, link: Link, /) -> Link: ...
+
+
+class NamedUserParser(Protocol):
+    """Parses an object naming `_NAMED_ID` against `users` and returns the user it names."""
+
+    async def __call__(
+        self,
+        client: pyrogram.Client,
+        users: dict[int, raw.base.User],
+        /,
+    ) -> types.User | None: ...
 
 
 def state(link: Link) -> dict[str, str | enums.ParseMode]:
@@ -156,3 +169,202 @@ async def test_parse_full_without_optional_fields_leaves_them_none() -> None:
     )
 
     assert {field: getattr(user, field) for field in fields} == dict.fromkeys(fields)
+
+
+async def _chat_joiner_user(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User:
+    joiner = raw.types.ChatInviteImporter(
+        user_id=_NAMED_ID,
+        date=1,
+    )
+
+    return (await types.ChatJoiner._parse(client, joiner, users)).user
+
+
+async def _chat_joiner_approver(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User | None:
+    joiner = raw.types.ChatInviteImporter(
+        user_id=_OTHER_ID,
+        date=1,
+        approved_by=_NAMED_ID,
+    )
+
+    return (await types.ChatJoiner._parse(client, joiner, users)).approved_by
+
+
+async def _invite_link_admin(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User:
+    admin = raw.types.ChatAdminWithInvites(
+        admin_id=_NAMED_ID,
+        invites_count=0,
+        revoked_invites_count=0,
+    )
+
+    return (await types.ChatAdminWithInviteLinks._parse(client, admin, users)).admin
+
+
+async def _member_with_a_changed_tag(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User | None:
+    event = raw.types.ChannelAdminLogEvent(
+        id=1,
+        date=0,
+        user_id=_OTHER_ID,
+        action=raw.types.ChannelAdminLogEventActionParticipantEditRank(
+            user_id=_NAMED_ID,
+            prev_rank="",
+            new_rank="tag",
+        ),
+    )
+
+    parsed = await types.ChatEvent._parse(client, event, users, {})
+
+    return parsed.member_tag_changed.user if parsed.member_tag_changed else None
+
+
+async def _guard_bot(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User | None:
+    # Telegram answers this one with a list of users, not a map.
+    result = raw.types.messages.ChatInviteJoinResultWebView(
+        bot_id=_NAMED_ID,
+        query_id=1,
+        users=list(users.values()),
+    )
+
+    parsed = await types.ChatJoinResult._parse(client, result)
+
+    return getattr(parsed, "bot", None)
+
+
+async def _business_recipient(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User | None:
+    recipients = raw.types.BusinessRecipients(users=[_NAMED_ID])
+
+    parsed = await types.BusinessRecipients._parse(client, recipients, users)
+
+    return parsed.users[0] if parsed.users else None
+
+
+async def _high_score_user(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User:
+    score = raw.types.HighScore(
+        pos=1,
+        user_id=_NAMED_ID,
+        score=10,
+    )
+
+    return (await types.GameHighScore._parse(client, score, users)).user
+
+
+async def _game_score_service_user(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User:
+    service = raw.types.MessageService(
+        id=1,
+        peer_id=raw.types.PeerUser(user_id=_OTHER_ID),
+        from_id=raw.types.PeerUser(user_id=_NAMED_ID),
+        date=1,
+        action=raw.types.MessageActionGameScore(
+            game_id=1,
+            score=10,
+        ),
+    )
+
+    return (await types.GameHighScore._parse_action(client, service, users)).user
+
+
+async def _story_viewer(
+    client: pyrogram.Client,
+    users: dict[int, raw.base.User],
+    /,
+) -> types.User:
+    view = raw.types.StoryView(
+        user_id=_NAMED_ID,
+        date=1,
+    )
+
+    return (await types.StoryView._parse(client, view, users)).from_user
+
+
+@pytest.mark.parametrize(
+    "parse_named_user",
+    [
+        pytest.param(_chat_joiner_user, id="chat-joiner"),
+        pytest.param(_chat_joiner_approver, id="chat-joiner-approver"),
+        pytest.param(_invite_link_admin, id="invite-link-admin"),
+        pytest.param(_member_with_a_changed_tag, id="chat-event-member-tag"),
+        pytest.param(_guard_bot, id="chat-join-guard-bot"),
+        pytest.param(_business_recipient, id="business-recipient"),
+        pytest.param(_high_score_user, id="game-high-score"),
+        pytest.param(_game_score_service_user, id="game-score-service"),
+        pytest.param(_story_viewer, id="story-view"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("named_user", "expected_first_name"),
+    [
+        pytest.param(None, None, id="missing"),
+        pytest.param(raw.types.UserEmpty(id=_NAMED_ID), None, id="user-empty"),
+        pytest.param(
+            raw.types.User(
+                id=_NAMED_ID,
+                first_name="Named",
+                access_hash=0,
+            ),
+            "Named",
+            id="user",
+        ),
+    ],
+)
+async def test_a_user_telegram_left_out_of_users_comes_back_with_only_its_id(
+    parse_named_user: NamedUserParser,
+    named_user: raw.base.User | None,
+    *,
+    expected_first_name: str | None,
+) -> None:
+    # Every method-side parser here names its user by id; `users` may lack it or hold
+    #  `userEmpty`, and the parser must still give that id rather than fail the whole call.
+    users: dict[int, raw.base.User] = {
+        _OTHER_ID: raw.types.User(
+            id=_OTHER_ID,
+            first_name="Other",
+            access_hash=0,
+        ),
+    }
+
+    if named_user is not None:
+        users[_NAMED_ID] = named_user
+
+    client = pyrogram.Client(
+        "test",
+        api_id=1,
+        api_hash="0" * 32,
+        in_memory=True,
+    )
+
+    user = await parse_named_user(client, users)
+
+    assert user is not None
+    assert (user.id, user.first_name) == (_NAMED_ID, expected_first_name)

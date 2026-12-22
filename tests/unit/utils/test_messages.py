@@ -29,6 +29,7 @@ from pyrogram import raw, utils
 
 _GROUP_ID: Final[int] = 7
 _BOT_ID: Final[int] = 9
+_SOURCE_ID: Final[int] = 8
 
 
 @pytest.mark.parametrize(
@@ -88,3 +89,77 @@ async def test_a_via_bot_answered_as_user_empty_is_left_out(
     [message] = await utils.parse_messages(client, answer, replies=0)
 
     assert (message.via_bot.first_name if message.via_bot else None) == expected
+
+
+@pytest.mark.parametrize(
+    ("listed_chat", "expected_id"),
+    [
+        pytest.param(raw.types.ChatEmpty(id=_SOURCE_ID), None, id="chat-empty"),
+        pytest.param(
+            raw.types.Channel(
+                id=_SOURCE_ID,
+                title="Source",
+                photo=raw.types.ChatPhotoEmpty(),
+                date=1,
+                access_hash=0,
+            ),
+            -1000000000000 - _SOURCE_ID,
+            id="channel",
+        ),
+    ],
+)
+async def test_a_source_chat_answered_as_chat_empty_is_left_out(
+    listed_chat: raw.base.Chat,
+    *,
+    expected_id: int | None,
+) -> None:
+    # A forward source or a sender chat listed as `chatEmpty` reached the chat parsers, which
+    #  read fields only a full chat carries, and failed the whole call.
+    client = pyrogram.Client(
+        "test",
+        api_id=1,
+        api_hash="0" * 32,
+        in_memory=True,
+    )
+
+    source = raw.types.PeerChannel(channel_id=_SOURCE_ID)
+    answer = raw.types.messages.Messages(
+        messages=[
+            raw.types.Message(
+                id=1,
+                peer_id=raw.types.PeerChat(chat_id=_GROUP_ID),
+                date=1,
+                message="",
+                fwd_from=raw.types.MessageFwdHeader(
+                    date=1,
+                    from_id=source,
+                ),
+            ),
+            raw.types.Message(
+                id=2,
+                peer_id=raw.types.PeerChat(chat_id=_GROUP_ID),
+                date=1,
+                message="",
+                from_id=source,
+            ),
+        ],
+        topics=[],
+        chats=[
+            raw.types.Chat(
+                id=_GROUP_ID,
+                title="Group",
+                photo=raw.types.ChatPhotoEmpty(),
+                participants_count=2,
+                date=1,
+                version=1,
+            ),
+            listed_chat,
+        ],
+        users=[],
+    )
+
+    forwarded, sent = await utils.parse_messages(client, answer, replies=0)
+
+    sender_chats = [forwarded.forward_origin.sender_chat, sent.sender_chat]
+
+    assert [chat.id if chat else None for chat in sender_chats] == [expected_id, expected_id]
