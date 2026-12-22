@@ -13,70 +13,100 @@ from pyrogram import raw, types
 from pyrogram.file_id import FileId, FileType
 from pyrogram.parser.rich_message import UnsupportedRichContentWarning
 
-DOCUMENT_ID = "BQACAgIAAx0CAAGgr9AAAgmPX7b4UxbjNoFEO_L0I4s6wrXNJA8AAgQAA4GkuUm9FFvIaOhXWR4E"
+_DOCUMENT_ID: Final[str] = (
+    "BQACAgIAAx0CAAGgr9AAAgmPX7b4UxbjNoFEO_L0I4s6wrXNJA8AAgQAA4GkuUm9FFvIaOhXWR4E"
+)
+
 _PHOTO_ID: Final[str] = (
     "AgACAgIAAx0CAAGgr9AAAgmZX7b7IPLRl8NcV3EJkzHwI1gwT-oAAq2nMRuBpLlJPJY-URZfhTkgfeqKEAADAQADAgADeQAD_54BAAEeBA"
 )
 
 
-def message(*blocks):
-    return types.RichMessage(blocks=list(blocks))
+def _message(blocks: list[types.RichBlock]) -> types.RichMessage:
+    return types.RichMessage(blocks=blocks)
 
 
-def test_nested_inline_and_escaping():
-    rich = message(
-        types.RichBlockParagraph(
-            text=[
-                types.RichTextBold(text=["bold ", types.RichTextItalic(text="italic")]),
-                " <&> *literal*",
-            ]
-        )
+def _write(message: types.InputRichMessage) -> raw.base.InputRichMessage:
+    async def run() -> raw.base.InputRichMessage:
+        return await message.write(client=None)
+
+    return asyncio.run(run())
+
+
+def test_nested_inline_and_escaping() -> None:
+    rich = _message(
+        [
+            types.RichBlockParagraph(
+                text=[
+                    types.RichTextBold(text=["bold ", types.RichTextItalic(text="italic")]),
+                    " <&> *literal*",
+                ]
+            )
+        ]
     )
 
     assert rich.html == "<p><b>bold <i>italic</i></b> &lt;&amp;&gt; *literal*</p>"
     assert rich.markdown == "**bold *italic*** &lt;&amp;&gt; \\*literal\\*"
 
 
-def test_blocks_and_complex_table():
-    rich = message(
-        types.RichBlockSectionHeading(text="Title", size=2),
-        types.RichBlockTable(
-            cells=[
-                [types.RichBlockTableCell(text="A", is_header=True, colspan=2)],
-                [
-                    types.RichBlockTableCell(text="B"),
-                    types.RichBlockTableCell(text="C"),
+def test_blocks_and_complex_table() -> None:
+    rich = _message(
+        [
+            types.RichBlockSectionHeading(
+                text="Title",
+                size=2,
+            ),
+            types.RichBlockTable(
+                cells=[
+                    [
+                        types.RichBlockTableCell(
+                            text="A",
+                            is_header=True,
+                            colspan=2,
+                        )
+                    ],
+                    [
+                        types.RichBlockTableCell(text="B"),
+                        types.RichBlockTableCell(text="C"),
+                    ],
                 ],
-            ],
-            is_bordered=True,
-        ),
+                is_bordered=True,
+            ),
+        ],
     )
 
     assert rich.markdown.startswith("## Title\n\n<table bordered>")
     assert '<th colspan="2">A</th>' in rich.html
 
 
-def test_simple_table():
-    rich = message(
-        types.RichBlockTable(
-            cells=[
-                [types.RichBlockTableCell(text="A", is_header=True)],
-                [types.RichBlockTableCell(text="a|b")],
-            ]
-        )
+def test_simple_table() -> None:
+    rich = _message(
+        [
+            types.RichBlockTable(
+                cells=[
+                    [
+                        types.RichBlockTableCell(
+                            text="A",
+                            is_header=True,
+                        )
+                    ],
+                    [types.RichBlockTableCell(text="a|b")],
+                ]
+            )
+        ]
     )
 
     assert rich.markdown == "| A |\n| :--- |\n| a\\|b |"
 
 
-def test_unknown_block_warns_with_contents_and_skips():
+def test_unknown_block_warns_with_contents_and_skips() -> None:
     class FutureBlock(types.RichBlock):
-        def __init__(self):
+        def __init__(self) -> None:
             super().__init__()
 
-            self.content = "unsupported content"
+            self._content: str = "unsupported content"
 
-    rich = message(FutureBlock(), types.RichBlockParagraph(text="kept"))
+    rich = _message([FutureBlock(), types.RichBlockParagraph(text="kept")])
 
     with pytest.warns(UserWarning, match=r"FutureBlock.*blocks\[0\]") as caught:
         assert rich.html == "<p>kept</p>"
@@ -84,23 +114,24 @@ def test_unknown_block_warns_with_contents_and_skips():
     assert "unsupported content" in str(caught[0].message)
 
     with pytest.warns(UserWarning):
-        assert message(FutureBlock()).markdown == ""
+        assert _message([FutureBlock()]).markdown == ""
 
 
-def test_unknown_inline_preserves_text_and_known_errors_propagate():
+def test_unknown_inline_preserves_text_and_known_errors_propagate() -> None:
     class FutureText(types.RichText):
-        text = "kept <text>"
+        text: str = "kept <text>"
 
     with pytest.warns(UserWarning, match="FutureText"):
         assert (
-            message(types.RichBlockParagraph(text=FutureText())).html == "<p>kept &lt;text&gt;</p>"
+            _message([types.RichBlockParagraph(text=FutureText())]).html
+            == "<p>kept &lt;text&gt;</p>"
         )
 
     with pytest.raises(AttributeError):
-        _ = message(types.RichBlockPhoto(photo=None)).html
+        _ = _message([types.RichBlockPhoto(photo=None)]).html
 
 
-def test_embedded_media_and_to_input():
+def test_embedded_media_and_to_input() -> None:
     rich = types.RichMessage(
         blocks=[types.RichBlockPhoto(photo=SimpleNamespace(file_id="photo-id"))],
         is_rtl=True,
@@ -117,42 +148,59 @@ def test_embedded_media_and_to_input():
             media=types.InputMediaPhoto(media="photo-id"),
         ),
     ]
+
     assert outgoing.is_rtl is True
 
     with pytest.raises(ValueError):
         rich.to_input(format="invalid")
 
 
-@pytest.mark.parametrize("kwargs", [{}, {"html": "a", "markdown": "b"}, {"html": ""}])
-def test_input_rejects_ambiguous_or_empty_format(kwargs):
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param({}, id="none"),
+        pytest.param({"html": "a", "markdown": "b"}, id="both"),
+        pytest.param({"html": ""}, id="empty"),
+    ],
+)
+def test_input_rejects_ambiguous_or_empty_format(*, content: dict[str, str]) -> None:
     with pytest.raises(ValueError):
-        write(types.InputRichMessage(**kwargs))
+        _write(types.InputRichMessage(**content))
 
 
-def test_html_fallback_uses_html_children():
-    rich = message(
-        types.RichBlockDetails(
-            summary="Title",
-            blocks=[types.RichBlockParagraph(text=types.RichTextBold(text="B"))],
-            is_open=True,
-        )
+def test_html_fallback_uses_html_children() -> None:
+    rich = _message(
+        [
+            types.RichBlockDetails(
+                summary="Title",
+                blocks=[types.RichBlockParagraph(text=types.RichTextBold(text="B"))],
+                is_open=True,
+            )
+        ]
     )
 
     assert rich.markdown == "<details open><summary>Title</summary><p><b>B</b></p></details>"
 
 
-def test_code_fences_and_inline_backticks():
-    rich = message(types.RichBlockPreformatted(text="```\nhello", language="python"))
+def test_code_fences_and_inline_backticks() -> None:
+    rich = _message(
+        [
+            types.RichBlockPreformatted(
+                text="```\nhello",
+                language="python",
+            )
+        ]
+    )
 
     assert rich.markdown == "````python\n```\nhello\n````"
     assert (
-        message(types.RichBlockParagraph(text=types.RichTextCode(text="`a`"))).markdown
+        _message([types.RichBlockParagraph(text=types.RichTextCode(text="`a`"))]).markdown
         == "`` `a` ``"
     )
 
 
 @pytest.mark.parametrize(
-    "cls,tag",
+    ("style_class", "tag"),
     [
         (types.RichTextUnderline, "u"),
         (types.RichTextStrikethrough, "s"),
@@ -162,8 +210,19 @@ def test_code_fences_and_inline_backticks():
         (types.RichTextSuperscript, "sup"),
     ],
 )
-def test_inline_styles(cls, tag):
-    rich = message(types.RichBlockParagraph(text=cls(text="a&b")))
+def test_inline_styles(
+    *,
+    style_class: type[
+        types.RichTextUnderline
+        | types.RichTextStrikethrough
+        | types.RichTextSpoiler
+        | types.RichTextMarked
+        | types.RichTextSubscript
+        | types.RichTextSuperscript
+    ],
+    tag: str,
+) -> None:
+    rich = _message([types.RichBlockParagraph(text=style_class(text="a&b"))])
 
     assert rich.html == f"<p><{tag}>a&amp;b</{tag}></p>"
     assert "a&amp;b" in rich.markdown
@@ -173,36 +232,66 @@ def test_inline_styles(cls, tag):
     "node,expected",
     [
         (
-            types.RichTextUrl(text="link", url='https://example.com/?q="&x=1'),
+            types.RichTextUrl(
+                text="link",
+                url='https://example.com/?q="&x=1',
+            ),
             '<a href="https://example.com/?q=&quot;&amp;x=1">link</a>',
         ),
         (
-            types.RichTextEmailAddress(text="mail", email_address="a@b.com"),
+            types.RichTextEmailAddress(
+                text="mail",
+                email_address="a@b.com",
+            ),
             '<a href="mailto:a@b.com">mail</a>',
         ),
         (
-            types.RichTextPhoneNumber(text="phone", phone_number="+123"),
+            types.RichTextPhoneNumber(
+                text="phone",
+                phone_number="+123",
+            ),
             '<a href="tel:+123">phone</a>',
         ),
         (
-            types.RichTextTextMention(text="Ada", user=types.User(id=42)),
+            types.RichTextTextMention(
+                text="Ada",
+                user=types.User(id=42),
+            ),
             '<a href="tg://user?id=42">Ada</a>',
         ),
-        (types.RichTextAnchor(text="", name="chapter"), '<a name="chapter"></a>'),
         (
-            types.RichTextAnchorLink(text="go", anchor_name="chapter"),
+            types.RichTextAnchor(
+                text="",
+                name="chapter",
+            ),
+            '<a name="chapter"></a>',
+        ),
+        (
+            types.RichTextAnchorLink(
+                text="go",
+                anchor_name="chapter",
+            ),
             '<a href="#chapter">go</a>',
         ),
         (
-            types.RichTextReference(text="note", name="n"),
+            types.RichTextReference(
+                text="note",
+                name="n",
+            ),
             '<tg-reference name="n">note</tg-reference>',
         ),
         (
-            types.RichTextReferenceLink(text="go", reference_name="n"),
+            types.RichTextReferenceLink(
+                text="go",
+                reference_name="n",
+            ),
             '<a href="#n">go</a>',
         ),
         (
-            types.RichTextCustomEmoji(custom_emoji_id="123", alternative_text="🙂"),
+            types.RichTextCustomEmoji(
+                custom_emoji_id="123",
+                alternative_text="🙂",
+            ),
             '<tg-emoji emoji-id="123">🙂</tg-emoji>',
         ),
         (
@@ -211,23 +300,29 @@ def test_inline_styles(cls, tag):
         ),
     ],
 )
-def test_rich_inline_html_fallbacks(node, expected):
-    rich = message(types.RichBlockParagraph(text=node))
+def test_rich_inline_html_fallbacks(
+    *,
+    node: types.RichText,
+    expected: str,
+) -> None:
+    rich = _message([types.RichBlockParagraph(text=node)])
 
     assert rich.html == "<p>" + expected + "</p>"
     assert rich.markdown == expected
 
 
-def test_date_time():
+def test_date_time() -> None:
 
-    rich = message(
-        types.RichBlockParagraph(
-            text=types.RichTextDateTime(
-                text="today",
-                date=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                date_time_format="D",
+    rich = _message(
+        [
+            types.RichBlockParagraph(
+                text=types.RichTextDateTime(
+                    text="today",
+                    date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+                    date_time_format="D",
+                )
             )
-        )
+        ]
     )
 
     assert rich.markdown == '<tg-time unix="1767225600" format="D">today</tg-time>'
@@ -245,23 +340,31 @@ def test_date_time():
         (types.RichBlockAnchor(name="here"), '<a name="here"></a>'),
         (types.RichBlockThinking(text="wait"), "<tg-thinking>wait</tg-thinking>"),
         (
-            types.RichBlockPullQuotation(text="quote", credit="author"),
+            types.RichBlockPullQuotation(
+                text="quote",
+                credit="author",
+            ),
             "<aside>quote<cite>author</cite></aside>",
         ),
         (
             types.RichBlockBlockQuotation(
-                blocks=[types.RichBlockParagraph(text="quote")], credit="author"
+                blocks=[types.RichBlockParagraph(text="quote")],
+                credit="author",
             ),
             "<blockquote><p>quote</p><cite>author</cite></blockquote>",
         ),
     ],
 )
-def test_remaining_blocks(node, expected):
-    assert message(node).html == expected
+def test_remaining_blocks(
+    *,
+    node: types.RichBlock,
+    expected: str,
+) -> None:
+    assert _message([node]).html == expected
 
 
 @pytest.mark.parametrize(
-    "cls,field,scheme,tag",
+    ("block_class", "field", "scheme", "tag"),
     [
         (types.RichBlockPhoto, "photo", "photo", "img"),
         (types.RichBlockVideo, "video", "video", "video"),
@@ -271,48 +374,87 @@ def test_remaining_blocks(node, expected):
         (types.RichBlockDocument, "document", "document", "tg-document"),
     ],
 )
-def test_all_media_with_formatted_captions(cls, field, scheme, tag):
-    block = cls(
+def test_all_media_with_formatted_captions(
+    *,
+    block_class: type[
+        types.RichBlockPhoto
+        | types.RichBlockVideo
+        | types.RichBlockAnimation
+        | types.RichBlockAudio
+        | types.RichBlockVoiceNote
+        | types.RichBlockDocument
+    ],
+    field: str,
+    scheme: str,
+    tag: str,
+) -> None:
+    block = block_class(
         **{field: SimpleNamespace(file_id="fid")},
-        caption=types.RichBlockCaption(text=types.RichTextBold(text="caption"), credit="author"),
+        caption=types.RichBlockCaption(
+            text=types.RichTextBold(text="caption"),
+            credit="author",
+        ),
     )
-    rich = message(block)
+
+    rich = _message([block])
     media: str = f'<{tag} src="tg://{scheme}?id=media_1"' + ("/>" if tag == "img" else f"></{tag}>")
 
     assert (
         rich.html
         == f"<figure>{media}<figcaption><b>caption</b><cite>author</cite></figcaption></figure>"
     )
+
     assert rich.markdown == rich.html
 
 
-def test_nested_media_dedup_and_edits_are_not_cached():
-    photo = types.RichBlockPhoto(photo=SimpleNamespace(file_id="photo-id"), has_spoiler=True)
-    rich = message(
-        types.RichBlockList(items=[types.RichBlockListItem(label="•", blocks=[photo])]),
-        types.RichBlockCollage(blocks=[photo]),
-        types.RichBlockSlideshow(blocks=[photo]),
+def test_nested_media_dedup_and_edits_are_not_cached() -> None:
+    photo = types.RichBlockPhoto(
+        photo=SimpleNamespace(file_id="photo-id"),
+        has_spoiler=True,
+    )
+
+    rich = _message(
+        [
+            types.RichBlockList(
+                items=[
+                    types.RichBlockListItem(
+                        label="•",
+                        blocks=[photo],
+                    )
+                ]
+            ),
+            types.RichBlockCollage(blocks=[photo]),
+            types.RichBlockSlideshow(blocks=[photo]),
+        ],
     )
 
     assert rich.markdown.count("tg://photo?id=media_1") == 3
     photo.photo.file_id = "changed"
 
-    assert rich.to_input().media[0].media.media == "changed"
+    assert rich.to_input().media == [
+        types.InputRichMessageMedia(
+            id="media_1",
+            media=types.InputMediaPhoto(media="changed"),
+        ),
+    ]
+
     assert "tg-spoiler" in rich.html
 
 
-def test_unordered_and_ordered_lists():
-    rich = message(
-        types.RichBlockList(
-            items=[
-                types.RichBlockListItem(
-                    label="•",
-                    blocks=[types.RichBlockParagraph(text="done")],
-                    has_checkbox=True,
-                    is_checked=True,
-                )
-            ]
-        )
+def test_unordered_and_ordered_lists() -> None:
+    rich = _message(
+        [
+            types.RichBlockList(
+                items=[
+                    types.RichBlockListItem(
+                        label="•",
+                        blocks=[types.RichBlockParagraph(text="done")],
+                        has_checkbox=True,
+                        is_checked=True,
+                    )
+                ]
+            )
+        ]
     )
 
     assert rich.markdown == "- [x] done"
@@ -323,15 +465,20 @@ def test_unordered_and_ordered_lists():
     assert '<input type="checkbox" checked/>' in rich.html
 
 
-def test_map_with_caption():
-    rich = message(
-        types.RichBlockMap(
-            location=types.Location(latitude=41.9, longitude=12.5),
-            zoom=14,
-            width=200,
-            height=100,
-            caption=types.RichBlockCaption(text="Rome"),
-        )
+def test_map_with_caption() -> None:
+    rich = _message(
+        [
+            types.RichBlockMap(
+                location=types.Location(
+                    latitude=41.9,
+                    longitude=12.5,
+                ),
+                zoom=14,
+                width=200,
+                height=100,
+                caption=types.RichBlockCaption(text="Rome"),
+            )
+        ]
     )
 
     assert (
@@ -340,9 +487,9 @@ def test_map_with_caption():
     )
 
 
-def test_warning_can_be_escalated_and_original_type_retained():
+def test_warning_can_be_escalated_and_original_type_retained() -> None:
 
-    rich = message(types.RichBlockUnsupported(original_type="PageBlockFuture"))
+    rich = _message([types.RichBlockUnsupported(original_type="PageBlockFuture")])
 
     with warnings.catch_warnings():
         warnings.simplefilter("error", UnsupportedRichContentWarning)
@@ -351,52 +498,68 @@ def test_warning_can_be_escalated_and_original_type_retained():
             _ = rich.html
 
 
-def test_to_input_document_serializes_at_wire_level():
+def test_to_input_document_serializes_at_wire_level() -> None:
 
     rich = types.RichMessage(
-        blocks=[types.RichBlockDocument(document=SimpleNamespace(file_id=DOCUMENT_ID))],
+        blocks=[types.RichBlockDocument(document=SimpleNamespace(file_id=_DOCUMENT_ID))],
         is_rtl=True,
     )
-    outgoing = write(rich.to_input())
-    decoded = raw.core.TLObject.read(BytesIO(write(outgoing)))
+
+    outgoing = _write(rich.to_input())
+    decoded = raw.core.TLObject.read(BytesIO(outgoing.write()))
 
     assert decoded.html == '<tg-document src="tg://document?id=media_1"></tg-document>'
     assert decoded.rtl
+    assert decoded.files == outgoing.files
     assert decoded.files[0].id == "media_1"
-    assert decoded.files[0].document.id == outgoing.files[0].document.id
 
 
-def test_inline_html_in_markdown_protects_literal_markdown():
-    rich = message(types.RichBlockParagraph(text=types.RichTextUnderline(text="*literal*")))
+def test_inline_html_in_markdown_protects_literal_markdown() -> None:
+    rich = _message([types.RichBlockParagraph(text=types.RichTextUnderline(text="*literal*"))])
 
     assert rich.markdown == "<u>&#42;literal&#42;</u>"
     assert rich.html == "<p><u>*literal*</u></p>"
-    details = message(types.RichBlockDetails(summary="*literal*", blocks=[]))
+    details = _message(
+        [
+            types.RichBlockDetails(
+                summary="*literal*",
+                blocks=[],
+            )
+        ]
+    )
 
     assert "<summary>&#42;literal&#42;</summary>" in details.markdown
 
 
-def test_adjacent_styles_and_intraword_punctuation_use_html():
-    rich = message(
-        types.RichBlockParagraph(text=[types.RichTextBold(text="a"), types.RichTextBold(text="b")])
+def test_adjacent_styles_and_intraword_punctuation_use_html() -> None:
+    rich = _message(
+        [
+            types.RichBlockParagraph(
+                text=[types.RichTextBold(text="a"), types.RichTextBold(text="b")]
+            )
+        ]
     )
 
     assert rich.markdown == "<b>a</b><b>b</b>"
-    rich = message(types.RichBlockParagraph(text=["a", types.RichTextItalic(text="!"), "b"]))
+    rich = _message([types.RichBlockParagraph(text=["a", types.RichTextItalic(text="!"), "b"])])
 
     assert rich.markdown == "a<i>&#33;</i>b"
 
 
 @pytest.mark.parametrize("content", ["", " ", "   "])
-def test_empty_and_whitespace_code_preserve_content(content):
-    rich = message(types.RichBlockParagraph(text=types.RichTextCode(text=content)))
+def test_empty_and_whitespace_code_preserve_content(*, content: str) -> None:
+    rich = _message([types.RichBlockParagraph(text=types.RichTextCode(text=content))])
 
     assert rich.markdown == f"<code>{content}</code>"
 
 
 @pytest.mark.parametrize("block", [False, True])
-def test_unknown_format_in_code_warns_and_preserves_text(block):
-    text = types.RichTextUnsupported(original_type="TextFuture", text="x < y")
+def test_unknown_format_in_code_warns_and_preserves_text(*, block: bool) -> None:
+    text = types.RichTextUnsupported(
+        original_type="TextFuture",
+        text="x < y",
+    )
+
     node = (
         types.RichBlockPreformatted(text=text)
         if block
@@ -404,42 +567,41 @@ def test_unknown_format_in_code_warns_and_preserves_text(block):
     )
 
     with pytest.warns(UserWarning, match="TextFuture"):
-        assert "x &lt; y" in message(node).html
+        assert "x &lt; y" in _message([node]).html
 
 
-def test_unknown_list_item_warns_with_its_original_type():
+def test_unknown_list_item_warns_with_its_original_type() -> None:
 
     class PageListItemFuture:
         pass
 
     parsed = asyncio.run(types.RichBlockListItem._parse_list_item(None, PageListItemFuture()))
-    rich = message(types.RichBlockList(items=[parsed]))
+    rich = _message([types.RichBlockList(items=[parsed])])
 
     with pytest.warns(UserWarning, match="PageListItemFuture"):
         assert rich.html == ""
 
 
 @pytest.mark.parametrize("content", ["    hello", "\thello", ""])
-def test_indentation_and_empty_paragraphs_remain_paragraphs(content):
-    assert message(types.RichBlockParagraph(text=content)).markdown == f"<p>{content}</p>"
+def test_indentation_and_empty_paragraphs_remain_paragraphs(*, content: str) -> None:
+    assert _message([types.RichBlockParagraph(text=content)]).markdown == f"<p>{content}</p>"
 
 
-def write(value):
-    if isinstance(value, types.InputRichMessage):
-
-        async def run():
-            return await value.write(client=None)
-
-        return asyncio.run(run())
-
-    return value.write()
-
-
-def test_compact_table_flag_is_preserved():
-    rich = message(
-        types.RichBlockTable(
-            cells=[[types.RichBlockTableCell(text="A", is_header=True)]], is_compact=True
-        )
+def test_compact_table_flag_is_preserved() -> None:
+    rich = _message(
+        [
+            types.RichBlockTable(
+                cells=[
+                    [
+                        types.RichBlockTableCell(
+                            text="A",
+                            is_header=True,
+                        )
+                    ]
+                ],
+                is_compact=True,
+            )
+        ]
     )
 
     assert rich.html == "<table compact><tr><th>A</th></tr></table>"
@@ -451,12 +613,14 @@ def test_received_blocks_with_empty_captions_render_without_them() -> None:
         text=raw.types.TextEmpty(),
         credit=raw.types.TextEmpty(),
     )
+
     size = raw.types.PhotoSize(
         type="x",
         w=10,
         h=20,
         size=12,
     )
+
     photo = raw.types.Photo(
         id=3,
         access_hash=4,
@@ -465,14 +629,17 @@ def test_received_blocks_with_empty_captions_render_without_them() -> None:
         dc_id=2,
         sizes=[size],
     )
+
     photo_block = raw.types.PageBlockPhoto(
         photo_id=3,
         caption=empty_caption,
     )
+
     header = raw.types.PageTableCell(
         text=raw.types.TextPlain(text="Status"),
         header=True,
     )
+
     table = raw.types.PageBlockTable(
         title=raw.types.TextEmpty(),
         rows=[
@@ -482,16 +649,19 @@ def test_received_blocks_with_empty_captions_render_without_them() -> None:
             ),
         ],
     )
+
     quote = raw.types.PageBlockBlockquote(
         text=raw.types.TextPlain(text="Quote"),
         caption=raw.types.TextEmpty(),
     )
+
     blocks = [
         asyncio.run(types.RichBlock._parse(None, photo_block, photos={3: photo})),
         asyncio.run(types.RichBlock._parse(None, table)),
         asyncio.run(types.RichBlock._parse(None, quote)),
     ]
-    assert message(*blocks).markdown == (
+
+    assert _message([*blocks]).markdown == (
         "![](tg://photo?id=media_1)\n\n| Status |\n| :--- |\n| Ready |\n\n> Quote"
     )
 
@@ -501,11 +671,14 @@ def test_caption_with_empty_credit_has_no_cite() -> None:
         text="Rome",
         credit="",
     )
-    rich = message(
-        types.RichBlockPhoto(
-            photo=SimpleNamespace(file_id="fid"),
-            caption=caption,
-        )
+
+    rich = _message(
+        [
+            types.RichBlockPhoto(
+                photo=SimpleNamespace(file_id="fid"),
+                caption=caption,
+            )
+        ]
     )
 
     assert (
@@ -519,7 +692,8 @@ def test_mention_without_its_user_warns_and_keeps_text() -> None:
         text="Bob",
         user=None,
     )
-    rich = message(types.RichBlockParagraph(text=mention))
+
+    rich = _message([types.RichBlockParagraph(text=mention)])
 
     with pytest.warns(UnsupportedRichContentWarning, match="RichTextTextMention"):
         assert rich.html == "<p>Bob</p>"
@@ -530,11 +704,13 @@ def test_received_photo_missing_from_photos_warns_and_is_skipped() -> None:
         text=raw.types.TextEmpty(),
         credit=raw.types.TextEmpty(),
     )
+
     photo_block = raw.types.PageBlockPhoto(
         photo_id=5,
         caption=caption,
     )
-    rich = message(asyncio.run(types.RichBlock._parse(None, photo_block, photos={})))
+
+    rich = _message([asyncio.run(types.RichBlock._parse(None, photo_block, photos={}))])
 
     with pytest.warns(UnsupportedRichContentWarning, match="PageBlockPhoto"):
         assert rich.html == ""
@@ -589,7 +765,7 @@ def test_markdown_falls_back_to_html_where_markdown_cannot_say_it(
     block: types.RichBlock,
     expected: str,
 ) -> None:
-    assert message(block).markdown == expected
+    assert _message([block]).markdown == expected
 
 
 @pytest.mark.parametrize(
@@ -624,17 +800,19 @@ def test_markdown_protects_code_and_formula_content(
     text: types.RichText,
     expected: str,
 ) -> None:
-    assert message(types.RichBlockParagraph(text=text)).markdown == expected
+    assert _message([types.RichBlockParagraph(text=text)]).markdown == expected
 
 
 def test_html_keeps_code_and_formula_content_literal() -> None:
-    rich = message(
-        types.RichBlockParagraph(
-            text=[
-                types.RichTextCode(text="f(*a)\nb"),
-                types.RichTextMathematicalExpression(expression="\\{a*b\\}"),
-            ]
-        )
+    rich = _message(
+        [
+            types.RichBlockParagraph(
+                text=[
+                    types.RichTextCode(text="f(*a)\nb"),
+                    types.RichTextMathematicalExpression(expression="\\{a*b\\}"),
+                ]
+            )
+        ]
     )
 
     assert rich.html == "<p><code>f(*a)\nb</code><tg-math>\\{a*b\\}</tg-math></p>"
@@ -667,7 +845,7 @@ def test_table_cell_without_text_keeps_its_column() -> None:
         ],
     )
 
-    rich = message(asyncio.run(types.RichBlock._parse(None, table)))
+    rich = _message([asyncio.run(types.RichBlock._parse(None, table))])
 
     assert rich.html == (
         "<table>"
@@ -701,9 +879,8 @@ def test_adjacent_lists_stay_two_lists_in_markdown() -> None:
         ],
     )
 
-    rich = message(
-        first,
-        second,
+    rich = _message(
+        [first, second],
     )
 
     # CommonMark joins `- b` and `- c` across a blank line into one loose list.
@@ -712,16 +889,18 @@ def test_adjacent_lists_stay_two_lists_in_markdown() -> None:
 
 
 def test_list_after_another_block_stays_markdown() -> None:
-    rich = message(
-        types.RichBlockParagraph(text="intro"),
-        types.RichBlockList(
-            items=[
-                types.RichBlockListItem(
-                    label="•",
-                    blocks=[types.RichBlockParagraph(text="c")],
-                ),
-            ],
-        ),
+    rich = _message(
+        [
+            types.RichBlockParagraph(text="intro"),
+            types.RichBlockList(
+                items=[
+                    types.RichBlockListItem(
+                        label="•",
+                        blocks=[types.RichBlockParagraph(text="c")],
+                    ),
+                ],
+            ),
+        ],
     )
 
     assert rich.markdown == "intro\n\n- c"
@@ -729,11 +908,9 @@ def test_list_after_another_block_stays_markdown() -> None:
 
 def test_to_input_sends_media_through_aliases() -> None:
     photo = types.RichBlockPhoto(photo=SimpleNamespace(file_id=_PHOTO_ID))
-    document = types.RichBlockDocument(document=SimpleNamespace(file_id=DOCUMENT_ID))
-    rich = message(
-        photo,
-        document,
-        photo,
+    document = types.RichBlockDocument(document=SimpleNamespace(file_id=_DOCUMENT_ID))
+    rich = _message(
+        [photo, document, photo],
     )
 
     outgoing = rich.to_input()
@@ -751,13 +928,13 @@ def test_to_input_sends_media_through_aliases() -> None:
         ),
         types.InputRichMessageMedia(
             id="media_2",
-            media=types.InputMediaDocument(media=DOCUMENT_ID),
+            media=types.InputMediaDocument(media=_DOCUMENT_ID),
         ),
     ]
 
-    written = write(outgoing)
+    written = _write(outgoing)
     photo_file = FileId.decode(_PHOTO_ID)
-    document_file = FileId.decode(DOCUMENT_ID)
+    document_file = FileId.decode(_DOCUMENT_ID)
 
     assert written.html == outgoing.html
     assert written.files == [
@@ -833,7 +1010,7 @@ def test_to_input_media_keeps_the_file_type(
     ).encode()
 
     block = block_class(**{field: SimpleNamespace(file_id=file_id)})
-    outgoing = message(block).to_input(format="markdown")
+    outgoing = _message([block]).to_input(format="markdown")
 
     assert outgoing.markdown == f"![](tg://{scheme}?id=media_1)"
     assert outgoing.media == [
@@ -843,7 +1020,7 @@ def test_to_input_media_keeps_the_file_type(
         ),
     ]
 
-    assert write(outgoing).files == [
+    assert _write(outgoing).files == [
         raw.types.InputRichFileDocument(
             id="media_1",
             document=raw.types.InputDocument(
