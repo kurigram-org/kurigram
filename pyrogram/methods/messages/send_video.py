@@ -361,16 +361,27 @@ class SendVideo:
         file = None
         vcover_file = None
         vcover_media = None
+        peer = (
+            await utils.get_ephemeral_peer(
+                self,
+                chat_id=chat_id,
+                receiver_user_id=ephemeral_message_parameters.receiver_user_id,
+            )
+            if ephemeral_message_parameters
+            else await self.resolve_peer(chat_id)
+        )
 
         try:
             if video_cover is not None:
-                peer = await self.resolve_peer(chat_id)
+                # A callback query reply has no chat, so TDLib uploads its content in the bot's own.
+                #  https://github.com/tdlib/td/blob/03220f6b3043c6fd7785fbf0901d63f19ad19974/td/telegram/MessageQueryManager.cpp#L4194
+                cover_peer: raw.base.InputPeer = peer or raw.types.InputPeerSelf()
 
                 if isinstance(video_cover, (str, os.PathLike)):
                     if os.path.isfile(video_cover):
                         vcover_media = await self.invoke(
                             raw.functions.messages.UploadMedia(
-                                peer=peer,
+                                peer=cover_peer,
                                 media=raw.types.InputMediaUploadedPhoto(
                                     file=await self.save_file(video_cover)
                                 ),
@@ -379,7 +390,8 @@ class SendVideo:
                     elif isinstance(video_cover, str) and re.match("^https?://", video_cover):
                         vcover_media = await self.invoke(
                             raw.functions.messages.UploadMedia(
-                                peer=peer, media=raw.types.InputMediaPhotoExternal(url=video_cover)
+                                peer=cover_peer,
+                                media=raw.types.InputMediaPhotoExternal(url=video_cover),
                             )
                         )
                     elif isinstance(video_cover, str):
@@ -391,7 +403,7 @@ class SendVideo:
                 else:
                     vcover_media = await self.invoke(
                         raw.functions.messages.UploadMedia(
-                            peer=peer,
+                            peer=cover_peer,
                             media=raw.types.InputMediaUploadedPhoto(
                                 file=await self.save_file(video_cover)
                             ),
@@ -478,11 +490,7 @@ class SendVideo:
                 try:
                     if ephemeral_message_parameters:
                         rpc = raw.functions.ephemeral.SendMessage(
-                            peer=await utils.get_ephemeral_peer(
-                                self,
-                                chat_id=chat_id,
-                                receiver_user_id=ephemeral_message_parameters.receiver_user_id,
-                            ),
+                            peer=peer,
                             receiver_id=await utils.get_ephemeral_receiver(
                                 self,
                                 receiver_user_id=ephemeral_message_parameters.receiver_user_id,
@@ -505,7 +513,7 @@ class SendVideo:
                         )
                     else:
                         rpc = raw.functions.messages.SendMedia(
-                            peer=await self.resolve_peer(chat_id),
+                            peer=peer,
                             media=media,
                             silent=disable_notification,
                             invert_media=show_caption_above_media,
