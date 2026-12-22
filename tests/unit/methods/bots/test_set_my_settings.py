@@ -148,3 +148,19 @@ async def test_callback_query_mode_is_sent_as_the_server_spells_it(
     request = await capture(client.set_my_settings(callback_query_mode=mode))
 
     assert request == raw.functions.bots.SetBotSettings(callback_mode=expected)
+
+
+async def test_returns_true_once_the_server_answers_with_the_bot(
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def invoke(query: raw.functions.bots.SetBotSettings) -> raw.types.User:
+        return raw.types.User(
+            id=1,
+            first_name="Helper",
+            bot=True,
+        )
+
+    monkeypatch.setattr(client, "invoke", invoke)
+
+    assert await client.set_my_settings(can_join_groups=True) is True
