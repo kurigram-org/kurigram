@@ -64,6 +64,11 @@ class GetUsers:
             and the list simply leaves that identifier out. Use :meth:`~pyrogram.Client.get_user` to be told
             which one is missing. A deleted account is still a user, and comes back with ``is_deleted`` set.
 
+        Raises:
+            PeerIdInvalid: In case an identifier can't be resolved. The identifier is on the error's ``value``.
+            UsernameNotOccupied: In case an identifier is a username nobody has.
+            PhoneNotOccupied: In case an identifier is a phone number nobody has.
+
         Example:
             .. code-block:: python
 

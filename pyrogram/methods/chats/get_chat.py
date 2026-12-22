@@ -55,6 +55,8 @@ class GetChat:
             PeerIdInvalid: In case *chat_id* can't be resolved, or *force_full* is False and the
                 server answers with an empty peer, which is what a chat this account can no longer
                 see comes back as. The identifier is on the error's ``value``.
+            UsernameNotOccupied: In case *chat_id* is a username nobody has.
+            PhoneNotOccupied: In case *chat_id* is a phone number nobody has.
 
         Example:
             .. code-block:: python

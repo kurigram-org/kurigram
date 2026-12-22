@@ -44,6 +44,8 @@ class GetUser:
         Raises:
             PeerIdInvalid: In case *user_id* belongs to no user. The identifier is on the error's
                 ``value``. A deleted account is still a user, and comes back with ``is_deleted`` set.
+            UsernameNotOccupied: In case *user_id* is a username nobody has.
+            PhoneNotOccupied: In case *user_id* is a phone number nobody has.
 
         Example:
             .. code-block:: python

@@ -63,6 +63,11 @@ class GetMessage:
         Raises:
             MessageIdInvalid: In case the message does not exist. The identifier is on the error's
                 ``value``.
+            PeerIdInvalid: In case *chat_id* can't be resolved. The identifier is on the error's
+                ``value``.
+            UsernameNotOccupied: In case *chat_id*, or the chat a link names, is a username nobody
+                has.
+            PhoneNotOccupied: In case *chat_id* is a phone number nobody has.
             ValueError: In case the arguments name no message at all, or the link cannot be read.
 
         Example:

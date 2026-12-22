@@ -197,6 +197,8 @@ class GetChats:
                 list of one-letter usernames. Ask :meth:`~pyrogram.Client.get_chat` for one chat.
             PeerIdInvalid: In case an identifier can't be resolved. That identifier is on the
                 error's ``value``, and no chat is returned for the others.
+            UsernameNotOccupied: In case an identifier is a username nobody has.
+            PhoneNotOccupied: In case an identifier is a phone number nobody has.
 
         Example:
             .. code-block:: python

@@ -121,6 +121,8 @@ class ResolvePeer:
 
         Raises:
             PeerIdInvalid: In case the peer can't be found. The identifier is on the error's ``value``.
+            UsernameNotOccupied: In case *peer_id* is a username nobody has.
+            PhoneNotOccupied: In case *peer_id* is a phone number nobody has.
         """
         if not self.is_connected:
             raise ConnectionError("Client has not been started yet")

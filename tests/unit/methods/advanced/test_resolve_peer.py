@@ -24,7 +24,7 @@ import pytest
 
 import pyrogram
 from pyrogram import raw, utils
-from pyrogram.errors import PeerIdInvalid
+from pyrogram.errors import PeerIdInvalid, PhoneNotOccupied, UsernameNotOccupied
 from pyrogram.methods.advanced.resolve_peer import ResolvePeer
 
 if TYPE_CHECKING:
@@ -106,3 +106,40 @@ async def test_an_identifier_of_no_known_type_is_named_on_the_error() -> None:
         await Answerer().resolve_peer(b"42")
 
     assert raised.value.value == b"42"
+
+
+class Refuser(Answerer):
+    """A client whose server refuses a username or a phone number that belongs to nobody."""
+
+    async def invoke(
+        self,
+        query: raw.core.TLObject,
+    ) -> list[raw.base.User] | raw.types.messages.Chats | raw.types.contacts.ResolvedPeer:
+        # Both refusals are listed as the methods' errors:
+        #  https://core.telegram.org/method/contacts.resolveUsername
+        #  https://core.telegram.org/method/contacts.resolvePhone
+        if isinstance(query, raw.functions.contacts.ResolveUsername):
+            raise UsernameNotOccupied
+
+        if isinstance(query, raw.functions.contacts.ResolvePhone):
+            raise PhoneNotOccupied
+
+        return await super().invoke(query)
+
+
+@pytest.mark.parametrize(
+    ("peer_id", "error"),
+    [
+        pytest.param("@nobody", UsernameNotOccupied, id="username"),
+        pytest.param("+1 555 0100", PhoneNotOccupied, id="phone"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_refusal_from_the_server_reaches_the_caller_unchanged(
+    peer_id: str,
+    error: type[UsernameNotOccupied | PhoneNotOccupied],
+) -> None:
+    # The `Raises:` of `resolve_peer()` and of every getter resolving through it names these
+    #  two, so a caller catching them must still see them rather than a `PeerIdInvalid`.
+    with pytest.raises(error):
+        await Refuser().resolve_peer(peer_id)
