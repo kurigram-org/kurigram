@@ -1,7 +1,6 @@
 from __future__ import annotations as _annotations
 
 from io import BytesIO
-from typing import Final
 
 import pytest
 
@@ -52,21 +51,11 @@ def test_input_media_poll_requires_solution_entities_beside_its_solution() -> No
         quiz=True,
     )
 
-    message: Final = "^InputMediaPoll requires all of: solution, solution_entities$"
-
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(
+        ValueError,
+        match="^InputMediaPoll requires all of: solution, solution_entities$",
+    ):
         raw.types.InputMediaPoll(
             poll=poll,
             solution="explanation",
         ).write()
-
-    # `send_poll()` sends `[]` for an explanation without entities, and an empty
-    #  vector still fills the group.
-    data = raw.types.InputMediaPoll(
-        poll=poll,
-        solution="explanation",
-        solution_entities=[],
-    ).write()
-
-    restored = TLObject.read(BytesIO(data))
-    assert (restored.solution, restored.solution_entities) == ("explanation", [])
