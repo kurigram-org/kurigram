@@ -4,10 +4,21 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci
       include: scope
+
   - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+
+    # The `>=` floors in `pyproject.toml` are measured by hand and checked by `test-floor`.
+    #  The default `auto` treats the project as an app whenever its `description` differs
+    #  from the latest PyPI summary, and then raises every floor to the newest release.
+    #  https://github.com/dependabot/dependabot-core/blob/5954570f4c1323994839fcfa2e65e1c430ef1169/python/lib/dependabot/python/update_checker.rb#L426-L450
+    versioning-strategy: lockfile-only
