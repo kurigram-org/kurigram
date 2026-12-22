@@ -62,7 +62,7 @@ from .entities import (
     spec_for_type,
     valid_date_time_format,
 )
-from .html import HTML, Parser, _build
+from .html import HTML, Parser, build
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -905,7 +905,7 @@ def _read_back(
     text: str,
 ) -> _ReadBack:
     """The entities with a piece strict `parse` does not give back, and the text kept."""
-    read = _build(
+    read = build(
         Parser().tokenize(
             utils.add_surrogates(_convert_inline(_wrap_blockquotes(markup, strict=True)))
         )
