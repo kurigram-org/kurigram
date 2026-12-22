@@ -109,7 +109,8 @@ class RPCError(Exception):
 
     On an error the library raises itself rather than reading off the wire, the identifier the
     call was made with: :meth:`~pyrogram.Client.get_user` raises ``PeerIdInvalid(value=42)``
-    for an id that belongs to no user, and ``42`` is what names it here.
+    for an id that belongs to no user, and ``42`` is what names it here. A string of digits comes
+    back as ``int``, as it does off the wire: ``"15550100"`` reads ``15550100``.
     """
 
     raw: raw.types.RpcError | None
