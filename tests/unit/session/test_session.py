@@ -1146,9 +1146,12 @@ async def test_an_answer_with_an_unknown_constructor_fails_its_request_at_once(
     # Before: the dropped answer left the request to wait out every `WAIT_TIMEOUT`, be
     #  sent again each time, and end in a `TimeoutError` that named no constructor.
     with pytest.raises(UnknownConstructorError) as raised:
-        await session.invoke(
-            raw.functions.help.GetConfig(),
-            retries=2,
+        await asyncio.wait_for(
+            session.invoke(
+                raw.functions.help.GetConfig(),
+                retries=2,
+            ),
+            timeout=1,
         )
 
     assert str(raised.value) == (
@@ -1269,6 +1272,7 @@ async def test_a_readable_answer_beside_an_unreadable_one_leaves_its_request_wai
     )
 
     assert not readable_result.event.is_set()
+    assert unreadable_result.event.is_set()
     assert isinstance(unreadable_result.exception, UnknownConstructorError)
 
 
