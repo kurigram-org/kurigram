@@ -19,14 +19,16 @@
 #  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 """A real client whose sessions send nothing.
 
-`session_probe_factory` builds a client whose sessions all answer with one canned response and
-record every query with the settings it went out with, and every session the client asked for.
+`session_probe_factory` builds a client whose sessions raise the given errors one per query, then
+answer with one canned response, and record every query with the settings it went out with, and
+every session the client asked for.
 """
 
 from __future__ import annotations as _annotations
 
 import base64
 import struct
+from collections import deque
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -36,6 +38,8 @@ from pyrogram import Client, raw
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Sequence
+
+    from pyrogram.errors import RPCError
 
 
 INLINE_MESSAGE_DC_ID: Final[int] = 4
@@ -85,13 +89,19 @@ class SentQuery:
 
 
 class FakeSession:
-    """Answers every query with one response and records it as a `SentQuery`.
+    """Records every query as a `SentQuery`, raises `errors` one per query, then answers `response`.
 
     Every setting is a required keyword, as `Client.invoke` passes them, so a caller dropping one fails.
     """
 
-    def __init__(self, response: raw.core.TLObject | bool) -> None:
+    def __init__(
+        self,
+        response: raw.core.TLObject | bool,
+        *,
+        errors: Sequence[RPCError],
+    ) -> None:
         self._response = response
+        self._errors = deque(errors)
         self._sent: list[SentQuery] = []
 
     @property
@@ -121,6 +131,9 @@ class FakeSession:
 
         self._sent.append(sent_query)
 
+        if self._errors:
+            raise self._errors.popleft()
+
         return self._response
 
 
@@ -134,7 +147,13 @@ class SessionProbe:
 
 
 class SessionProbeFactory(Protocol):
-    async def __call__(self, response: raw.core.TLObject | bool, /) -> SessionProbe: ...
+    async def __call__(
+        self,
+        response: raw.core.TLObject | bool,
+        /,
+        *,
+        errors: Sequence[RPCError] = (),
+    ) -> SessionProbe: ...
 
 
 @pytest.fixture
@@ -143,7 +162,12 @@ async def session_probe_factory(
 ) -> AsyncGenerator[SessionProbeFactory]:
     clients: list[Client] = []
 
-    async def session_probe(response: raw.core.TLObject | bool, /) -> SessionProbe:
+    async def session_probe(
+        response: raw.core.TLObject | bool,
+        /,
+        *,
+        errors: Sequence[RPCError] = (),
+    ) -> SessionProbe:
         client = Client(
             name="session_probe",
             in_memory=True,
@@ -155,7 +179,10 @@ async def session_probe_factory(
 
         probe = SessionProbe(
             client=client,
-            session=FakeSession(response),
+            session=FakeSession(
+                response,
+                errors=errors,
+            ),
         )
 
         async def get_session(
