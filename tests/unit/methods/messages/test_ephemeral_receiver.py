@@ -63,31 +63,7 @@ def _file_id(file_type: FileType) -> str:
     ).encode()
 
 
-async def test_a_callback_query_reply_is_sent_to_no_chat_and_an_empty_receiver(
-    client: Client,
-    capture: Capture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(client, "rnd_id", lambda: 1)
-    monkeypatch.setattr(client, "resolve_peer", _refuse_peer)
-
-    query = await capture(
-        client.send_message(
-            chat_id="unknown_chat",
-            text="hi",
-            ephemeral_message_parameters=_CALLBACK_QUERY_REPLY,
-        )
-    )
-
-    assert query == raw.functions.ephemeral.SendMessage(
-        receiver_id=raw.types.InputUserEmpty(),
-        random_id=1,
-        query_id=1,
-        message="hi",
-    )
-
-
-@pytest.mark.parametrize(
+_SEND_METHODS: Final[pytest.MarkDecorator] = pytest.mark.parametrize(
     ("method_name", "arguments"),
     [
         pytest.param("send_message", {"text": "hi"}, id="message"),
@@ -156,6 +132,37 @@ async def test_a_callback_query_reply_is_sent_to_no_chat_and_an_empty_receiver(
         ),
     ],
 )
+
+
+async def test_a_callback_query_reply_is_sent_to_no_chat_and_an_empty_receiver(
+    client: Client,
+    capture: Capture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(client, "rnd_id", lambda: 1)
+    monkeypatch.setattr(client, "resolve_peer", _refuse_peer)
+
+    query = await capture(
+        client.send_message(
+            chat_id="unknown_chat",
+            text="hi",
+            ephemeral_message_parameters=_CALLBACK_QUERY_REPLY,
+        )
+    )
+
+    # `repr`, since `TLObject.__eq__` reads only the left side's fields: a field-less
+    #  `InputUserEmpty()` equals `None` (`pyrogram/raw/core/tl_object.py:88`).
+    assert repr(query) == repr(
+        raw.functions.ephemeral.SendMessage(
+            receiver_id=raw.types.InputUserEmpty(),
+            random_id=1,
+            query_id=1,
+            message="hi",
+        )
+    )
+
+
+@_SEND_METHODS
 async def test_every_send_method_takes_a_callback_query_reply_without_a_receiver(
     client: Client,
     capture: Capture,
@@ -175,8 +182,49 @@ async def test_every_send_method_takes_a_callback_query_reply_without_a_receiver
     )
 
     assert isinstance(query, raw.functions.ephemeral.SendMessage)
+    assert repr((query.peer, query.receiver_id, query.query_id)) == repr(
+        (
+            None,
+            raw.types.InputUserEmpty(),
+            1,
+        )
+    )
+
+
+@_SEND_METHODS
+async def test_every_send_method_sends_to_the_chat_and_the_receiver_given(
+    client: Client,
+    capture: Capture,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    method_name: str,
+    arguments: dict[str, str | float | types.InputRichMessage],
+) -> None:
+    async def resolve_user(peer_id: int | str) -> raw.types.InputPeerUser:
+        return raw.types.InputPeerUser(
+            user_id=int(peer_id),
+            access_hash=0,
+        )
+
+    monkeypatch.setattr(client, "resolve_peer", resolve_user)
+
+    query = await capture(
+        getattr(client, method_name)(
+            chat_id=7,
+            ephemeral_message_parameters=types.EphemeralMessageParameters(receiver_user_id=42),
+            **arguments,
+        )
+    )
+
+    assert isinstance(query, raw.functions.ephemeral.SendMessage)
     assert (query.peer, query.receiver_id, query.query_id) == (
+        raw.types.InputPeerUser(
+            user_id=7,
+            access_hash=0,
+        ),
+        raw.types.InputPeerUser(
+            user_id=42,
+            access_hash=0,
+        ),
         None,
-        raw.types.InputUserEmpty(),
-        1,
     )

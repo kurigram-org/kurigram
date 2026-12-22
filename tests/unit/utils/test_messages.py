@@ -66,7 +66,9 @@ async def test_get_ephemeral_receiver(
         receiver_user_id=receiver_user_id,
     )
 
-    assert receiver == expected
+    # `repr`, since `TLObject.__eq__` reads only the left side's fields: a field-less
+    #  `InputUserEmpty()` equals `None` (`pyrogram/raw/core/tl_object.py:88`).
+    assert repr(receiver) == repr(expected)
 
 
 @pytest.mark.parametrize(
