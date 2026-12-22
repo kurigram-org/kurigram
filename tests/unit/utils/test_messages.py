@@ -69,7 +69,7 @@ def _batch(messages: list[raw.types.Message]) -> raw.types.messages.Messages:
 
 @pytest.mark.asyncio
 async def test_a_reply_to_another_chat_without_a_message_id_fetches_nothing(
-    offline_client: Client,
+    scripted_client: Client,
     telegram: TelegramDouble,
 ) -> None:
     # Telegram omits `reply_to_msg_id` (optional in `messageReplyHeader`) when the
@@ -83,7 +83,7 @@ async def test_a_reply_to_another_chat_without_a_message_id_fetches_nothing(
     )
 
     parsed = await utils.parse_messages(
-        client=offline_client,
+        client=scripted_client,
         messages=_batch([_message(10, reply_to=header)]),
     )
 
@@ -94,13 +94,13 @@ async def test_a_reply_to_another_chat_without_a_message_id_fetches_nothing(
 
 @pytest.mark.asyncio
 async def test_a_reply_in_the_same_chat_is_fetched(
-    offline_client: Client,
+    scripted_client: Client,
     telegram: TelegramDouble,
 ) -> None:
     telegram.answer = _batch([_message(5)])
 
     parsed = await utils.parse_messages(
-        client=offline_client,
+        client=scripted_client,
         messages=_batch([_message(10, reply_to=raw.types.MessageReplyHeader(reply_to_msg_id=5))]),
     )
 
@@ -110,7 +110,7 @@ async def test_a_reply_in_the_same_chat_is_fetched(
 
 @pytest.mark.asyncio
 async def test_a_reply_in_a_private_channel_leaves_the_rest_of_the_batch(
-    offline_client: Client,
+    scripted_client: Client,
     telegram: TelegramDouble,
 ) -> None:
     telegram.answer = ChannelPrivate()
@@ -121,7 +121,7 @@ async def test_a_reply_in_a_private_channel_leaves_the_rest_of_the_batch(
     )
 
     parsed = await utils.parse_messages(
-        client=offline_client,
+        client=scripted_client,
         messages=_batch([_message(10, reply_to=header), _message(11)]),
     )
 

@@ -199,7 +199,7 @@ def _reply_to_the_channel(reply_to: raw.types.MessageReplyHeader) -> raw.types.M
 
 @pytest.mark.asyncio
 async def test_a_reply_to_another_chat_without_a_message_id_keeps_only_its_origin(
-    offline_client: pyrogram.Client,
+    scripted_client: pyrogram.Client,
     telegram: TelegramDouble,
 ) -> None:
     # Telegram omits `reply_to_msg_id` (optional in `messageReplyHeader`) when the
@@ -213,7 +213,7 @@ async def test_a_reply_to_another_chat_without_a_message_id_keeps_only_its_origi
     )
 
     parsed = await types.Message._parse(
-        offline_client,
+        scripted_client,
         _reply_to_the_channel(header),
         users={USER_ID: _REPLY_SENDER},
         chats={},
@@ -226,7 +226,7 @@ async def test_a_reply_to_another_chat_without_a_message_id_keeps_only_its_origi
 
 @pytest.mark.asyncio
 async def test_a_reply_to_another_chat_is_fetched_from_that_chat(
-    offline_client: pyrogram.Client,
+    scripted_client: pyrogram.Client,
     telegram: TelegramDouble,
 ) -> None:
     replied = raw.types.Message(
@@ -249,7 +249,7 @@ async def test_a_reply_to_another_chat_is_fetched_from_that_chat(
     )
 
     parsed = await types.Message._parse(
-        offline_client,
+        scripted_client,
         _reply_to_the_channel(header),
         users={USER_ID: _REPLY_SENDER},
         chats={},

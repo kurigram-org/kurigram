@@ -82,7 +82,7 @@ def telegram() -> TelegramDouble:
 
 
 @pytest.fixture
-def offline_client(
+def scripted_client(
     monkeypatch: pytest.MonkeyPatch,
     telegram: TelegramDouble,
 ) -> Client:
