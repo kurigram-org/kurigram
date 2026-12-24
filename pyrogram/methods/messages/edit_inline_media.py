@@ -22,18 +22,22 @@ from __future__ import annotations as _annotations
 
 import asyncio
 import io
+import logging
 import os
 import re
 from pathlib import Path
+from typing import Final
 
 import pyrogram
 from pyrogram import raw, types, utils
 from pyrogram.errors import MediaEmpty, RPCError
 from pyrogram.file_id import FileType
 
+log = logging.getLogger(__name__)
+
 
 class EditInlineMedia:
-    MAX_RETRIES = 3
+    MAX_RETRIES: Final[int] = 3
 
     async def edit_inline_media(
         self: pyrogram.Client,
@@ -86,7 +90,7 @@ class EditInlineMedia:
         caption_entities = media.caption_entities
 
         is_bytes_io = isinstance(media.media, io.BytesIO)
-        is_uploaded_file = is_bytes_io or os.path.isfile(media.media)
+        is_uploaded_file: bool = is_bytes_io or os.path.isfile(media.media)
 
         if isinstance(media.media, os.PathLike) and not is_uploaded_file:
             raise FileNotFoundError(f"No such file or directory: {media.media}")
@@ -113,15 +117,19 @@ class EditInlineMedia:
         if isinstance(media, types.InputMediaPhoto):
             if is_uploaded_file:
                 media = raw.types.InputMediaUploadedPhoto(
-                    file=await self.save_file(media.media), spoiler=media.has_spoiler
+                    file=await self.save_file(media.media),
+                    spoiler=media.has_spoiler,
                 )
             elif is_external_url:
                 media = raw.types.InputMediaPhotoExternal(
-                    url=media.media, spoiler=media.has_spoiler
+                    url=media.media,
+                    spoiler=media.has_spoiler,
                 )
             else:
                 media = utils.get_input_media_from_file_id(
-                    media.media, FileType.PHOTO, has_spoiler=media.has_spoiler
+                    media.media,
+                    FileType.PHOTO,
+                    has_spoiler=media.has_spoiler,
                 )
         elif isinstance(media, types.InputMediaVideo):
             if is_uploaded_file:
@@ -142,11 +150,14 @@ class EditInlineMedia:
                 )
             elif is_external_url:
                 media = raw.types.InputMediaDocumentExternal(
-                    url=media.media, spoiler=media.has_spoiler
+                    url=media.media,
+                    spoiler=media.has_spoiler,
                 )
             else:
                 media = utils.get_input_media_from_file_id(
-                    media.media, FileType.VIDEO, has_spoiler=media.has_spoiler
+                    media.media,
+                    FileType.VIDEO,
+                    has_spoiler=media.has_spoiler,
                 )
         elif isinstance(media, types.InputMediaAudio):
             if is_uploaded_file:
@@ -156,7 +167,9 @@ class EditInlineMedia:
                     file=await self.save_file(media.media),
                     attributes=[
                         raw.types.DocumentAttributeAudio(
-                            duration=media.duration, performer=media.performer, title=media.title
+                            duration=media.duration,
+                            performer=media.performer,
+                            title=media.title,
                         )
                     ]
                     + filename_attribute,
@@ -186,11 +199,14 @@ class EditInlineMedia:
                 )
             elif is_external_url:
                 media = raw.types.InputMediaDocumentExternal(
-                    url=media.media, spoiler=media.has_spoiler
+                    url=media.media,
+                    spoiler=media.has_spoiler,
                 )
             else:
                 media = utils.get_input_media_from_file_id(
-                    media.media, FileType.ANIMATION, has_spoiler=media.has_spoiler
+                    media.media,
+                    FileType.ANIMATION,
+                    has_spoiler=media.has_spoiler,
                 )
         elif isinstance(media, types.InputMediaDocument):
             if is_uploaded_file:
@@ -207,13 +223,13 @@ class EditInlineMedia:
                 media = utils.get_input_media_from_file_id(media.media, FileType.DOCUMENT)
 
         unpacked = utils.unpack_inline_message_id(inline_message_id)
-        dc_id = unpacked.dc_id
-
-        session = await self.get_session(dc_id, is_media=True)
 
         if is_uploaded_file:
             uploaded_media = await self.invoke(
-                raw.functions.messages.UploadMedia(peer=raw.types.InputPeerSelf(), media=media)
+                raw.functions.messages.UploadMedia(
+                    peer=raw.types.InputPeerSelf(),
+                    media=media,
+                )
             )
 
             actual_media = (
@@ -238,26 +254,31 @@ class EditInlineMedia:
         else:
             actual_media = media
 
-        for i in range(self.MAX_RETRIES):
+        edit_message = raw.functions.messages.EditInlineBotMessage(
+            id=unpacked,
+            media=actual_media,
+            reply_markup=await reply_markup.write(self) if reply_markup else None,
+            **await utils.parse_text_entities(
+                self,
+                caption,
+                parse_mode,
+                caption_entities,
+            ),
+        )
+
+        for _ in range(self.MAX_RETRIES - 1):
             try:
-                return await session.invoke(
-                    raw.functions.messages.EditInlineBotMessage(
-                        id=unpacked,
-                        media=actual_media,
-                        reply_markup=await reply_markup.write(self) if reply_markup else None,
-                        **await utils.parse_text_entities(
-                            self, caption, parse_mode, caption_entities
-                        ),
-                    ),
-                    sleep_threshold=self.sleep_threshold,
+                return await self._invoke_in_dc(
+                    edit_message,
+                    dc_id=unpacked.dc_id,
                 )
+            except MediaEmpty:
+                # Must wait due to a server race condition
+                await asyncio.sleep(1)
             except RPCError as e:
-                if i == self.MAX_RETRIES - 1:
-                    raise
+                log.warning("Retrying the inline media edit after %s", e)
 
-                if isinstance(e, MediaEmpty):
-                    # Must wait due to a server race condition
-                    await asyncio.sleep(1)
-
-        # Unreachable: the final retry either returns or re-raises above.
-        raise MediaEmpty
+        return await self._invoke_in_dc(
+            edit_message,
+            dc_id=unpacked.dc_id,
+        )

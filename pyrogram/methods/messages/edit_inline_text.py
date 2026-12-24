@@ -108,16 +108,14 @@ class EditInlineText:
             log.warning(
                 "`disable_web_page_preview` is deprecated and will be removed in future updates. Use `link_preview_options` instead."
             )
+
             link_preview_options = types.LinkPreviewOptions(is_disabled=disable_web_page_preview)
 
         unpacked = utils.unpack_inline_message_id(inline_message_id)
-        dc_id = unpacked.dc_id
 
-        session = await self.get_session(dc_id, is_media=True)
-
-        message = ""
-        _entities = None
-        input_rich_message = None
+        message: str = ""
+        _entities: list[raw.base.MessageEntity] | None = None
+        input_rich_message: raw.base.InputRichMessage | None = None
 
         if text is not None:
             message, _entities = (
@@ -128,7 +126,7 @@ class EditInlineText:
         else:
             raise ValueError("Either text or rich_message must be specified")
 
-        return await session.invoke(
+        return await self._invoke_in_dc(
             raw.functions.messages.EditInlineBotMessage(
                 id=unpacked,
                 no_webpage=getattr(link_preview_options, "is_disabled", None),
@@ -137,5 +135,5 @@ class EditInlineText:
                 entities=_entities,
                 rich_message=input_rich_message,
             ),
-            sleep_threshold=self.sleep_threshold,
+            dc_id=unpacked.dc_id,
         )

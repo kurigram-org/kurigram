@@ -59,14 +59,11 @@ class EditInlineReplyMarkup:
         """
 
         unpacked = utils.unpack_inline_message_id(inline_message_id)
-        dc_id = unpacked.dc_id
 
-        session = await self.get_session(dc_id, is_media=True)
-
-        return await session.invoke(
+        return await self._invoke_in_dc(
             raw.functions.messages.EditInlineBotMessage(
                 id=unpacked,
                 reply_markup=await reply_markup.write(self) if reply_markup else None,
             ),
-            sleep_threshold=self.sleep_threshold,
+            dc_id=unpacked.dc_id,
         )
