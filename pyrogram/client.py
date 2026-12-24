@@ -1524,12 +1524,9 @@ class Client(Methods):
                                     continue
                             except VolumeLocNotFound:
                                 break
-                            except RequestTokenInvalid:
-                                # https://github.com/tdlib/td/blob/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/telegram/files/FileDownloader.cpp#L60-L71
-                                continue
-                            except FileTokenInvalid:
+                            except (FileTokenInvalid, RequestTokenInvalid):
                                 # The CDN gave up on the file: the rest comes from its own DC.
-                                #  https://core.telegram.org/cdn#getting-files
+                                #  https://core.telegram.org/cdn#possible-errors-and-their-meanings
                                 r = await fetch_part(offset_bytes)
                                 break
 
@@ -1582,7 +1579,7 @@ class Client(Methods):
 
                 if isinstance(r, raw.types.upload.File):
                     # Keep eight requests at most, and deliver their results in offset order.
-                    prefetch_end = offset_bytes + total * chunk_size
+                    prefetch_end: int = offset_bytes + (total - current) * chunk_size
                     if file_size:
                         prefetch_end = min(prefetch_end, file_size)
                     next_offset = offset_bytes + chunk_size

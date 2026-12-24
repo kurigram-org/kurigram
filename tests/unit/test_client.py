@@ -601,25 +601,27 @@ async def test_a_corrupt_cdn_part_is_refused_when_its_hash_came_late() -> None:
 
 
 async def test_a_cdn_that_drops_the_file_token_hands_the_rest_to_the_file_dc() -> None:
-    payload: bytes = bytes(range(256)) * (_PAYLOAD_SIZE // 256)
+    # 251 does not divide 1 MiB, so a chunk fetched from the wrong offset differs.
+    payload: bytes = bytes(index % 251 for index in range(_PAYLOAD_SIZE))
     network = CdnNetwork(
         payload,
-        token_invalid_at=0,
+        token_invalid_at=_CHUNK_SIZE,
     )
 
     downloader = Downloader(b"")
     downloader.get_session = network.get_session
 
-    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+    # An unknown size and a limit of three chunks: nothing past the third is asked for.
+    async with aclosing(downloader.get_file(_document_file_id(), 0, 3)) as chunks:
         downloaded = b"".join([chunk async for chunk in chunks])
 
-    flags = [request.cdn_supported for request in network.file_requests]
+    requests = [(request.offset, request.cdn_supported) for request in network.file_requests]
 
-    assert downloaded == payload
-    assert flags == [True, False, False, False, False]
+    assert downloaded == payload[: 3 * _CHUNK_SIZE]
+    assert requests == [(0, True), (_CHUNK_SIZE, False), (2 * _CHUNK_SIZE, False)]
 
 
-async def test_a_cdn_reupload_is_retried_after_a_stale_request_token() -> None:
+async def test_a_cdn_reupload_feeds_the_hashes_it_returns() -> None:
     payload: bytes = bytes(range(256)) * 16
     network = CdnNetwork(
         payload,
@@ -634,6 +636,36 @@ async def test_a_cdn_reupload_is_retried_after_a_stale_request_token() -> None:
 
     assert downloaded == payload
     assert network.hash_requests == 0
+
+
+async def test_a_stale_cdn_request_token_hands_the_rest_to_the_file_dc() -> None:
+    payload: bytes = bytes(range(256)) * 16
+    network = CdnNetwork(
+        payload,
+        stale_request_token=True,
+    )
+
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+        downloaded = b"".join([chunk async for chunk in chunks])
+
+    flags = [request.cdn_supported for request in network.file_requests]
+
+    assert downloaded == payload
+    assert flags == [True, False]
+
+
+async def test_a_cdn_part_the_file_dc_has_no_hash_for_is_refused() -> None:
+    with pytest.raises(CDNFileHashMismatch, match="no hash"):
+        await _check_cdn_chunk(
+            AsyncMock(return_value=[]),
+            file_token=b"token",
+            file_hashes={},
+            offset=0,
+            chunk=b"x",
+        )
 
 
 async def test_a_cdn_hash_of_zero_length_is_refused() -> None:

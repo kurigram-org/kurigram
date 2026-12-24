@@ -44,6 +44,8 @@ def test_every_table_key_is_filed_under_its_own_fingerprint(fingerprint: int) ->
         pytest.param("AgEB", id="an-integer-where-a-sequence-belongs"),
         pytest.param("MA==", id="a-sequence-cut-before-its-length"),
         pytest.param("MAUCAwEA", id="an-integer-cut-short"),
+        pytest.param("MAcCAQUCAgE=", id="an-exponent-cut-short"),
+        pytest.param("MQYCAQUCAQM=", id="a-set-where-a-sequence-belongs"),
     ],
 )
 def test_a_pem_that_is_not_a_pkcs1_key_is_refused(body: str) -> None:

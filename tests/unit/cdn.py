@@ -46,7 +46,7 @@ _CDN_KEY: Final[bytes] = bytes(range(32))
 _CDN_IV: Final[bytes] = bytes(range(16, 32))
 _CHUNK_SIZE: Final[int] = 1024 * 1024
 
-# A CDN DC hashes a file in parts of 128 KiB. https://core.telegram.org/cdn#verifying-files
+# The fake hashes a file in parts of 128 KiB.
 CDN_HASH_PART: Final[int] = 128 * 1024
 
 
@@ -72,6 +72,7 @@ class CdnNetwork:
         hashes_per_answer: int | None = None,
         token_invalid_at: int | None = None,
         reupload_first: bool = False,
+        stale_request_token: bool = False,
     ) -> None:
         self._payload = payload
 
@@ -84,10 +85,11 @@ class CdnNetwork:
         # The CDN DC answers `FILE_TOKEN_INVALID` from this byte offset on.
         self._token_invalid_at = token_invalid_at
 
-        # The CDN DC asks for a reupload first, and the first reupload answers
-        #  `REQUEST_TOKEN_INVALID`.
-        self._reupload_pending = reupload_first
-        self._request_token_pending = reupload_first
+        # The CDN DC asks for a reupload first.
+        self._reupload_pending = reupload_first or stale_request_token
+
+        # The file's DC answers every reupload with `REQUEST_TOKEN_INVALID`.
+        self._stale_request_token = stale_request_token
 
         self._file_requests: list[raw.functions.upload.GetFile] = []
         self._hash_requests: int = 0
@@ -139,8 +141,7 @@ class CdnNetwork:
         sleep_threshold: int = 0,
     ) -> raw.types.upload.File | raw.types.upload.FileCdnRedirect | list[raw.types.FileHash]:
         if isinstance(query, raw.functions.upload.ReuploadCdnFile):
-            if self._request_token_pending:
-                self._request_token_pending: bool = False
+            if self._stale_request_token:
                 raise RequestTokenInvalid
 
             self._reupload_pending: bool = False
