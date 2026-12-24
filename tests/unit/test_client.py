@@ -35,6 +35,7 @@ import errno
 import logging
 from contextlib import aclosing
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 from typing import TYPE_CHECKING, Final, Protocol
 
 import pytest
@@ -421,3 +422,35 @@ async def test_a_failed_write_releases_the_download_slot_at_once(
         await downloader.handle_download(packet)
 
     assert not downloader.get_file_semaphore.locked()
+
+
+@pytest.mark.parametrize("is_cdn", [False, True])
+async def test_get_session_tells_auth_whether_the_dc_is_a_cdn(
+    monkeypatch: pytest.MonkeyPatch,
+    is_cdn: bool,
+) -> None:
+    auth = Mock(return_value=Mock(create=AsyncMock(return_value=bytes(256))))
+    monkeypatch.setattr(pyrogram.client, "Auth", auth)
+    monkeypatch.setattr(pyrogram.client, "Session", Mock(return_value=AsyncMock()))
+    client = Client(
+        name="cdn_probe",
+        in_memory=True,
+    )
+
+    await client.storage.open()
+
+    try:
+        await client.storage.dc_id(2)
+        await client.storage.test_mode(False)
+        await client.get_session(
+            203,
+            is_cdn=is_cdn,
+            export_authorization=False,
+            server_address="127.0.0.1",
+            port=443,
+            temporary=True,
+        )
+    finally:
+        await client.storage.close()
+
+    assert auth.call_args.kwargs == {"is_cdn": is_cdn}

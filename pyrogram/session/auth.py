@@ -45,9 +45,17 @@ class Auth:
     MAX_RETRIES = 5
 
     def __init__(
-        self, client: pyrogram.Client, dc_id: int, server_address: str, port: int, test_mode: bool
+        self,
+        client: pyrogram.Client,
+        dc_id: int,
+        server_address: str,
+        port: int,
+        test_mode: bool,
+        *,
+        is_cdn: bool = False,
     ):
         self.client = client
+        self._is_cdn = is_cdn
         self.dc_id = dc_id
         self.server_address = server_address
         self.port = port
@@ -58,6 +66,17 @@ class Auth:
         self.protocol_factory = client.protocol_factory
 
         self.connection: Connection | None = None
+
+    def _pick_fingerprint(self, offered: list[int]) -> int | None:
+        if not self._is_cdn:
+            return rsa.TEST_FINGERPRINT if self.test_mode else rsa.MAIN_FINGERPRINT
+
+        # A CDN DC offers only its own keys, never the main one.
+        #  https://core.telegram.org/cdn
+        return next(
+            (fingerprint for fingerprint in offered if fingerprint in rsa.server_public_keys),
+            None,
+        )
 
     @staticmethod
     def pack(data: TLObject, server_time: float) -> bytes:
@@ -114,9 +133,10 @@ class Auth:
                     "Server public key fingerprints: %s", res_pq.server_public_key_fingerprints
                 )
 
-                public_key_fingerprint = (
-                    rsa.TEST_FINGERPRINT if self.test_mode else rsa.MAIN_FINGERPRINT
+                public_key_fingerprint = self._pick_fingerprint(
+                    res_pq.server_public_key_fingerprints,
                 )
+
                 SecurityCheckMismatch.check(
                     public_key_fingerprint in res_pq.server_public_key_fingerprints,
                     "Server did not offer the expected RSA key fingerprint",

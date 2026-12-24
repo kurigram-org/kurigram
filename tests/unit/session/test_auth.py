@@ -22,6 +22,7 @@ from __future__ import annotations as _annotations
 
 from hashlib import sha256
 from io import BytesIO
+from typing import Final
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -34,9 +35,15 @@ from pyrogram.session import Auth, auth
 _MAIN_KEY = -3414540481677951611
 _TEST_KEY = -5595554452916591101
 _LEGACY_KEY = -4344800451088585951
+_CDN_203_KEY: Final[int] = -4960899639492471258
 
 
-def _exchange(*, test_mode: bool, fingerprints: list[int]) -> tuple[Auth, AsyncMock]:
+def _exchange(
+    *,
+    test_mode: bool,
+    fingerprints: list[int],
+    is_cdn: bool = False,
+) -> tuple[Auth, AsyncMock]:
     # The server values for `pq`, `p` and `q` come from the Telegram example.
     # https://core.telegram.org/mtproto/samples-auth_key
     response = raw.types.ResPQ(
@@ -52,7 +59,14 @@ def _exchange(*, test_mode: bool, fingerprints: list[int]) -> tuple[Auth, AsyncM
         ConnectionError("stop after req_DH_params"),
     ]
     client.connection_factory.return_value = connection
-    exchange = Auth(client, dc_id=2, server_address="127.0.0.1", port=443, test_mode=test_mode)
+    exchange = Auth(
+        client,
+        dc_id=2,
+        server_address="127.0.0.1",
+        port=443,
+        test_mode=test_mode,
+        is_cdn=is_cdn,
+    )
     exchange.MAX_RETRIES = 0
 
     return exchange, connection
@@ -93,6 +107,37 @@ async def test_auth_sends_rsa_padded_dc_request(
 async def test_auth_rejects_keys_from_the_other_environment(test_mode: bool) -> None:
     other_key = _MAIN_KEY if test_mode else _TEST_KEY
     exchange, connection = _exchange(test_mode=test_mode, fingerprints=[_LEGACY_KEY, other_key])
+
+    with pytest.raises(SecurityCheckMismatch, match="fingerprint"):
+        await exchange.create()
+
+    connection.send.assert_awaited_once()
+
+
+# DC 203 offered these two in a live `req_pq_multi`; the second is in the key table.
+async def test_auth_uses_a_cdn_key_on_a_cdn_dc() -> None:
+    exchange, connection = _exchange(
+        test_mode=False,
+        fingerprints=[2825270600542333552, _CDN_203_KEY],
+        is_cdn=True,
+    )
+
+    with pytest.raises(ConnectionError, match="stop after req_DH_params"):
+        await exchange.create()
+
+    request = Auth.unpack(BytesIO(connection.send.await_args.args[0]))
+    assert isinstance(request, raw.functions.ReqDHParams)
+    assert request.public_key_fingerprint == _CDN_203_KEY
+
+
+@pytest.mark.parametrize("is_cdn", [False, True])
+async def test_auth_rejects_a_server_offering_no_usable_key(is_cdn: bool) -> None:
+    offered = [_MAIN_KEY + 1] if is_cdn else [_CDN_203_KEY]
+    exchange, connection = _exchange(
+        test_mode=False,
+        fingerprints=offered,
+        is_cdn=is_cdn,
+    )
 
     with pytest.raises(SecurityCheckMismatch, match="fingerprint"):
         await exchange.create()

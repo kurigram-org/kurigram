@@ -1669,7 +1669,12 @@ class Client(Methods):
         else:
             if not is_current_dc:
                 auth_key = await Auth(
-                    self, dc_id, server_address, port, await self.storage.test_mode()
+                    self,
+                    dc_id,
+                    server_address,
+                    port,
+                    await self.storage.test_mode(),
+                    is_cdn=is_cdn,
                 ).create()
             else:
                 auth_key = await self.storage.auth_key()
