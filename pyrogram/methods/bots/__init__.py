@@ -62,6 +62,7 @@ from .set_bot_name import SetBotName
 from .set_chat_menu_button import SetChatMenuButton
 from .set_game_score import SetGameScore
 from .set_managed_bot_access_settings import SetManagedBotAccessSettings
+from .set_my_settings import SetMySettings
 from .edit_bot_profile_widget_data import EditBotProfileWidgetData
 from .edit_bot_profile_widget_chat_data import EditBotProfileWidgetChatData
 from .get_bot_profile_widget_query_answer import GetBotProfileWidgetQueryAnswer
@@ -113,6 +114,7 @@ class Bots(
     CheckBotUsername,
     CreateBot,
     SetManagedBotAccessSettings,
+    SetMySettings,
     EditBotProfileWidgetData,
     EditBotProfileWidgetChatData,
     GetBotProfileWidgetQueryAnswer,

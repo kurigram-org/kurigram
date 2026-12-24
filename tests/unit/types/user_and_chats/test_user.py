@@ -26,7 +26,7 @@ from typing import Final, Protocol
 
 import pytest
 
-from pyrogram import Client, enums, raw
+from pyrogram import Client, enums, raw, types
 from pyrogram.types.user_and_chats.user import Link, User
 
 _URL: Final[str] = "https://example.com"
@@ -101,3 +101,23 @@ async def test_can_join_groups_is_the_inverse_of_bot_nochats(
     user = await User._parse(Client("test", in_memory=True), raw_user)
 
     assert user.can_join_groups is expected
+
+
+@pytest.mark.parametrize(
+    "bot_forum_sidebar",
+    [
+        pytest.param(True, id="sidebar"),
+        pytest.param(False, id="no-sidebar"),
+    ],
+)
+async def test_has_topic_sidebar_reads_the_forum_sidebar_flag(*, bot_forum_sidebar: bool) -> None:
+    raw_user = raw.types.User(
+        id=1,
+        first_name="Helper",
+        bot=True,
+        bot_forum_sidebar=bot_forum_sidebar,
+    )
+
+    user = await types.User._parse(None, raw_user)
+
+    assert user.has_topic_sidebar is bot_forum_sidebar
