@@ -48,7 +48,12 @@ def transport_class_for(proxy: Proxy | None, *, default: type[TCP] = TCPAbridged
     return default
 
 
-def _protocol_dc_id(dc_id: int, *, test_mode: bool, media: bool) -> int:
+def protocol_dc_id(
+    dc_id: int,
+    *,
+    test_mode: bool,
+    media: bool,
+) -> int:
     # Mirrors tdesktop's `SessionPrivate::getProtocolDcId()`: the media cluster
     #  is the negated dc id, test-mode servers get the shift above. Both the
     #  obfuscated2 proxy header and `p_q_inner_data_dc` use this value.
@@ -92,7 +97,11 @@ class Connection:
             )
 
         self.protocol: TCP | None = None
-        self._protocol_dc_id = _protocol_dc_id(dc_id, test_mode=test_mode, media=media)
+        self._protocol_dc_id = protocol_dc_id(
+            dc_id,
+            test_mode=test_mode,
+            media=media,
+        )
 
     async def connect(self) -> None:
         for _ in range(Connection.MAX_CONNECTION_ATTEMPTS):

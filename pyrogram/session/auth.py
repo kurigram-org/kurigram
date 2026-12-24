@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw, utils
-from pyrogram.connection.connection import _protocol_dc_id
+from pyrogram.connection.connection import protocol_dc_id
 from pyrogram.crypto import aes, prime, rsa
 from pyrogram.errors import SecurityCheckMismatch
 from pyrogram.raw.core import Int, Long, TLObject
@@ -141,7 +141,11 @@ class Auth:
                     nonce=nonce,
                     server_nonce=server_nonce,
                     new_nonce=new_nonce,
-                    dc=_protocol_dc_id(self.dc_id, test_mode=self.test_mode, media=False),
+                    dc=protocol_dc_id(
+                        self.dc_id,
+                        test_mode=self.test_mode,
+                        media=False,
+                    ),
                 ).write()
 
                 encrypted_data = rsa.encrypt_padded(data, public_key_fingerprint)
