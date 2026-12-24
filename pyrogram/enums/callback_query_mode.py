@@ -24,15 +24,15 @@ from .auto_name import AutoName
 
 
 class CallbackQueryMode(AutoName):
-    """How a bot receives callback queries from the messages it sent, used in :meth:`~pyrogram.Client.set_my_settings`."""
+    """Mode in which the bot receives callback queries from buttons in messages sent by the bot, used in :meth:`~pyrogram.Client.set_my_settings`."""
 
     # The server spells the default mode as an empty string.
     #  https://github.com/tdlib/td/blob/efc8bd090f5e26358dab9019714202c79ce5723e/td/telegram/BotInfoManager.cpp#L1061-L1062
     DEFAULT = ""
-    "The :obj:`~pyrogram.types.CallbackQuery` always has ``message`` set; it holds an inaccessible message when the bot cannot access the message"
+    "The field ``message`` of :obj:`~pyrogram.types.CallbackQuery` is always used and contains an inaccessible message if the message is inaccessible to the bot"
 
     AUTO = auto()
-    "The :obj:`~pyrogram.types.CallbackQuery` has ``inline_message_id`` set instead of ``message`` when the message is inaccessible to the bot; a just deleted message can still arrive as an inaccessible ``message``"
+    "The field ``inline_message_id`` of :obj:`~pyrogram.types.CallbackQuery` is used instead of the field ``message`` if the message is inaccessible to the bot; the field ``message`` can still contain an inaccessible message if the message has just been deleted"
 
     INLINE = auto()
-    "The :obj:`~pyrogram.types.CallbackQuery` always has ``inline_message_id`` set instead of ``message``"
+    "The field ``inline_message_id`` of :obj:`~pyrogram.types.CallbackQuery` is always used instead of the field ``message``"

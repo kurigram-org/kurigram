@@ -45,65 +45,67 @@ class SetMySettings:
         callback_query_mode: enums.CallbackQueryMode | None = None,
         for_my_bot: int | str | None = None,
     ) -> bool:
-        """Change the settings of a bot. Settings that aren't specified remain unchanged.
+        """Use this method to change the settings of the bot. Settings that aren't specified remain unchanged.
 
         .. note::
 
-            If the current account is a user, can be called only if the ``for_my_bot`` has ``can_be_edited`` property set to True.
+            If the current account is a user, can be called only if the ``for_my_bot`` has ``can_be_edited`` property set to *True*.
 
         .. include:: /_includes/usable-by/users-bots.rst
 
         Parameters:
             supports_inline_queries (``bool``, *optional*):
-                Pass True to enable inline mode, False to disable it.
+                Pass *True* to enable `inline mode <https://core.telegram.org/bots/api#inline-mode>`__ for the bot or *False* to disable it.
 
             inline_query_placeholder (``str``, *optional*):
-                New placeholder for inline queries. Pass an empty string to restore the default.
+                New placeholder for inline queries, which is shown in the input field after the bot's username.
+                Pass an empty string to use the default placeholder.
 
             needs_inline_query_location (``bool``, *optional*):
-                Pass True to request the user's location with every inline query.
+                Pass *True* to request the location of the user with every inline query to the bot or *False* to stop requesting it.
 
             inline_feedback_share_denominator (``int``, *optional*):
-                Share of chosen inline results to receive: 1, 10, 100 or 1000. Pass 0 to stop receiving them.
+                Denominator of the share of :obj:`~pyrogram.types.ChosenInlineResult` received by the bot; the bot receives 1 out of ``inline_feedback_share_denominator`` chosen results.
+                Must be one of 1, 10, 100, or 1000. Pass 0 to stop receiving chosen inline results.
 
             can_join_groups (``bool``, *optional*):
-                Pass True to allow adding the bot to groups.
+                Pass *True* to allow adding the bot to groups or *False* to disallow it.
 
             can_read_all_group_messages (``bool``, *optional*):
-                Pass True to disable privacy mode, False to enable it.
+                Pass *True* to disable `privacy mode <https://core.telegram.org/bots/features#privacy-mode>`__ for the bot or *False* to enable it.
 
             can_connect_to_business (``bool``, *optional*):
-                Pass True to allow connecting the bot to user accounts.
+                Pass *True* to allow connecting the bot to user accounts to manage them or *False* to disallow it.
 
             can_manage_bots (``bool``, *optional*):
-                Pass True to allow creating other bots controlled by this bot.
+                Pass *True* to allow creating other bots that will be controlled by the bot or *False* to disallow it.
 
             supports_guest_queries (``bool``, *optional*):
-                Pass True to allow guest queries from chats the bot isn't in.
+                Pass *True* to allow guest queries to the bot from chats it isn't a member of or *False* to disallow them.
 
             supports_join_request_queries (``bool``, *optional*):
-                Pass True to allow assigning the bot to process join request queries.
+                Pass *True* to allow assigning the bot to process join request queries or *False* to disallow it.
 
             has_topics_enabled (``bool``, *optional*):
-                Pass True to enable forum topic mode in private chats with the bot.
+                Pass *True* to enable forum topic mode in private chats with the bot or *False* to disable it.
 
             allows_users_to_create_topics (``bool``, *optional*):
-                Pass True to allow users to create and delete topics in private chats.
+                Pass *True* to allow users to create and delete topics in private chats with the bot or *False* to disallow it.
 
             has_topic_sidebar (``bool``, *optional*):
-                Pass True to show topics in private chats in a sidebar.
+                Pass *True* to show topics in private chats with the bot in a sidebar or *False* to stop showing them in a sidebar.
 
             can_communicate_with_bots (``bool``, *optional*):
-                Pass True to allow communication with other bots.
+                Pass *True* to allow the bot to communicate with other bots in groups, private chats, and through business accounts or *False* to disallow it.
 
             callback_query_mode (:obj:`~pyrogram.enums.CallbackQueryMode`, *optional*):
-                How callback queries from bot-sent messages are received.
+                Mode in which the bot receives :obj:`~pyrogram.types.CallbackQuery` from buttons in messages sent by the bot.
 
             for_my_bot (``int`` | ``str``, *optional*):
                 Unique identifier (int) or username (str) of the bot whose settings are changed, instead of the current user's.
 
         Returns:
-            ``bool``: True on success.
+            ``bool``: *True* on success.
 
         Example:
             .. code-block:: python
@@ -113,7 +115,6 @@ class SetMySettings:
                     callback_query_mode=enums.CallbackQueryMode.AUTO,
                 )
         """
-        # The server stores "can join" as "no chats".
         await self.invoke(
             raw.functions.bots.SetBotSettings(
                 bot=await self.resolve_peer(for_my_bot) if for_my_bot else None,
@@ -121,6 +122,7 @@ class SetMySettings:
                 inline_placeholder=inline_query_placeholder,
                 inline_geo=needs_inline_query_location,
                 inline_feedback=inline_feedback_share_denominator,
+                # The server stores the inverse flag, "no chats". `None` stays `None`, so an unset setting is left unchanged.
                 nochats=None if can_join_groups is None else not can_join_groups,
                 chat_history=can_read_all_group_messages,
                 business=can_connect_to_business,
