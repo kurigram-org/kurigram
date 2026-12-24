@@ -1493,7 +1493,11 @@ class Client(Methods):
                             await asyncio.gather(*pending, return_exceptions=True)
 
                 elif isinstance(r, raw.types.upload.FileCdnRedirect):
-                    cdn_session = await self.get_session(dc_id, is_cdn=True, temporary=True)
+                    cdn_session = await self.get_session(
+                        r.dc_id,
+                        is_cdn=True,
+                        temporary=True,
+                    )
 
                     try:
                         while True:
@@ -1687,6 +1691,7 @@ class Client(Methods):
             auth_key,
             await self.storage.test_mode(),
             is_media=is_media,
+            is_cdn=is_cdn,
         )
 
         if not temporary:
@@ -1694,7 +1699,9 @@ class Client(Methods):
 
         await session.start()
 
-        if not is_current_dc and export_authorization:
+        # A CDN DC takes no authorization: it serves only `upload.getCdnFile`.
+        #  https://core.telegram.org/cdn
+        if not is_current_dc and export_authorization and not is_cdn:
             for _ in range(3):
                 exported_auth = await self.invoke(
                     raw.functions.auth.ExportAuthorization(dc_id=dc_id)

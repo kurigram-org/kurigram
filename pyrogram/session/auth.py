@@ -71,7 +71,8 @@ class Auth:
         if not self._is_cdn:
             return rsa.TEST_FINGERPRINT if self.test_mode else rsa.MAIN_FINGERPRINT
 
-        # A CDN DC offers only its own keys, never the main one.
+        # A CDN DC offers its own keys, not the main one. Without a CDN entry in the
+        #  config, `get_dc_option` falls back to a media DC, which offers the main key.
         #  https://core.telegram.org/cdn
         return next(
             (fingerprint for fingerprint in offered if fingerprint in rsa.server_public_keys),

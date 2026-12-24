@@ -32,9 +32,9 @@ from pyrogram.crypto import prime, rsa
 from pyrogram.errors import SecurityCheckMismatch
 from pyrogram.session import Auth, auth
 
-_MAIN_KEY = -3414540481677951611
-_TEST_KEY = -5595554452916591101
-_LEGACY_KEY = -4344800451088585951
+_MAIN_KEY: Final[int] = -3414540481677951611
+_TEST_KEY: Final[int] = -5595554452916591101
+_LEGACY_KEY: Final[int] = -4344800451088585951
 _CDN_203_KEY: Final[int] = -4960899639492471258
 
 
@@ -128,6 +128,20 @@ async def test_auth_uses_a_cdn_key_on_a_cdn_dc() -> None:
     request = Auth.unpack(BytesIO(connection.send.await_args.args[0]))
     assert isinstance(request, raw.functions.ReqDHParams)
     assert request.public_key_fingerprint == _CDN_203_KEY
+
+
+async def test_auth_takes_the_main_key_when_a_cdn_falls_back_to_a_media_dc() -> None:
+    exchange, connection = _exchange(
+        test_mode=False,
+        fingerprints=[_MAIN_KEY],
+        is_cdn=True,
+    )
+
+    with pytest.raises(ConnectionError, match="stop after req_DH_params"):
+        await exchange.create()
+
+    request = Auth.unpack(BytesIO(connection.send.await_args.args[0]))
+    assert request.public_key_fingerprint == _MAIN_KEY
 
 
 @pytest.mark.parametrize("is_cdn", [False, True])
