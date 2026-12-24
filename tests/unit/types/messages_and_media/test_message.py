@@ -554,3 +554,25 @@ async def test_a_bot_invite_grants_write_access_naming_the_inviter() -> None:
         enums.MessageServiceType.WRITE_ACCESS_ALLOWED,
         _OWNER_ID,
     )
+
+
+async def test_a_bot_allowed_from_the_attachment_menu_grants_write_access() -> None:
+    service_message = raw.types.MessageService(
+        id=1,
+        peer_id=raw.types.PeerUser(user_id=_USER_ID),
+        date=_DATE,
+        action=raw.types.MessageActionBotAllowed(attach_menu=True),
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        service_message,
+        {},
+        {},
+        replies=0,
+    )
+
+    assert (parsed.service, parsed.write_access_allowed.from_attachment_menu) == (
+        enums.MessageServiceType.WRITE_ACCESS_ALLOWED,
+        True,
+    )

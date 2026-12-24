@@ -1183,12 +1183,10 @@ class Message(Object, Update):
                 connected_website = action.domain
             else:
                 service_type = enums.MessageServiceType.WRITE_ACCESS_ALLOWED
-                write_access_allowed = types.WriteAccessAllowed._parse(action)
+                write_access_allowed = await types.WriteAccessAllowed._parse(client, action, users)
         elif isinstance(action, raw.types.MessageActionBotInvite):
             service_type = enums.MessageServiceType.WRITE_ACCESS_ALLOWED
-            write_access_allowed = types.WriteAccessAllowed(
-                inviter=await types.User._parse(client, users.get(action.inviter_id))
-            )
+            write_access_allowed = await types.WriteAccessAllowed._parse(client, action, users)
         elif isinstance(action, raw.types.MessageActionBoostApply):
             service_type = enums.MessageServiceType.CHAT_BOOST
             chat_boost = action.boosts
