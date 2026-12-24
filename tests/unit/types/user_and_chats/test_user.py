@@ -26,8 +26,8 @@ from typing import Final, Protocol
 
 import pytest
 
-from pyrogram import enums, raw, types
-from pyrogram.types.user_and_chats.user import Link
+from pyrogram import Client, enums, raw, types
+from pyrogram.types.user_and_chats.user import Link, User
 
 _URL: Final[str] = "https://example.com"
 _TEXT: Final[str] = "label"
@@ -79,28 +79,26 @@ def test_pickling_a_link_preserves_its_url_text_and_style(protocol: int) -> None
 
 
 @pytest.mark.parametrize(
-    ("bot", "bot_nochats", "expected"),
+    ("bot", "nochats", "expected"),
     [
-        # The server stores the inverse, "no chats", so a bot that may join groups has it unset.
-        pytest.param(True, False, True, id="bot-may-join"),
-        pytest.param(True, True, False, id="bot-may-not-join"),
+        pytest.param(True, False, True, id="bot-allows-groups"),
+        pytest.param(True, True, False, id="bot-refuses-groups"),
         pytest.param(False, False, None, id="not-a-bot"),
     ],
 )
-async def test_can_join_groups_is_the_inverse_of_the_no_chats_flag(
-    *,
+async def test_can_join_groups_is_the_inverse_of_bot_nochats(
     bot: bool,
-    bot_nochats: bool,
+    nochats: bool,
     expected: bool | None,
 ) -> None:
     raw_user = raw.types.User(
         id=1,
-        first_name="Helper",
+        first_name="x",
         bot=bot,
-        bot_nochats=bot_nochats,
+        bot_nochats=nochats,
     )
 
-    user = await types.User._parse(None, raw_user)
+    user = await User._parse(Client("test", in_memory=True), raw_user)
 
     assert user.can_join_groups is expected
 

@@ -5,12 +5,15 @@ on:
   #  unfiltered `push` ran the whole workflow a second time for the same commit.
   push:
     branches: [main]
+
   pull_request:
+
   # Every job above installs from `uv.lock`, so a dependency release published after the last
   #  `uv lock` is exercised by nothing until somebody happens to relock. `test-ceil` resolves
   #  fresh and is what catches it, which only helps if something runs it without a push.
   schedule:
     - cron: "0 6 * * 1"
+
   workflow_dispatch:
 
 jobs:
@@ -19,7 +22,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Hosted macOS runners are scarce: a job left without one is cancelled after about
+        #  20 minutes ("The job was not acquired by Runner of type hosted even after multiple
+        #  attempts") and turns the whole run red. Pull requests therefore test on Linux only;
+        #  `main` and the weekly schedule still run macOS.
+        #  https://github.com/kurigram-org/kurigram/actions/runs/51004618984/job/157465680660
+        #  https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/evaluate-expressions-in-workflows-and-actions#fromjson
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
 
     steps:
