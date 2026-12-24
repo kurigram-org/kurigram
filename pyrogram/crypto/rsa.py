@@ -28,6 +28,12 @@ from pyrogram import utils
 from pyrogram.crypto import aes
 
 
+# Telegram's production and test keys for `RSA_PAD`, with signed TL fingerprints.
+#  https://github.com/tdlib/td/blob/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/telegram/net/PublicRsaKeySharedMain.cpp#L21-L50
+MAIN_FINGERPRINT: Final[int] = 0xD09D1D85DE64FD85 - (1 << 64)
+TEST_FINGERPRINT: Final[int] = 0xB25898DF208D2603 - (1 << 64)
+
+
 # `m` and `e` are RSA's own names for the modulus and the public exponent, which is
 #  what every reference and the comments on each key below call them.
 @dataclass(frozen=True, slots=True)
@@ -43,11 +49,6 @@ class PublicKey:
 #
 # [PUBLIC KEY]:
 # openssl rsa -pubin -in key -text -noout
-
-# Telegram's production and test keys for `RSA_PAD`, with signed TL fingerprints.
-# https://github.com/tdlib/td/blob/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/telegram/net/PublicRsaKeySharedMain.cpp#L21-L50
-MAIN_FINGERPRINT: Final = 0xD09D1D85DE64FD85 - (1 << 64)
-TEST_FINGERPRINT: Final = 0xB25898DF208D2603 - (1 << 64)
 
 server_public_keys = {
     MAIN_FINGERPRINT: PublicKey(
