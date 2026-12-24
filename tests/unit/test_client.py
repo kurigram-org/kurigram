@@ -43,10 +43,12 @@ import pytest
 import pyrogram.client
 from pyrogram import Client, StopTransmission, filters, raw
 from pyrogram.client import _plugin_handlers
+from pyrogram.crypto import rsa
 from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
-from pyrogram.errors import IncompleteDownload
+from pyrogram.errors import CDNFileHashMismatch, IncompleteDownload
 from pyrogram.file_id import FileId, FileType
 from pyrogram.handlers import MessageHandler
+from tests.unit.cdn import CDN_203_FINGERPRINT, CDN_203_PEM, CdnNetwork, cdn_config_with_203
 from tests.unit.downloads import Downloader, MediaSession, file_part
 
 if TYPE_CHECKING:
@@ -433,12 +435,14 @@ async def test_get_session_opens_a_cdn_session_without_authorization(
     session = Mock(return_value=AsyncMock())
     monkeypatch.setattr(pyrogram.client, "Auth", auth)
     monkeypatch.setattr(pyrogram.client, "Session", session)
+    monkeypatch.setattr(rsa, "server_public_keys", {})
     client = Client(
         name="cdn_probe",
         in_memory=True,
     )
 
-    client.invoke = AsyncMock()
+    # The export answer is any object: the patched `Session` takes the import unread.
+    client.invoke = AsyncMock(return_value=cdn_config_with_203()) if is_cdn else AsyncMock()
 
     await client.storage.open()
 
@@ -458,7 +462,24 @@ async def test_get_session_opens_a_cdn_session_without_authorization(
     sent = [type(call.args[0]).__name__ for call in client.invoke.await_args_list]
     assert auth.call_args.kwargs == {"is_cdn": is_cdn}
     assert session.call_args.kwargs == {"is_media": False, "is_cdn": is_cdn}
-    assert sent == ([] if is_cdn else ["ExportAuthorization"])
+    assert sent == (["GetCdnConfig"] if is_cdn else ["ExportAuthorization"])
+    assert list(rsa.server_public_keys) == ([CDN_203_FINGERPRINT] if is_cdn else [])
+
+
+async def test_cdn_keys_are_asked_for_once_per_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rsa, "server_public_keys", {})
+    client = Client(
+        name="cdn_keys",
+        in_memory=True,
+    )
+
+    client.invoke = AsyncMock(return_value=cdn_config_with_203())
+
+    await client.load_cdn_public_keys()
+    await client.load_cdn_public_keys()
+
+    assert client.invoke.await_count == 1
+    assert rsa.server_public_keys == {CDN_203_FINGERPRINT: rsa.public_key_from_pem(CDN_203_PEM)}
 
 
 def _redirect_to_cdn_203(
@@ -495,3 +516,30 @@ async def test_a_cdn_redirect_opens_the_session_on_the_cdn_dc() -> None:
     ]
 
     assert opened == [(2, False), (203, True)]
+
+
+async def test_a_file_comes_through_a_cdn_redirect_decrypted_and_whole() -> None:
+    payload: bytes = bytes(range(256)) * (_PAYLOAD_SIZE // 256)
+    network = CdnNetwork(payload)
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+        downloaded = b"".join([chunk async for chunk in chunks])
+
+    assert downloaded == payload
+    assert [request.cdn_supported for request in network.file_requests] == [True]
+
+
+async def test_a_cdn_chunk_that_fails_its_hash_is_refused() -> None:
+    network = CdnNetwork(
+        b"x" * _CHUNK_SIZE,
+        corrupt=True,
+    )
+
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    with pytest.raises(CDNFileHashMismatch):
+        async with aclosing(downloader.get_file(_document_file_id(), _CHUNK_SIZE)) as chunks:
+            await anext(chunks)

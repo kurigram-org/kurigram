@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Any
 import pyrogram
 from pyrogram import __license__, __version__, enums, raw, utils
 from pyrogram.connection.proxy import ProxyDict, normalize_proxy
-from pyrogram.crypto import aes
+from pyrogram.crypto import aes, rsa
 from pyrogram.errors import (
     AuthBytesInvalid,
     AuthTokenExpired,
@@ -498,6 +498,7 @@ class Client(Methods):
 
         self._app_config: raw.types.help.AppConfig | None = None
         self.__config: raw.types.Config | None = None
+        self.__cdn_config: raw.types.CdnConfig | None = None
 
     def __enter__(self):
         return self.start()
@@ -1427,15 +1428,25 @@ class Client(Methods):
             try:
                 session = await self.get_session(dc_id, is_media=True)
 
-                async def fetch_part(part_offset: int):
+                async def fetch_part(
+                    part_offset: int,
+                    *,
+                    cdn_supported: bool = False,
+                ) -> raw.base.upload.File:
                     return await session.invoke(
                         raw.functions.upload.GetFile(
-                            location=location, offset=part_offset, limit=chunk_size
+                            location=location,
+                            offset=part_offset,
+                            limit=chunk_size,
+                            cdn_supported=cdn_supported,
                         ),
                         sleep_threshold=30,
                     )
 
-                r = await fetch_part(offset_bytes)
+                # Only the first request takes a CDN redirect: the later ones run
+                #  ahead in parallel and have no code path for one. TDLib asks the same way.
+                #  https://github.com/tdlib/td/blob/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/telegram/files/FileDownloader.cpp#L158-L163
+                r = await fetch_part(offset_bytes, cdn_supported=True)
 
                 if isinstance(r, raw.types.upload.File):
                     # Keep eight requests at most, and deliver their results in offset order.
@@ -1587,6 +1598,21 @@ class Client(Methods):
             except Exception as e:
                 raise e
 
+    async def load_cdn_public_keys(self) -> None:
+        """Add the CDN keys `help.getCdnConfig` lists to the RSA key table, once per client.
+
+        A CDN DC creates its auth key with one of these keys, and Telegram may add or
+        replace them at any time. https://core.telegram.org/cdn
+        """
+        if self.__cdn_config is not None:
+            return
+
+        self.__cdn_config = await self.invoke(raw.functions.help.GetCdnConfig())
+
+        for cdn_public_key in self.__cdn_config.public_keys:
+            public_key = rsa.public_key_from_pem(cdn_public_key.public_key)
+            rsa.server_public_keys[public_key.fingerprint] = public_key
+
     async def get_session(
         self,
         dc_id: int | None = None,
@@ -1671,6 +1697,9 @@ class Client(Methods):
         if is_media:
             auth_key = (await self.get_session(dc_id)).auth_key
         else:
+            if is_cdn:
+                await self.load_cdn_public_keys()
+
             if not is_current_dc:
                 auth_key = await Auth(
                     self,
