@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw, utils
+from pyrogram.connection.connection import _protocol_dc_id
 from pyrogram.crypto import aes, prime, rsa
 from pyrogram.errors import SecurityCheckMismatch
 from pyrogram.raw.core import Int, Long, TLObject
@@ -113,15 +114,13 @@ class Auth:
                     "Server public key fingerprints: %s", res_pq.server_public_key_fingerprints
                 )
 
-                for i in res_pq.server_public_key_fingerprints:
-                    if i in rsa.server_public_keys:
-                        log.debug("Using fingerprint: %s", i)
-                        public_key_fingerprint = i
-                        break
-                    else:
-                        log.debug("Fingerprint unknown: %s", i)
-                else:
-                    raise Exception("Public key not found")
+                public_key_fingerprint = (
+                    rsa.TEST_FINGERPRINT if self.test_mode else rsa.MAIN_FINGERPRINT
+                )
+                SecurityCheckMismatch.check(
+                    public_key_fingerprint in res_pq.server_public_key_fingerprints,
+                    "Server did not offer the expected RSA key fingerprint",
+                )
 
                 # Step 3
                 pq = int.from_bytes(res_pq.pq, "big")
@@ -135,21 +134,17 @@ class Auth:
                 server_nonce = res_pq.server_nonce
                 new_nonce = int.from_bytes(urandom(32), "little", signed=True)
 
-                data = raw.types.PQInnerData(
+                data = raw.types.PQInnerDataDc(
                     pq=res_pq.pq,
                     p=p.to_bytes(4, "big"),
                     q=q.to_bytes(4, "big"),
                     nonce=nonce,
                     server_nonce=server_nonce,
                     new_nonce=new_nonce,
+                    dc=_protocol_dc_id(self.dc_id, test_mode=self.test_mode, media=False),
                 ).write()
 
-                sha = sha1(data).digest()
-                padding = urandom(-(len(data) + len(sha)) % 255)
-                data_with_hash = sha + data + padding
-                encrypted_data = rsa.encrypt(data_with_hash, public_key_fingerprint)
-
-                log.debug("Done encrypt data with RSA")
+                encrypted_data = rsa.encrypt_padded(data, public_key_fingerprint)
 
                 # Step 5. TODO: Handle "server_DH_params_fail". Code assumes response is ok
                 log.debug("Send req_DH_params")

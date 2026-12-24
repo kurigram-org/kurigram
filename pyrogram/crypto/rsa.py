@@ -21,6 +21,11 @@
 from __future__ import annotations as _annotations
 
 from dataclasses import dataclass
+from os import urandom
+from typing import Final
+
+from pyrogram import utils
+from pyrogram.crypto import aes
 
 
 # `m` and `e` are RSA's own names for the modulus and the public exponent, which is
@@ -39,7 +44,40 @@ class PublicKey:
 # [PUBLIC KEY]:
 # openssl rsa -pubin -in key -text -noout
 
+# Telegram's production and test keys for `RSA_PAD`, with signed TL fingerprints.
+# https://github.com/tdlib/td/blob/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/telegram/net/PublicRsaKeySharedMain.cpp#L21-L50
+MAIN_FINGERPRINT: Final = 0xD09D1D85DE64FD85 - (1 << 64)
+TEST_FINGERPRINT: Final = 0xB25898DF208D2603 - (1 << 64)
+
 server_public_keys = {
+    MAIN_FINGERPRINT: PublicKey(
+        m=int(
+            "E8BB3305C0B52C6CF2AFDF7637313489E63E05268E5BADB601AF417786472E5F"
+            "93B85438968E20E6729A301C0AFC121BF7151F834436F7FDA680847A66BF64AC"
+            "CEC78EE21C0B316F0EDAFE2F41908DA7BD1F4A5107638EEB67040ACE472A14F9"
+            "0D9F7C2B7DEF99688BA3073ADB5750BB02964902A359FE745D8170E36876D4FD"
+            "8A5D41B2A76CBFF9A13267EB9580B2D06D10357448D20D9DA2191CB5D8C93982"
+            "961CDFDEDA629E37F1FB09A0722027696032FE61ED663DB7A37F6F263D370F69"
+            "DB53A0DC0A1748BDAAFF6209D5645485E6E001D1953255757E4B8E42813347B1"
+            "1DA6AB500FD0ACE7E6DFA3736199CCAF9397ED0745A427DCFA6CD67BCB1ACFF3",
+            16,
+        ),
+        e=65537,
+    ),
+    TEST_FINGERPRINT: PublicKey(
+        m=int(
+            "C8C11D635691FAC091DD9489AEDCED2932AA8A0BCEFEF05FA800892D9B52ED03"
+            "200865C9E97211CB2EE6C7AE96D3FB0E15AEFFD66019B44A08A240CFDD2868A8"
+            "5E1F54D6FA5DEAA041F6941DDF302690D61DC476385C2FA655142353CB4E4B59"
+            "F6E5B6584DB76FE8B1370263246C010C93D011014113EBDF987D093F9D37C2BE"
+            "48352D69A1683F8F6E6C2167983C761E3AB169FDE5DAAA12123FA1BEAB621E4D"
+            "A5935E9C198F82F35EAE583A99386D8110EA6BD1ABB0F568759F62694419EA5F"
+            "69847C43462ABEF858B4CB5EDC84E7B9226CD7BD7E183AA974A712C079DDE85B"
+            "9DC063B8A5C08E8F859C0EE5DCD824C7807F20153361A7F63CFD2A433A1BE7F5",
+            16,
+        ),
+        e=65537,
+    ),
     # -4344800451088585951
     0xC3B42B026CE86B21 - (1 << 64): PublicKey(  # Telegram servers #1
         # -----BEGIN RSA PUBLIC KEY-----
@@ -260,3 +298,25 @@ def encrypt(data: bytes, fingerprint: int) -> bytes:
         server_public_keys[fingerprint].e,
         server_public_keys[fingerprint].m,
     ).to_bytes(256, "big")
+
+
+def encrypt_padded(data: bytes, fingerprint: int) -> bytes:
+    """Apply MTProto RSA_PAD to serialized inner data for req_DH_params.
+
+    https://core.telegram.org/mtproto/auth_key (step 4.1)
+    """
+    if len(data) > 144:
+        msg = "RSA_PAD input must be at most 144 bytes"
+        raise ValueError(msg)
+
+    modulus = server_public_keys[fingerprint].m
+    padded = data + urandom(192 - len(data))
+
+    while True:
+        temp_key = urandom(32)
+        data_with_hash = padded[::-1] + utils.sha256(temp_key + padded)
+        encrypted = aes.ige256_encrypt(data_with_hash, temp_key, bytes(32))
+        block = utils.xor(temp_key, utils.sha256(encrypted)) + encrypted
+
+        if int.from_bytes(block, "big") < modulus:
+            return encrypt(block, fingerprint)

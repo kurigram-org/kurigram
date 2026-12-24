@@ -50,9 +50,8 @@ def transport_class_for(proxy: Proxy | None, *, default: type[TCP] = TCPAbridged
 
 def _protocol_dc_id(dc_id: int, *, test_mode: bool, media: bool) -> int:
     # Mirrors tdesktop's `SessionPrivate::getProtocolDcId()`: the media cluster
-    #  is the negated dc id, test-mode servers get the shift above. Only the WEB
-    #  proxy scheme embeds this, in the obfuscated2 nonce; the other transports
-    #  address the DC by IP and never see it.
+    #  is the negated dc id, test-mode servers get the shift above. Both the
+    #  obfuscated2 proxy header and `p_q_inner_data_dc` use this value.
     #  https://github.com/telegramdesktop/tdesktop/blob/23dff657fc857c3223fa20472aa8614b9ab2c7eb/Telegram/SourceFiles/mtproto/session_private.cpp#L253-L265
     protocol_dc_id = dc_id + (_TEST_MODE_DC_ID_SHIFT if test_mode else 0)
 
