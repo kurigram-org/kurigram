@@ -20,7 +20,7 @@
 
 from __future__ import annotations as _annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
@@ -28,11 +28,26 @@ import pyrogram
 from pyrogram import enums, raw, types
 from pyrogram.types.messages_and_media.message import Str
 
+if TYPE_CHECKING:
+    from tests.unit.conftest import TelegramDouble
+
 _CHANNEL_ID: Final[int] = 1000000000
 _USER_ID: Final[int] = 777000
 _DATE: Final[int] = 1755100000
 _BUTTON_URL: Final[str] = "https://example.com"
 _EMOJI_TEXT: Final[str] = "😀 250"
+
+_REPLY_CHANNEL: Final[raw.types.Channel] = raw.types.Channel(
+    id=555,
+    title="News",
+    photo=raw.types.ChatPhotoEmpty(),
+    date=_DATE,
+)
+
+_REPLY_SENDER: Final[raw.types.User] = raw.types.User(
+    id=_USER_ID,
+    first_name="Alice",
+)
 
 
 def client() -> pyrogram.Client:
@@ -370,3 +385,138 @@ def test_an_entity_offset_still_indexes_the_text_that_entity_marks() -> None:
     text = Str("😀 bold").init([entity])
 
     assert text[entity.offset : entity.offset + entity.length] == "bold"
+
+
+def _reply_to_the_channel(reply_to: raw.types.MessageReplyHeader) -> raw.types.Message:
+    return raw.types.Message(
+        id=10,
+        peer_id=raw.types.PeerUser(user_id=_USER_ID),
+        date=_DATE,
+        message="hi",
+        reply_to=reply_to,
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_reply_to_another_chat_without_a_message_id_keeps_only_its_origin(
+    scripted_client: pyrogram.Client,
+    telegram: TelegramDouble,
+) -> None:
+    # Telegram omits `reply_to_msg_id` (optional in `messageReplyHeader`) when the
+    #  replied message is hidden, for example a reply to a channel the user cannot read.
+    header = raw.types.MessageReplyHeader(
+        reply_to_peer_id=raw.types.PeerChannel(channel_id=_REPLY_CHANNEL.id),
+        reply_from=raw.types.MessageFwdHeader(
+            date=_DATE,
+            from_name="hidden",
+        ),
+    )
+
+    parsed = await types.Message._parse(
+        scripted_client,
+        _reply_to_the_channel(header),
+        users={_USER_ID: _REPLY_SENDER},
+        chats={},
+    )
+
+    assert parsed.reply_to_message is None
+    assert parsed.external_reply is not None
+    assert telegram.queries == []
+
+
+@pytest.mark.asyncio
+async def test_a_reply_to_another_chat_is_fetched_from_that_chat(
+    scripted_client: pyrogram.Client,
+    telegram: TelegramDouble,
+) -> None:
+    replied = raw.types.Message(
+        id=5,
+        peer_id=raw.types.PeerChannel(channel_id=_REPLY_CHANNEL.id),
+        date=_DATE,
+        message="news",
+    )
+
+    telegram.answer = raw.types.messages.Messages(
+        messages=[replied],
+        chats=[_REPLY_CHANNEL],
+        users=[],
+        topics=[],
+    )
+
+    header = raw.types.MessageReplyHeader(
+        reply_to_peer_id=raw.types.PeerChannel(channel_id=_REPLY_CHANNEL.id),
+        reply_to_msg_id=5,
+    )
+
+    parsed = await types.Message._parse(
+        scripted_client,
+        _reply_to_the_channel(header),
+        users={_USER_ID: _REPLY_SENDER},
+        chats={},
+    )
+
+    assert parsed.reply_to_message is not None
+    assert parsed.reply_to_message.id == 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "service"),
+    [
+        pytest.param(
+            raw.types.MessageActionSuggestedPostApproval(),
+            enums.MessageServiceType.SUGGESTED_POST_APPROVED,
+            id="approved",
+        ),
+        pytest.param(
+            raw.types.MessageActionSuggestedPostApproval(rejected=True),
+            enums.MessageServiceType.SUGGESTED_POST_DECLINED,
+            id="declined",
+        ),
+        pytest.param(
+            raw.types.MessageActionSuggestedPostApproval(balance_too_low=True),
+            enums.MessageServiceType.SUGGESTED_POST_APPROVAL_FAILED,
+            id="approval-failed",
+        ),
+        pytest.param(
+            raw.types.MessageActionSuggestedPostSuccess(
+                price=raw.types.StarsAmount(
+                    amount=1,
+                    nanos=0,
+                ),
+            ),
+            enums.MessageServiceType.SUGGESTED_POST_PAID,
+            id="paid",
+        ),
+        pytest.param(
+            raw.types.MessageActionSuggestedPostRefund(),
+            enums.MessageServiceType.SUGGESTED_POST_REFUNDED,
+            id="refunded",
+        ),
+    ],
+)
+async def test_a_suggested_post_without_a_message_id_fetches_nothing(
+    scripted_client: pyrogram.Client,
+    telegram: TelegramDouble,
+    action: raw.base.MessageAction,
+    service: enums.MessageServiceType,
+) -> None:
+    message = raw.types.MessageService(
+        id=10,
+        peer_id=raw.types.PeerUser(user_id=_USER_ID),
+        date=_DATE,
+        action=action,
+        reply_to=raw.types.MessageReplyHeader(
+            reply_to_peer_id=raw.types.PeerUser(user_id=_USER_ID),
+        ),
+    )
+
+    parsed = await types.Message._parse(
+        scripted_client,
+        message,
+        users={_USER_ID: _REPLY_SENDER},
+        chats={},
+    )
+
+    assert parsed.service == service
+    assert telegram.queries == []

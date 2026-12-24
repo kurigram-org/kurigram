@@ -2433,7 +2433,7 @@ class Message(Object, Update):
                     business_connection_id=business_connection_id,
                     replies=0,
                 )
-            elif replies:
+            elif replies and message.reply_to.reply_to_msg_id is not None:
                 if message.reply_to.reply_to_peer_id:
                     key = (
                         utils.get_peer_id(message.reply_to.reply_to_peer_id),
