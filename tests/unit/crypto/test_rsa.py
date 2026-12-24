@@ -38,8 +38,16 @@ def test_every_table_key_is_filed_under_its_own_fingerprint(fingerprint: int) ->
     assert rsa.server_public_keys[fingerprint].fingerprint == fingerprint
 
 
-def test_a_pem_that_is_not_a_pkcs1_key_is_refused() -> None:
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("AgEB", id="an-integer-where-a-sequence-belongs"),
+        pytest.param("MA==", id="a-sequence-cut-before-its-length"),
+        pytest.param("MAUCAwEA", id="an-integer-cut-short"),
+    ],
+)
+def test_a_pem_that_is_not_a_pkcs1_key_is_refused(body: str) -> None:
     with pytest.raises(ValueError, match="PKCS#1"):
         rsa.public_key_from_pem(
-            "-----BEGIN RSA PUBLIC KEY-----\nAgEB\n-----END RSA PUBLIC KEY-----"
+            f"-----BEGIN RSA PUBLIC KEY-----\n{body}\n-----END RSA PUBLIC KEY-----"
         )

@@ -42,13 +42,19 @@ import pytest
 
 import pyrogram.client
 from pyrogram import Client, StopTransmission, filters, raw
-from pyrogram.client import _plugin_handlers
+from pyrogram.client import _check_cdn_chunk, _plugin_handlers
 from pyrogram.crypto import rsa
 from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
 from pyrogram.errors import CDNFileHashMismatch, IncompleteDownload
 from pyrogram.file_id import FileId, FileType
 from pyrogram.handlers import MessageHandler
-from tests.unit.cdn import CDN_203_FINGERPRINT, CDN_203_PEM, CdnNetwork, cdn_config_with_203
+from tests.unit.cdn import (
+    CDN_203_FINGERPRINT,
+    CDN_203_PEM,
+    CDN_HASH_PART,
+    CdnNetwork,
+    cdn_config_with_203,
+)
 from tests.unit.downloads import Downloader, MediaSession, file_part
 
 if TYPE_CHECKING:
@@ -466,7 +472,7 @@ async def test_get_session_opens_a_cdn_session_without_authorization(
     assert list(rsa.server_public_keys) == ([CDN_203_FINGERPRINT] if is_cdn else [])
 
 
-async def test_cdn_keys_are_asked_for_once_per_client(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_every_cdn_key_load_asks_telegram_again(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rsa, "server_public_keys", {})
     client = Client(
         name="cdn_keys",
@@ -478,7 +484,7 @@ async def test_cdn_keys_are_asked_for_once_per_client(monkeypatch: pytest.Monkey
     await client.load_cdn_public_keys()
     await client.load_cdn_public_keys()
 
-    assert client.invoke.await_count == 1
+    assert client.invoke.await_count == 2
     assert rsa.server_public_keys == {CDN_203_FINGERPRINT: rsa.public_key_from_pem(CDN_203_PEM)}
 
 
@@ -519,7 +525,7 @@ async def test_a_cdn_redirect_opens_the_session_on_the_cdn_dc() -> None:
 
 
 async def test_a_file_comes_through_a_cdn_redirect_decrypted_and_whole() -> None:
-    payload: bytes = bytes(range(256)) * (_PAYLOAD_SIZE // 256)
+    payload: bytes = bytes(range(256)) * (_CHUNK_SIZE // 256 + 16)
     network = CdnNetwork(payload)
     downloader = Downloader(b"")
     downloader.get_session = network.get_session
@@ -529,11 +535,12 @@ async def test_a_file_comes_through_a_cdn_redirect_decrypted_and_whole() -> None
 
     assert downloaded == payload
     assert [request.cdn_supported for request in network.file_requests] == [True]
+    assert network.hash_requests == 1
 
 
 async def test_a_cdn_chunk_that_fails_its_hash_is_refused() -> None:
     network = CdnNetwork(
-        b"x" * _CHUNK_SIZE,
+        b"x" * 2 * CDN_HASH_PART,
         corrupt=True,
     )
 
@@ -541,5 +548,108 @@ async def test_a_cdn_chunk_that_fails_its_hash_is_refused() -> None:
     downloader.get_session = network.get_session
 
     with pytest.raises(CDNFileHashMismatch):
-        async with aclosing(downloader.get_file(_document_file_id(), _CHUNK_SIZE)) as chunks:
+        async with aclosing(downloader.get_file(_document_file_id(), 2 * CDN_HASH_PART)) as chunks:
             await anext(chunks)
+
+
+async def test_only_the_first_request_of_a_download_asks_for_a_cdn() -> None:
+    payload: bytes = b"x" * _PAYLOAD_SIZE
+    downloader = Downloader(payload)
+    media_session = MediaSession(payload)
+    spy = AsyncMock(side_effect=media_session.invoke)
+    downloader.get_session = AsyncMock(return_value=Mock(invoke=spy))
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+        downloaded = b"".join([chunk async for chunk in chunks])
+
+    flags = [call.args[0].cdn_supported for call in spy.await_args_list]
+
+    assert downloaded == payload
+    assert flags == [True, False, False, False]
+
+
+async def test_a_cdn_part_with_no_hash_yet_is_checked_after_asking_for_it() -> None:
+    payload: bytes = bytes(range(256)) * 1600
+    network = CdnNetwork(
+        payload,
+        hashes_per_answer=1,
+    )
+
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+        downloaded = b"".join([chunk async for chunk in chunks])
+
+    assert downloaded == payload
+    assert network.hash_requests == 3
+
+
+async def test_a_corrupt_cdn_part_is_refused_when_its_hash_came_late() -> None:
+    network = CdnNetwork(
+        b"x" * 2 * CDN_HASH_PART,
+        corrupt=True,
+        hashes_per_answer=1,
+    )
+
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    with pytest.raises(CDNFileHashMismatch):
+        async with aclosing(downloader.get_file(_document_file_id(), 2 * CDN_HASH_PART)) as chunks:
+            await anext(chunks)
+
+
+async def test_a_cdn_that_drops_the_file_token_hands_the_rest_to_the_file_dc() -> None:
+    payload: bytes = bytes(range(256)) * (_PAYLOAD_SIZE // 256)
+    network = CdnNetwork(
+        payload,
+        token_invalid_at=0,
+    )
+
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+        downloaded = b"".join([chunk async for chunk in chunks])
+
+    flags = [request.cdn_supported for request in network.file_requests]
+
+    assert downloaded == payload
+    assert flags == [True, False, False, False, False]
+
+
+async def test_a_cdn_reupload_is_retried_after_a_stale_request_token() -> None:
+    payload: bytes = bytes(range(256)) * 16
+    network = CdnNetwork(
+        payload,
+        reupload_first=True,
+    )
+
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+        downloaded = b"".join([chunk async for chunk in chunks])
+
+    assert downloaded == payload
+    assert network.hash_requests == 0
+
+
+async def test_a_cdn_hash_of_zero_length_is_refused() -> None:
+    file_hashes = {
+        0: raw.types.FileHash(
+            offset=0,
+            limit=0,
+            hash=b"",
+        ),
+    }
+
+    with pytest.raises(CDNFileHashMismatch, match="no hash"):
+        await _check_cdn_chunk(
+            AsyncMock(),
+            file_token=b"token",
+            file_hashes=file_hashes,
+            offset=0,
+            chunk=b"x",
+        )

@@ -28,6 +28,7 @@ from unittest.mock import AsyncMock
 
 from pyrogram import raw
 from pyrogram.crypto import aes
+from pyrogram.errors import FileTokenInvalid, RequestTokenInvalid
 
 # The DC 203 key from a real `help.getCdnConfig` answer.
 CDN_203_PEM: Final[str] = """-----BEGIN RSA PUBLIC KEY-----
@@ -46,7 +47,7 @@ _CDN_IV: Final[bytes] = bytes(range(16, 32))
 _CHUNK_SIZE: Final[int] = 1024 * 1024
 
 # A CDN DC hashes a file in parts of 128 KiB. https://core.telegram.org/cdn#verifying-files
-_HASH_PART: Final[int] = 128 * 1024
+CDN_HASH_PART: Final[int] = 128 * 1024
 
 
 def cdn_config_with_203() -> raw.types.CdnConfig:
@@ -68,17 +69,54 @@ class CdnNetwork:
         payload: bytes,
         *,
         corrupt: bool = False,
+        hashes_per_answer: int | None = None,
+        token_invalid_at: int | None = None,
+        reupload_first: bool = False,
     ) -> None:
         self._payload = payload
 
-        # Flips one bit of every chunk the CDN DC sends, after encryption.
+        # Flips one bit of byte 131077, in the second hashed part, after encryption.
         self._corrupt = corrupt
 
+        # Answers `upload.getCdnFileHashes` with at most this many hashes.
+        self._hashes_per_answer = hashes_per_answer
+
+        # The CDN DC answers `FILE_TOKEN_INVALID` from this byte offset on.
+        self._token_invalid_at = token_invalid_at
+
+        # The CDN DC asks for a reupload first, and the first reupload answers
+        #  `REQUEST_TOKEN_INVALID`.
+        self._reupload_pending = reupload_first
+        self._request_token_pending = reupload_first
+
         self._file_requests: list[raw.functions.upload.GetFile] = []
+        self._hash_requests: int = 0
 
     @property
     def file_requests(self) -> list[raw.functions.upload.GetFile]:
         return self._file_requests
+
+    @property
+    def hash_requests(self) -> int:
+        return self._hash_requests
+
+    def _hashes(self, offset: int) -> list[raw.types.FileHash]:
+        part_offsets = range(
+            offset,
+            min(offset + _CHUNK_SIZE, len(self._payload)),
+            CDN_HASH_PART,
+        )
+
+        hashes = [
+            raw.types.FileHash(
+                offset=part_offset,
+                limit=CDN_HASH_PART,
+                hash=sha256(self._payload[part_offset : part_offset + CDN_HASH_PART]).digest(),
+            )
+            for part_offset in part_offsets
+        ]
+
+        return hashes[: self._hashes_per_answer]
 
     async def get_session(
         self,
@@ -94,10 +132,29 @@ class CdnNetwork:
 
     async def _media_answer(
         self,
-        query: raw.functions.upload.GetFile | raw.functions.upload.GetCdnFileHashes,
+        query: raw.functions.upload.GetFile
+        | raw.functions.upload.GetCdnFileHashes
+        | raw.functions.upload.ReuploadCdnFile,
         *,
         sleep_threshold: int = 0,
-    ) -> raw.types.upload.FileCdnRedirect | list[raw.types.FileHash]:
+    ) -> raw.types.upload.File | raw.types.upload.FileCdnRedirect | list[raw.types.FileHash]:
+        if isinstance(query, raw.functions.upload.ReuploadCdnFile):
+            if self._request_token_pending:
+                self._request_token_pending: bool = False
+                raise RequestTokenInvalid
+
+            self._reupload_pending: bool = False
+            return self._hashes(0)
+
+        if isinstance(query, raw.functions.upload.GetFile) and not query.cdn_supported:
+            self._file_requests.append(query)
+
+            return raw.types.upload.File(
+                type=raw.types.storage.FileUnknown(),
+                mtime=0,
+                bytes=self._payload[query.offset : query.offset + query.limit],
+            )
+
         if isinstance(query, raw.functions.upload.GetFile):
             self._file_requests.append(query)
 
@@ -106,30 +163,28 @@ class CdnNetwork:
                 file_token=b"token",
                 encryption_key=_CDN_KEY,
                 encryption_iv=_CDN_IV,
-                file_hashes=[],
+                # A file the CDN DC does not hold yet comes with no hashes.
+                file_hashes=[] if self._reupload_pending else self._hashes(0),
             )
 
-        part_offsets = range(
-            query.offset,
-            min(query.offset + _CHUNK_SIZE, len(self._payload)),
-            _HASH_PART,
-        )
+        self._hash_requests += 1
+        return self._hashes(query.offset)
 
-        return [
-            raw.types.FileHash(
-                offset=part_offset,
-                limit=_HASH_PART,
-                hash=sha256(self._payload[part_offset : part_offset + _HASH_PART]).digest(),
-            )
-            for part_offset in part_offsets
-        ]
+    async def _cdn_answer(
+        self,
+        query: raw.functions.upload.GetCdnFile,
+    ) -> raw.types.upload.CdnFile | raw.types.upload.CdnFileReuploadNeeded:
+        if self._reupload_pending:
+            return raw.types.upload.CdnFileReuploadNeeded(request_token=b"request")
 
-    async def _cdn_answer(self, query: raw.functions.upload.GetCdnFile) -> raw.types.upload.CdnFile:
+        if self._token_invalid_at is not None and query.offset >= self._token_invalid_at:
+            raise FileTokenInvalid
+
         chunk_iv = bytearray(_CDN_IV[:-4] + (query.offset // 16).to_bytes(4, "big"))
         chunk = self._payload[query.offset : query.offset + query.limit]
         encrypted = aes.ctr256_encrypt(chunk, _CDN_KEY, chunk_iv)
 
-        if self._corrupt:
-            encrypted = bytes([encrypted[0] ^ 1]) + encrypted[1:]
+        if self._corrupt and query.offset == 0:
+            encrypted = encrypted[:131077] + bytes([encrypted[131077] ^ 1]) + encrypted[131078:]
 
         return raw.types.upload.CdnFile(bytes=encrypted)

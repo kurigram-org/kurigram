@@ -66,9 +66,10 @@ def public_key_from_pem(pem: str) -> PublicKey:
     """Read an RSA public key in the PKCS#1 PEM form `help.getCdnConfig` returns."""
     body = "".join(line for line in pem.strip().splitlines() if not line.startswith("-----"))
     der = BytesIO(base64.b64decode(body))
+
     _read_der_header(der, tag=0x30)
-    modulus = int.from_bytes(der.read(_read_der_header(der, tag=0x02)), _BIG_ENDIAN)
-    exponent = int.from_bytes(der.read(_read_der_header(der, tag=0x02)), _BIG_ENDIAN)
+    modulus = int.from_bytes(_read_exactly(der, size=_read_der_header(der, tag=0x02)), _BIG_ENDIAN)
+    exponent = int.from_bytes(_read_exactly(der, size=_read_der_header(der, tag=0x02)), _BIG_ENDIAN)
 
     return PublicKey(
         m=modulus,
@@ -82,16 +83,30 @@ def _read_der_header(
     tag: int,
 ) -> int:
     """Read one DER tag and length, and return the length."""
-    if der.read(1) != bytes([tag]):
+    if _read_exactly(der, size=1) != bytes([tag]):
         msg: str = "Not an RSA public key in PKCS#1 form"
         raise ValueError(msg)
 
-    length = der.read(1)[0]
+    length = _read_exactly(der, size=1)[0]
 
     if length & 0x80:
-        length = int.from_bytes(der.read(length & 0x7F), _BIG_ENDIAN)
+        length = int.from_bytes(_read_exactly(der, size=length & 0x7F), _BIG_ENDIAN)
 
     return length
+
+
+def _read_exactly(
+    der: BytesIO,
+    *,
+    size: int,
+) -> bytes:
+    data = der.read(size)
+
+    if len(data) != size:
+        msg: str = "Not an RSA public key in PKCS#1 form: the data ends early"
+        raise ValueError(msg)
+
+    return data
 
 
 # To get modulus and exponent:

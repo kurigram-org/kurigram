@@ -51,9 +51,11 @@ from pyrogram.errors import (
     BadRequest,
     CDNFileHashMismatch,
     ChannelPrivate,
+    FileTokenInvalid,
     IncompleteDownload,
     PersistentTimestampInvalid,
     PersistentTimestampOutdated,
+    RequestTokenInvalid,
     SessionPasswordNeeded,
     Unauthorized,
     VolumeLocNotFound,
@@ -80,6 +82,46 @@ if TYPE_CHECKING:
     from pyrogram.connection import Proxy
 
 log = logging.getLogger(__name__)
+
+
+async def _check_cdn_chunk(
+    session: Session,
+    *,
+    file_token: bytes,
+    file_hashes: dict[int, raw.types.FileHash],
+    offset: int,
+    chunk: bytes,
+) -> None:
+    """Check every hashed part of a decrypted CDN chunk, asking the file's DC for a missing hash.
+
+    https://core.telegram.org/cdn#verifying-files
+    """
+    part_offset = offset
+
+    while part_offset < offset + len(chunk):
+        if part_offset not in file_hashes:
+            answer = await session.invoke(
+                raw.functions.upload.GetCdnFileHashes(
+                    file_token=file_token,
+                    offset=part_offset,
+                )
+            )
+
+            file_hashes.update((file_hash.offset, file_hash) for file_hash in answer)
+
+        file_hash = file_hashes.get(part_offset)
+
+        if file_hash is None or file_hash.limit <= 0:
+            msg = f"Check failed: the file's DC has no hash for the CDN part at {part_offset}"
+            raise CDNFileHashMismatch(msg)
+
+        part = chunk[part_offset - offset : part_offset - offset + file_hash.limit]
+        CDNFileHashMismatch.check(
+            file_hash.hash == sha256(part).digest(),
+            "file_hash.hash == sha256(part).digest()",
+        )
+
+        part_offset += file_hash.limit
 
 
 def _plugin_handlers(target: Any) -> Sequence[tuple[Handler, int]] | None:
@@ -498,7 +540,6 @@ class Client(Methods):
 
         self._app_config: raw.types.help.AppConfig | None = None
         self.__config: raw.types.Config | None = None
-        self.__cdn_config: raw.types.CdnConfig | None = None
 
     def __enter__(self):
         return self.start()
@@ -1443,10 +1484,101 @@ class Client(Methods):
                         sleep_threshold=30,
                     )
 
-                # Only the first request takes a CDN redirect: the later ones run
-                #  ahead in parallel and have no code path for one. TDLib asks the same way.
+                # Only the first request asks for a CDN: the later ones run ahead in
+                #  parallel and have no code path for a redirect. TDLib asks on every part.
                 #  https://github.com/tdlib/td/blob/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/telegram/files/FileDownloader.cpp#L158-L163
                 r = await fetch_part(offset_bytes, cdn_supported=True)
+
+                if isinstance(r, raw.types.upload.FileCdnRedirect):
+                    cdn_session = await self.get_session(
+                        r.dc_id,
+                        is_cdn=True,
+                        temporary=True,
+                    )
+
+                    file_hashes = {file_hash.offset: file_hash for file_hash in r.file_hashes}
+
+                    try:
+                        while True:
+                            try:
+                                r2 = await cdn_session.invoke(
+                                    raw.functions.upload.GetCdnFile(
+                                        file_token=r.file_token,
+                                        offset=offset_bytes,
+                                        limit=chunk_size,
+                                    )
+                                )
+
+                                if isinstance(r2, raw.types.upload.CdnFileReuploadNeeded):
+                                    reuploaded = await session.invoke(
+                                        raw.functions.upload.ReuploadCdnFile(
+                                            file_token=r.file_token,
+                                            request_token=r2.request_token,
+                                        )
+                                    )
+
+                                    file_hashes.update(
+                                        (file_hash.offset, file_hash) for file_hash in reuploaded
+                                    )
+
+                                    continue
+                            except VolumeLocNotFound:
+                                break
+                            except RequestTokenInvalid:
+                                # https://github.com/tdlib/td/blob/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/telegram/files/FileDownloader.cpp#L60-L71
+                                continue
+                            except FileTokenInvalid:
+                                # The CDN gave up on the file: the rest comes from its own DC.
+                                #  https://core.telegram.org/cdn#getting-files
+                                r = await fetch_part(offset_bytes)
+                                break
+
+                            chunk = r2.bytes
+
+                            # https://core.telegram.org/cdn#decrypting-files
+                            decrypted_chunk = await asyncio.get_running_loop().run_in_executor(
+                                self.executor,
+                                aes.ctr256_decrypt,
+                                chunk,
+                                r.encryption_key,
+                                bytearray(
+                                    r.encryption_iv[:-4] + (offset_bytes // 16).to_bytes(4, "big")
+                                ),
+                            )
+
+                            await _check_cdn_chunk(
+                                session,
+                                file_token=r.file_token,
+                                file_hashes=file_hashes,
+                                offset=offset_bytes,
+                                chunk=decrypted_chunk,
+                            )
+
+                            yield decrypted_chunk
+
+                            current += 1
+                            offset_bytes += chunk_size
+
+                            if progress:
+                                func = functools.partial(
+                                    progress,
+                                    min(offset_bytes, file_size)
+                                    if file_size != 0
+                                    else offset_bytes,
+                                    file_size,
+                                    *progress_args,
+                                )
+
+                                if inspect.iscoroutinefunction(progress):
+                                    await func()
+                                else:
+                                    loop = asyncio.get_running_loop()
+                                    await loop.run_in_executor(self.executor, func)
+
+                            if len(chunk) < chunk_size or current >= total:
+                                break
+                    finally:
+                        await cdn_session.stop()
 
                 if isinstance(r, raw.types.upload.File):
                     # Keep eight requests at most, and deliver their results in offset order.
@@ -1503,113 +1635,19 @@ class Client(Methods):
                                 task.cancel()
                             await asyncio.gather(*pending, return_exceptions=True)
 
-                elif isinstance(r, raw.types.upload.FileCdnRedirect):
-                    cdn_session = await self.get_session(
-                        r.dc_id,
-                        is_cdn=True,
-                        temporary=True,
-                    )
-
-                    try:
-                        while True:
-                            r2 = await cdn_session.invoke(
-                                raw.functions.upload.GetCdnFile(
-                                    file_token=r.file_token, offset=offset_bytes, limit=chunk_size
-                                )
-                            )
-
-                            if isinstance(r2, raw.types.upload.CdnFileReuploadNeeded):
-                                try:
-                                    await session.invoke(
-                                        raw.functions.upload.ReuploadCdnFile(
-                                            file_token=r.file_token, request_token=r2.request_token
-                                        )
-                                    )
-                                except VolumeLocNotFound:
-                                    break
-                                else:
-                                    continue
-
-                            chunk = r2.bytes
-
-                            # https://core.telegram.org/cdn#decrypting-files
-                            decrypted_chunk = await asyncio.get_running_loop().run_in_executor(
-                                self.executor,
-                                aes.ctr256_decrypt,
-                                chunk,
-                                r.encryption_key,
-                                bytearray(
-                                    r.encryption_iv[:-4] + (offset_bytes // 16).to_bytes(4, "big")
-                                ),
-                            )
-
-                            hashes = await session.invoke(
-                                raw.functions.upload.GetCdnFileHashes(
-                                    file_token=r.file_token, offset=offset_bytes
-                                )
-                            )
-
-                            # https://core.telegram.org/cdn#verifying-files
-                            def _check_all_hashes(
-                                hashes: list[raw.base.FileHash],
-                                decrypted_chunk: bytes,
-                            ) -> None:
-                                for i, h in enumerate(hashes):
-                                    cdn_chunk = decrypted_chunk[h.limit * i : h.limit * (i + 1)]
-                                    CDNFileHashMismatch.check(
-                                        h.hash == sha256(cdn_chunk).digest(),
-                                        "h.hash == sha256(cdn_chunk).digest()",
-                                    )
-
-                            await asyncio.get_running_loop().run_in_executor(
-                                self.executor,
-                                _check_all_hashes,
-                                hashes,
-                                decrypted_chunk,
-                            )
-
-                            yield decrypted_chunk
-
-                            current += 1
-                            offset_bytes += chunk_size
-
-                            if progress:
-                                func = functools.partial(
-                                    progress,
-                                    min(offset_bytes, file_size)
-                                    if file_size != 0
-                                    else offset_bytes,
-                                    file_size,
-                                    *progress_args,
-                                )
-
-                                if inspect.iscoroutinefunction(progress):
-                                    await func()
-                                else:
-                                    loop = asyncio.get_running_loop()
-                                    await loop.run_in_executor(self.executor, func)
-
-                            if len(chunk) < chunk_size or current >= total:
-                                break
-                    except Exception as e:
-                        raise e
-                    finally:
-                        await cdn_session.stop()
             except Exception as e:
                 raise e
 
     async def load_cdn_public_keys(self) -> None:
-        """Add the CDN keys `help.getCdnConfig` lists to the RSA key table, once per client.
+        """Add the CDN keys `help.getCdnConfig` lists to the RSA key table.
 
         A CDN DC creates its auth key with one of these keys, and Telegram may add or
-        replace them at any time. https://core.telegram.org/cdn
+        replace them at any time, so every CDN session asks again: one request beside
+        the key exchange the session runs anyway. https://core.telegram.org/cdn
         """
-        if self.__cdn_config is not None:
-            return
+        cdn_config = await self.invoke(raw.functions.help.GetCdnConfig())
 
-        self.__cdn_config = await self.invoke(raw.functions.help.GetCdnConfig())
-
-        for cdn_public_key in self.__cdn_config.public_keys:
+        for cdn_public_key in cdn_config.public_keys:
             public_key = rsa.public_key_from_pem(cdn_public_key.public_key)
             rsa.server_public_keys[public_key.fingerprint] = public_key
 
