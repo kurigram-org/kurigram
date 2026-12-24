@@ -73,6 +73,7 @@ class CdnNetwork:
         token_invalid_at: int | None = None,
         reupload_first: bool = False,
         stale_request_token: bool = False,
+        hash_token_invalid: bool = False,
     ) -> None:
         self._payload = payload
 
@@ -90,6 +91,9 @@ class CdnNetwork:
 
         # The file's DC answers every reupload with `REQUEST_TOKEN_INVALID`.
         self._stale_request_token = stale_request_token
+
+        # The file's DC answers `upload.getCdnFileHashes` with `FILE_TOKEN_INVALID`.
+        self._hash_token_invalid = hash_token_invalid
 
         self._file_requests: list[raw.functions.upload.GetFile] = []
         self._hash_requests: int = 0
@@ -169,6 +173,10 @@ class CdnNetwork:
             )
 
         self._hash_requests += 1
+
+        if self._hash_token_invalid:
+            raise FileTokenInvalid
+
         return self._hashes(query.offset)
 
     async def _cdn_answer(

@@ -657,10 +657,43 @@ async def test_a_stale_cdn_request_token_hands_the_rest_to_the_file_dc() -> None
     assert flags == [True, False]
 
 
+async def test_a_file_dc_that_drops_the_token_for_cdn_hashes_hands_it_the_rest() -> None:
+    payload: bytes = bytes(range(256)) * (2 * CDN_HASH_PART // 256)
+    network = CdnNetwork(
+        payload,
+        hashes_per_answer=1,
+        hash_token_invalid=True,
+    )
+
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload))) as chunks:
+        downloaded = b"".join([chunk async for chunk in chunks])
+
+    flags = [request.cdn_supported for request in network.file_requests]
+
+    assert downloaded == payload
+    assert flags == [True, False]
+
+
+async def test_a_cdn_download_stops_at_its_limit() -> None:
+    payload: bytes = bytes(range(256)) * (_CHUNK_SIZE // 256 + 16)
+    network = CdnNetwork(payload)
+
+    downloader = Downloader(b"")
+    downloader.get_session = network.get_session
+
+    async with aclosing(downloader.get_file(_document_file_id(), len(payload), 1)) as chunks:
+        downloaded = b"".join([chunk async for chunk in chunks])
+
+    assert downloaded == payload[:_CHUNK_SIZE]
+
+
 async def test_a_cdn_part_the_file_dc_has_no_hash_for_is_refused() -> None:
     with pytest.raises(CDNFileHashMismatch, match="no hash"):
         await _check_cdn_chunk(
-            AsyncMock(return_value=[]),
+            Mock(invoke=AsyncMock(return_value=[])),
             file_token=b"token",
             file_hashes={},
             offset=0,

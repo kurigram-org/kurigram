@@ -1522,34 +1522,35 @@ class Client(Methods):
                                     )
 
                                     continue
+
+                                chunk = r2.bytes
+
+                                # https://core.telegram.org/cdn#decrypting-files
+                                decrypted_chunk = await asyncio.get_running_loop().run_in_executor(
+                                    self.executor,
+                                    aes.ctr256_decrypt,
+                                    chunk,
+                                    r.encryption_key,
+                                    bytearray(
+                                        r.encryption_iv[:-4]
+                                        + (offset_bytes // 16).to_bytes(4, "big")
+                                    ),
+                                )
+
+                                await _check_cdn_chunk(
+                                    session,
+                                    file_token=r.file_token,
+                                    file_hashes=file_hashes,
+                                    offset=offset_bytes,
+                                    chunk=decrypted_chunk,
+                                )
                             except VolumeLocNotFound:
                                 break
                             except (FileTokenInvalid, RequestTokenInvalid):
-                                # The CDN gave up on the file: the rest comes from its own DC.
+                                # A token expired: the rest of the file comes from its own DC.
                                 #  https://core.telegram.org/cdn#possible-errors-and-their-meanings
                                 r = await fetch_part(offset_bytes)
                                 break
-
-                            chunk = r2.bytes
-
-                            # https://core.telegram.org/cdn#decrypting-files
-                            decrypted_chunk = await asyncio.get_running_loop().run_in_executor(
-                                self.executor,
-                                aes.ctr256_decrypt,
-                                chunk,
-                                r.encryption_key,
-                                bytearray(
-                                    r.encryption_iv[:-4] + (offset_bytes // 16).to_bytes(4, "big")
-                                ),
-                            )
-
-                            await _check_cdn_chunk(
-                                session,
-                                file_token=r.file_token,
-                                file_hashes=file_hashes,
-                                offset=offset_bytes,
-                                chunk=decrypted_chunk,
-                            )
 
                             yield decrypted_chunk
 
