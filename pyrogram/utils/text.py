@@ -21,10 +21,14 @@
 from __future__ import annotations as _annotations
 
 import re
+from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import enums, raw, types
 from pyrogram.types.messages_and_media.message import Str
+
+if TYPE_CHECKING:
+    from pyrogram.parser.html import ParsedText
 
 
 async def parse_text_entities(
@@ -32,22 +36,25 @@ async def parse_text_entities(
     text: str,
     parse_mode: enums.ParseMode | None,
     entities: list[types.MessageEntity] | None,
-) -> dict[str, str | list[raw.base.MessageEntity] | None]:
-    if entities:
-        # Inject the client instance because parsing user mentions requires it
-        for entity in entities:
-            entity._client = client
+) -> ParsedText:
+    if not entities:
+        return await client.parser.parse(text, parse_mode)
 
-        raw_entities: list[raw.base.MessageEntity] | None = [
-            await entity.write() for entity in entities
-        ] or None
-    else:
-        text, raw_entities = (await client.parser.parse(text, parse_mode)).values()
+    # Inject the client instance because parsing user mentions requires it
+    for entity in entities:
+        entity._client = client
 
-    return {"message": text, "entities": raw_entities}
+    return {
+        "message": text,
+        "entities": [await entity.write() for entity in entities],
+    }
 
 
-async def parse_text_with_entities(client, message: raw.types.TextWithEntities, users):
+async def parse_text_with_entities(
+    client: pyrogram.Client,
+    message: raw.types.TextWithEntities | None,
+    users: dict[int, raw.base.User],
+) -> dict[str, Str | types.List | None]:
     entities = types.List(
         filter(
             lambda x: x is not None,
@@ -64,7 +71,10 @@ async def parse_text_with_entities(client, message: raw.types.TextWithEntities, 
     }
 
 
-def split_text(text: str, max_length: int = 4096) -> list[str]:
+def split_text(
+    text: str,
+    max_length: int = 4096,
+) -> list[str]:
     """Split text into chunks no longer than max_length"""
     if len(text) <= max_length:
         return [text]
@@ -105,7 +115,8 @@ def get_first_url(text):
     text = re.sub(r"\s*(</[\w</>]*>)\s*$", r"\1", text)
 
     matches = re.findall(
-        r"(https?):\/\/([\w_-]+(?:(?:\.[\w_-]+)+))([\w.,@?^=%&:\/~+#-]*[\w@?^=%&\/~+#-])", text
+        r"(https?):\/\/([\w_-]+(?:(?:\.[\w_-]+)+))([\w.,@?^=%&:\/~+#-]*[\w@?^=%&\/~+#-])",
+        text,
     )
 
     return f"{matches[0][0]}://{matches[0][1]}{matches[0][2]}" if matches else None
