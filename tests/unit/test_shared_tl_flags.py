@@ -1,3 +1,5 @@
+from __future__ import annotations as _annotations
+
 from io import BytesIO
 
 import pytest
@@ -35,3 +37,25 @@ def test_flag_only_field_requires_its_shared_payload():
     restored = TLObject.read(BytesIO(data))
     assert restored.bot is True
     assert restored.bot_info_version == 0
+
+
+def test_input_media_poll_requires_solution_entities_beside_its_solution() -> None:
+    poll = raw.types.Poll(
+        id=1,
+        question=raw.types.TextWithEntities(
+            text="?",
+            entities=[],
+        ),
+        answers=[],
+        hash=0,
+        quiz=True,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="^InputMediaPoll requires all of: solution, solution_entities$",
+    ):
+        raw.types.InputMediaPoll(
+            poll=poll,
+            solution="explanation",
+        ).write()
