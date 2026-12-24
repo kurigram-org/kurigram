@@ -2463,13 +2463,13 @@ inputFeedEvent#6f89170e peer:InputPeer msg_id:int action:string surface:string f
 
 voipModel#1736aece document:Document version:int = VoipModel;
 
-wallet.StakingInfo#77f36bf3 flags:# halted:flags.0?true deposits_closed:flags.1?true apr:double staked:long available:long pending_ton:long round_closes_at:int = wallet.StakingInfo;
+walletStakingInfo#77f36bf3 flags:# halted:flags.0?true deposits_closed:flags.1?true apr:double staked:long available:long pending_ton:long round_closes_at:int = wallet.StakingInfo;
 
-wallet.StakingPrepared#3ea23faf destination:string value:long body:bytes = wallet.StakingPrepared;
+walletStakingPrepared#3ea23faf destination:string value:long body:bytes = wallet.StakingPrepared;
 
-wallet.StakingActionDeposit#55b9ed3b = wallet.StakingAction;
-wallet.StakingActionWithdraw#f18bd73 = wallet.StakingAction;
-wallet.StakingActionWithdrawPending#34e46ca8 = wallet.StakingAction;
+walletStakingActionDeposit#55b9ed3b = WalletStakingAction;
+walletStakingActionWithdraw#f18bd73 = WalletStakingAction;
+walletStakingActionWithdrawPending#34e46ca8 = WalletStakingAction;
 
 inputSimInfo#aa73cfff flags:# ambiguous:flags.1?true subscription_id:flags.0?int carrier:flags.2?string ios_token:flags.3?string = InputSimInfo;
 

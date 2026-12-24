@@ -33,26 +33,27 @@ import pathlib
 from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Generator, Iterator, Sequence
 
 REPOSITORY_ROOT: Final[pathlib.Path] = pathlib.Path(__file__).resolve().parents[2]
 PACKAGE_ROOT: Final[pathlib.Path] = REPOSITORY_ROOT / "pyrogram"
+_RAW_ROOT: Final[pathlib.Path] = PACKAGE_ROOT / "raw"
 
 # What `make api` writes, and only that: `pyrogram/raw/core` sits inside `raw` and is
 #  hand-written. A repair anywhere below lives until the next schema update and no longer.
 #  Same list as `[tool.ruff].extend-exclude` and `[tool.ty.src].exclude` in `pyproject.toml`.
-GENERATED: Final[tuple[pathlib.Path, ...]] = (
-    PACKAGE_ROOT / "raw" / "base",
-    PACKAGE_ROOT / "raw" / "functions",
-    PACKAGE_ROOT / "raw" / "types",
-    PACKAGE_ROOT / "raw" / "all.py",
+_GENERATED: Final[tuple[pathlib.Path, ...]] = (
+    _RAW_ROOT / "base",
+    _RAW_ROOT / "functions",
+    _RAW_ROOT / "types",
+    _RAW_ROOT / "all.py",
     PACKAGE_ROOT / "errors" / "exceptions",
 )
 
 
 # Everything a person maintains that is not the package. Nothing here is generated, and
 #  nothing here ships: `[tool.hatch.build.targets.wheel]` packages `pyrogram` alone.
-TOOLING_ROOTS: Final[tuple[pathlib.Path, ...]] = (
+_TOOLING_ROOTS: Final[tuple[pathlib.Path, ...]] = (
     REPOSITORY_ROOT / "tests",
     REPOSITORY_ROOT / "compiler",
 )
@@ -63,7 +64,7 @@ TOOLING_ROOTS: Final[tuple[pathlib.Path, ...]] = (
 #  under `pyrogram/`, `tests/` or `compiler/` is one of these formats. The root is read flat on
 #  purpose, since a recursive walk from there descends into `.venv` and into every ignored
 #  directory.
-CONFIGURATION_GLOBS: Final[tuple[str, ...]] = ("*.toml", "*.yml", "*.yaml")
+_CONFIGURATION_GLOBS: Final[tuple[str, ...]] = ("*.toml", "*.yml", "*.yaml")
 
 
 def source_of(path: pathlib.Path) -> str:
@@ -78,7 +79,7 @@ def source_of(path: pathlib.Path) -> str:
 
 
 def is_generated(path: pathlib.Path) -> bool:
-    return path in GENERATED or any(tree in path.parents for tree in GENERATED)
+    return path in _GENERATED or any(tree in path.parents for tree in _GENERATED)
 
 
 def hand_written_files() -> Iterator[pathlib.Path]:
@@ -88,9 +89,18 @@ def hand_written_files() -> Iterator[pathlib.Path]:
             yield path
 
 
+def generated_files() -> Generator[pathlib.Path]:
+    """Every module `make api` writes, so nothing until it has run."""
+    for root in _GENERATED:
+        if root.is_dir():
+            yield from sorted(root.rglob("*.py"))
+        elif root.is_file():
+            yield root
+
+
 def tooling_files() -> Iterator[pathlib.Path]:
     """Every module beside the package: the suite and the code generators."""
-    for root in TOOLING_ROOTS:
+    for root in _TOOLING_ROOTS:
         yield from sorted(root.rglob("*.py"))
 
 
@@ -98,14 +108,18 @@ def configuration_files() -> Iterator[pathlib.Path]:
     """Every file beside the package that is not Python and whose comments open with `#`."""
     found: set[pathlib.Path] = {REPOSITORY_ROOT / "Makefile", REPOSITORY_ROOT / ".gitignore"}
 
-    for pattern in CONFIGURATION_GLOBS:
+    for pattern in _CONFIGURATION_GLOBS:
         found.update(REPOSITORY_ROOT.glob(pattern))
         found.update((REPOSITORY_ROOT / ".github").rglob(pattern))
 
     yield from sorted(path for path in found if path.is_file())
 
 
-def attribute_chain(root: Any, *, names: Sequence[str]) -> bool:
+def attribute_chain(
+    root: Any,
+    *,
+    names: Sequence[str],
+) -> bool:
     """Walk `names` from `root` with `getattr`, answering whether every step exists."""
     resolved = root
 
