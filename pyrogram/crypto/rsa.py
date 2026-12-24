@@ -182,23 +182,27 @@ def encrypt(data: bytes, fingerprint: int) -> bytes:
     ).to_bytes(256, "big")
 
 
-def encrypt_padded(data: bytes, fingerprint: int) -> bytes:
+def encrypt_padded(
+    data: bytes,
+    *,
+    fingerprint: int,
+) -> bytes:
     """Apply MTProto RSA_PAD to serialized inner data for req_DH_params.
 
     https://core.telegram.org/mtproto/auth_key (step 4.1)
     """
     if len(data) > 144:
-        msg = "RSA_PAD input must be at most 144 bytes"
+        msg: str = "RSA_PAD input must be at most 144 bytes"
         raise ValueError(msg)
 
     modulus = server_public_keys[fingerprint].m
-    padded = data + urandom(192 - len(data))
+    padded: bytes = data + urandom(192 - len(data))
 
     while True:
         temp_key = urandom(32)
-        data_with_hash = padded[::-1] + utils.sha256(temp_key + padded)
+        data_with_hash: bytes = padded[::-1] + utils.sha256(temp_key + padded)
         encrypted = aes.ige256_encrypt(data_with_hash, temp_key, bytes(32))
-        block = utils.xor(temp_key, utils.sha256(encrypted)) + encrypted
+        block: bytes = utils.xor(temp_key, utils.sha256(encrypted)) + encrypted
 
         if int.from_bytes(block, "big") < modulus:
             return encrypt(block, fingerprint)

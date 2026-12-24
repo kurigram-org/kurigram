@@ -169,7 +169,10 @@ class Auth:
                     ),
                 ).write()
 
-                encrypted_data = rsa.encrypt_padded(data, public_key_fingerprint)
+                encrypted_data = rsa.encrypt_padded(
+                    data,
+                    fingerprint=public_key_fingerprint,
+                )
 
                 # Step 5. TODO: Handle "server_DH_params_fail". Code assumes response is ok
                 log.debug("Send req_DH_params")

@@ -45,19 +45,21 @@ def _exchange(
     is_cdn: bool = False,
 ) -> tuple[Auth, AsyncMock]:
     # The server values for `pq`, `p` and `q` come from the Telegram example.
-    # https://core.telegram.org/mtproto/samples-auth_key
+    #  https://core.telegram.org/mtproto/samples-auth_key
     response = raw.types.ResPQ(
         nonce=int.from_bytes(bytes(range(16)), "little"),
         server_nonce=1,
         pq=bytes.fromhex("2e9cdb98c80cda4b"),
         server_public_key_fingerprints=fingerprints,
     )
+
     client = Mock(server_time=1700000000.0)
     connection = AsyncMock()
     connection.recv.side_effect = [
         Auth.pack(response, client.server_time),
         ConnectionError("stop after req_DH_params"),
     ]
+
     client.connection_factory.return_value = connection
     exchange = Auth(
         client,
@@ -67,14 +69,15 @@ def _exchange(
         test_mode=test_mode,
         is_cdn=is_cdn,
     )
+
     exchange.MAX_RETRIES = 0
 
     return exchange, connection
 
 
 # Reference ciphertext digests computed independently with OpenSSL AES-IGE and the
-# public keys from TDLib. The first padded block exceeds the modulus only
-# for the test DC, so that case also checks the retry in step 4.1.
+#  public keys from TDLib. The first padded block exceeds the modulus only
+#  for the test DC, so that case also checks the retry in step 4.1.
 @pytest.mark.parametrize(
     ("test_mode", "fingerprint", "expected_digest"),
     [
@@ -83,11 +86,16 @@ def _exchange(
     ],
 )
 async def test_auth_sends_rsa_padded_dc_request(
-    monkeypatch: pytest.MonkeyPatch, test_mode: bool, fingerprint: int, expected_digest: str
+    monkeypatch: pytest.MonkeyPatch,
+    test_mode: bool,
+    fingerprint: int,
+    expected_digest: str,
 ) -> None:
     exchange, connection = _exchange(
-        test_mode=test_mode, fingerprints=[_LEGACY_KEY, _TEST_KEY, _MAIN_KEY]
+        test_mode=test_mode,
+        fingerprints=[_LEGACY_KEY, _TEST_KEY, _MAIN_KEY],
     )
+
     monkeypatch.setattr(auth, "urandom", lambda size: bytes(range(size)))
     monkeypatch.setattr(prime, "decompose", lambda pq: 1786331737)
     randomness = Mock(side_effect=[bytes(range(92)), b"\x01" * 32, b"\x02" * 32])
@@ -106,7 +114,10 @@ async def test_auth_sends_rsa_padded_dc_request(
 @pytest.mark.parametrize("test_mode", [False, True])
 async def test_auth_rejects_keys_from_the_other_environment(test_mode: bool) -> None:
     other_key = _MAIN_KEY if test_mode else _TEST_KEY
-    exchange, connection = _exchange(test_mode=test_mode, fingerprints=[_LEGACY_KEY, other_key])
+    exchange, connection = _exchange(
+        test_mode=test_mode,
+        fingerprints=[_LEGACY_KEY, other_key],
+    )
 
     with pytest.raises(SecurityCheckMismatch, match="fingerprint"):
         await exchange.create()
@@ -161,4 +172,7 @@ async def test_auth_rejects_a_server_offering_no_usable_key(is_cdn: bool) -> Non
 
 def test_rsa_pad_rejects_oversized_input() -> None:
     with pytest.raises(ValueError, match="144"):
-        rsa.encrypt_padded(bytes(145), _MAIN_KEY)
+        rsa.encrypt_padded(
+            bytes(145),
+            fingerprint=_MAIN_KEY,
+        )
