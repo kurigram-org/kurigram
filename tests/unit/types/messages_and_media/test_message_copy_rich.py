@@ -44,7 +44,10 @@ class FakeClient(SendRichMessage):
     def rnd_id(self) -> int:
         return 1
 
-    async def resolve_peer(self, peer_id: int | str) -> raw.base.InputPeer:
+    async def resolve_peer(self, peer_id: int | str | None) -> raw.base.InputPeer | None:
+        if peer_id is None:
+            return None
+
         return raw.types.InputPeerUser(
             user_id=int(peer_id),
             access_hash=99,
@@ -85,7 +88,18 @@ def raw_rich_message(*, part: bool = False) -> raw.types.RichMessage:
                 dc_id=2,
             ),
         ],
-        documents=[],
+        documents=[
+            raw.types.Document(
+                id=3,
+                access_hash=4,
+                file_reference=b"doc",
+                date=0,
+                mime_type="text/plain",
+                size=1,
+                dc_id=2,
+                attributes=[],
+            ),
+        ],
         rtl=True,
         part=part,
     )
@@ -128,7 +142,15 @@ async def test_a_rich_message_is_copied_with_its_content() -> None:
     assert isinstance(sent, raw.types.InputRichMessage)
     assert sent.blocks == source.blocks
     assert sent.rtl
-    assert sent.documents is None
+
+    assert sent.documents == [
+        raw.types.InputDocument(
+            id=3,
+            access_hash=4,
+            file_reference=b"doc",
+        ),
+    ]
+
     assert sent.photos == [
         raw.types.InputPhoto(
             id=1,
@@ -136,12 +158,14 @@ async def test_a_rich_message_is_copied_with_its_content() -> None:
             file_reference=b"ref",
         ),
     ]
+
     assert sent.users == [
         raw.types.InputUser(
             user_id=_MENTIONED_USER_ID,
             access_hash=99,
         ),
     ]
+
     # The query has to survive the trip to bytes, not only hold the right objects.
     assert query.write()
 
@@ -224,5 +248,61 @@ async def test_a_schedule_date_is_refused_rather_than_dropped() -> None:
             _TARGET_CHAT_ID,
             schedule_date=datetime(2030, 1, 1, tzinfo=timezone.utc),
         )
+
+    assert client.captured_query is None
+
+
+@pytest.mark.asyncio
+async def test_the_reply_thread_and_protection_reach_the_request() -> None:
+    client = FakeClient()
+    message = received_message(client, rich_message=raw_rich_message())
+
+    await message.copy(
+        _TARGET_CHAT_ID,
+        message_thread_id=9,
+        reply_to_message_id=3,
+        reply_to_chat_id=11,
+        quote_text="Hello",
+        quote_entities=[
+            types.MessageEntity(
+                type=enums.MessageEntityType.BOLD,
+                offset=0,
+                length=5,
+            ),
+        ],
+        protect_content=True,
+    )
+
+    query = client.captured_query
+    assert query.noforwards
+    # `repr`, since `TLObject.__eq__` reads only the left side's fields
+    #  (`pyrogram/raw/core/tl_object.py:88`).
+    assert repr(query.reply_to) == repr(
+        raw.types.InputReplyToMessage(
+            reply_to_msg_id=3,
+            top_msg_id=9,
+            reply_to_peer_id=raw.types.InputPeerUser(
+                user_id=11,
+                access_hash=99,
+            ),
+            quote_text="Hello",
+            quote_entities=[
+                raw.types.MessageEntityBold(
+                    offset=0,
+                    length=5,
+                ),
+            ],
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_rich_message_built_locally_is_refused() -> None:
+    client = FakeClient()
+    message = received_message(client, rich_message=raw_rich_message())
+    message.rich_message = types.RichMessage(blocks=[])
+
+    with pytest.raises(ValueError, match="received from Telegram"):
+        await message.copy(_TARGET_CHAT_ID)
 
     assert client.captured_query is None
