@@ -781,9 +781,6 @@ class Session:
                 else:
                     future.cancel()
 
-        if result is None:
-            raise TimeoutError("Request timed out")
-
         if isinstance(result, raw.types.RpcError):
             if isinstance(
                 data, (raw.functions.InvokeWithoutUpdates, raw.functions.InvokeWithTakeout)
