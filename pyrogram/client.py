@@ -1104,7 +1104,8 @@ class Client(Methods):
         elif isinstance(updates, raw.types.UpdatesTooLong):
             log.info(updates)
 
-    async def load_session(self):
+    async def load_session(self) -> int:
+        """Load storage and return the initial salt if a new key was negotiated."""
         await self.storage.open()
 
         session_empty = any(
@@ -1141,17 +1142,17 @@ class Client(Methods):
             await self.storage.date(0)
 
             await self.storage.test_mode(self.test_mode)
-            await self.storage.auth_key(
-                await Auth(
-                    self,
-                    await self.storage.dc_id(),
-                    await self.storage.server_address(),
-                    await self.storage.port(),
-                    await self.storage.test_mode(),
-                ).create()
+            auth = Auth(
+                self,
+                await self.storage.dc_id(),
+                await self.storage.server_address(),
+                await self.storage.port(),
+                await self.storage.test_mode(),
             )
+            await self.storage.auth_key(await auth.create())
             await self.storage.user_id(None)
             await self.storage.is_bot(None)
+            return auth.server_salt
         else:
             # Needed for migration from storage v2 to v3
             if not await self.storage.api_id():
@@ -1173,6 +1174,8 @@ class Client(Methods):
                                 break
                         except Exception as e:
                             print(e)
+
+        return 0
 
     def load_plugins(self):
         if self.plugins:
@@ -1660,6 +1663,7 @@ class Client(Methods):
         server_address: str | None = None,
         port: int | None = None,
         temporary: bool = False,
+        initial_salt: int = 0,
     ) -> Session:
         """Get existing session or create a new one.
 
@@ -1691,6 +1695,9 @@ class Client(Methods):
             temporary (``bool``, *optional*):
                 Create temporary session instead of getting from storage.
                 Used only when uploading/downloading and don't forget to stop it.
+
+            initial_salt (``int``, *optional*):
+                Server salt negotiated with the newly stored authorization key.
         """
         if not dc_id:
             dc_id = await self.storage.dc_id()
@@ -1738,14 +1745,16 @@ class Client(Methods):
                 await self.load_cdn_public_keys()
 
             if not is_current_dc:
-                auth_key = await Auth(
+                auth = Auth(
                     self,
                     dc_id,
                     server_address,
                     port,
                     await self.storage.test_mode(),
                     is_cdn=is_cdn,
-                ).create()
+                )
+                auth_key = await auth.create()
+                initial_salt = auth.server_salt
             else:
                 auth_key = await self.storage.auth_key()
 
@@ -1759,6 +1768,8 @@ class Client(Methods):
             is_media=is_media,
             is_cdn=is_cdn,
         )
+
+        session.salt = initial_salt
 
         if not temporary:
             sessions[dc_id] = session

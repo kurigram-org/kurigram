@@ -56,6 +56,7 @@ class Auth:
     ):
         self.client = client
         self._is_cdn = is_cdn
+        self.server_salt = 0
         self.dc_id = dc_id
         self.server_address = server_address
         self.port = port
@@ -306,9 +307,11 @@ class Auth:
                 log.debug("Nonce fields check: OK")
 
                 # Step 9
-                server_salt = utils.xor(new_nonce[:8], server_nonce[:8])
-
-                log.debug("Server salt: %s", int.from_bytes(server_salt, "little"))
+                if isinstance(set_client_dh_params_answer, raw.types.DhGenOk):
+                    self.server_salt = int.from_bytes(
+                        utils.xor(new_nonce[:8], server_nonce[:8]), "little", signed=True
+                    )
+                    self.client._server_time_offset = delta_time
 
                 log.info(
                     "Done auth key exchange: %s", set_client_dh_params_answer.__class__.__name__

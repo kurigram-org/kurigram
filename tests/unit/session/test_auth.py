@@ -20,7 +20,7 @@
 
 from __future__ import annotations as _annotations
 
-from hashlib import sha256
+from hashlib import sha1, sha256
 from io import BytesIO
 from typing import Final
 from unittest.mock import AsyncMock, Mock
@@ -168,6 +168,37 @@ async def test_auth_rejects_a_server_offering_no_usable_key(is_cdn: bool) -> Non
         await exchange.create()
 
     connection.send.assert_awaited_once()
+
+
+async def test_auth_applies_server_time_and_signed_salt(monkeypatch: pytest.MonkeyPatch) -> None:
+    exchange, _ = _exchange(test_mode=False, fingerprints=[_MAIN_KEY])
+    monkeypatch.setattr(auth, "urandom", lambda size: b"\x80" * size)
+    monkeypatch.setattr(auth, "time", Mock(time=Mock(return_value=1700000000.25)))
+    nonce = int.from_bytes(b"\x80" * 16, "little", signed=True)
+    inner = raw.types.ServerDHInnerData(
+        nonce=nonce,
+        server_nonce=1,
+        g=3,
+        dh_prime=prime.CURRENT_DH_PRIME.to_bytes(256, "big"),
+        g_a=(prime.CURRENT_DH_PRIME // 2).to_bytes(256, "big"),
+        server_time=1700000042,
+    ).write()
+    monkeypatch.setattr(auth.aes, "ige256_decrypt", Mock(return_value=sha1(inner).digest() + inner))
+    exchange.invoke = AsyncMock(
+        side_effect=[
+            raw.types.ResPQ(
+                nonce=nonce, server_nonce=1, pq=b"\x0f", server_public_key_fingerprints=[_MAIN_KEY]
+            ),
+            raw.types.ServerDHParamsOk(nonce=nonce, server_nonce=1, encrypted_answer=b""),
+            raw.types.DhGenOk(nonce=nonce, server_nonce=1, new_nonce_hash1=0),
+        ]
+    )
+    monkeypatch.setattr(prime, "decompose", lambda pq: 3)
+
+    await exchange.create()
+
+    assert exchange.client._server_time_offset == 41.75
+    assert exchange.server_salt == int.from_bytes(b"\x81" + b"\x80" * 7, "little", signed=True)
 
 
 def test_rsa_pad_rejects_oversized_input() -> None:

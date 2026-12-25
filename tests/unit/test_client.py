@@ -432,12 +432,37 @@ async def test_a_failed_write_releases_the_download_slot_at_once(
     assert not downloader.get_file_semaphore.locked()
 
 
+async def test_connect_uses_initial_salt_only_for_a_fresh_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Client("salt_probe", api_id=1, api_hash="test", in_memory=True)
+    auth = Mock(return_value=Mock(create=AsyncMock(return_value=bytes(256)), server_salt=-42))
+    monkeypatch.setattr(pyrogram.client, "Auth", auth)
+    salts = []
+
+    async def start(session: pyrogram.client.Session) -> None:
+        salts.append(session.salt)
+
+    monkeypatch.setattr(pyrogram.client.Session, "start", start)
+    try:
+        await client.connect()
+        await client.storage.user_id(1)
+        await client.storage.is_bot(False)
+        client.is_connected = False
+        monkeypatch.setattr(client.storage, "open", AsyncMock())
+        await client.connect()
+        assert salts == [-42, 0]
+        auth.assert_called_once()
+    finally:
+        await client.storage.close()
+
+
 @pytest.mark.parametrize("is_cdn", [False, True])
 async def test_get_session_opens_a_cdn_session_without_authorization(
     monkeypatch: pytest.MonkeyPatch,
     is_cdn: bool,
 ) -> None:
-    auth = Mock(return_value=Mock(create=AsyncMock(return_value=bytes(256))))
+    auth = Mock(return_value=Mock(create=AsyncMock(return_value=bytes(256)), server_salt=-73))
     session = Mock(return_value=AsyncMock())
     monkeypatch.setattr(pyrogram.client, "Auth", auth)
     monkeypatch.setattr(pyrogram.client, "Session", session)
@@ -466,6 +491,7 @@ async def test_get_session_opens_a_cdn_session_without_authorization(
         await client.storage.close()
 
     sent = [type(call.args[0]).__name__ for call in client.invoke.await_args_list]
+    assert session.return_value.salt == -73
     assert auth.call_args.kwargs == {"is_cdn": is_cdn}
     assert session.call_args.kwargs == {"is_media": False, "is_cdn": is_cdn}
     assert sent == (["GetCdnConfig"] if is_cdn else ["ExportAuthorization"])

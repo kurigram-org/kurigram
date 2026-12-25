@@ -43,7 +43,7 @@ class Connect:
         if self.is_connected:
             raise ConnectionError("Client is already connected")
 
-        await self.load_session()
+        initial_salt = await self.load_session()
 
         server_address = await self.storage.server_address()
 
@@ -57,6 +57,7 @@ class Connect:
             port=await self.storage.port(),
             export_authorization=False,
             temporary=True,
+            initial_salt=initial_salt,
         )
         self.is_connected = True
 
