@@ -608,15 +608,30 @@ class Session:
                 self.results[msg_id].value = getattr(msg.body, "result", msg.body)
                 self.results[msg_id].event.set()
 
+        # Acks never ride along with a query here, so they go out on their own: from here once
+        #  `ACKS_THRESHOLD` are owed, and from `ping_worker` whatever a quiet session owes.
+        #  https://core.telegram.org/mtproto/service_messages_about_messages#acknowledgment-of-receipt
         if len(self.pending_acks) >= self.ACKS_THRESHOLD:
-            log.debug("Sending %s acks", len(self.pending_acks))
+            await self._send_acks()
 
-            try:
-                await self.send(raw.types.MsgsAck(msg_ids=list(self.pending_acks)), False)
-            except OSError:
-                pass
-            else:
-                self.pending_acks.clear()
+    async def _send_acks(self) -> None:
+        """Acknowledge every server message in `pending_acks`"""
+        if not self.pending_acks:
+            return
+
+        msg_ids = list(self.pending_acks)
+
+        log.debug("Sending %s acks", len(msg_ids))
+
+        try:
+            await self.send(raw.types.MsgsAck(msg_ids=msg_ids), False)
+        except OSError:
+            pass
+        else:
+            # Only what was sent: another `handle_packet` may have queued ids during the
+            #  `await`, and an id dropped before it is acked is re-sent by the server to the
+            #  next connection: https://core.telegram.org/mtproto/description#content-related-message
+            self.pending_acks.difference_update(msg_ids)
 
     def _current_salt(self, server_time: float) -> int:
         """Get the salt valid at `server_time`, dropping the ones it has passed"""
@@ -686,6 +701,11 @@ class Session:
             #  that never came as `TimeoutError`, which is an `OSError`.
             except (OSError, RPCError, BadMsgNotification) as e:
                 log.info("Could not get future salts - %s - %s", e.__class__.__name__, e)
+
+            # A `Pong` needs no ack, so pings never bring `pending_acks` to `ACKS_THRESHOLD`,
+            #  and in a quiet session only this call sends what is owed:
+            #  https://core.telegram.org/mtproto/service_messages#ping-messages-ping-pong
+            await self._send_acks()
 
         log.info("PingTask stopped")
 
