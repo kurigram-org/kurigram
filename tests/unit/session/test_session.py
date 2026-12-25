@@ -21,6 +21,7 @@
 from __future__ import annotations as _annotations
 
 import asyncio
+import gc
 import time
 from hashlib import sha1, sha256
 from io import BytesIO
@@ -789,6 +790,51 @@ async def test_request_timeout_cancels_the_future() -> None:
 
     assert pending[0].cancelled()
     assert session.results == {}
+
+
+async def test_a_second_answer_to_the_same_request_is_ignored() -> None:
+    session = _started_session()
+    msg_id = await session.msg_factory.allocate_message_identity()
+    future = session.results[msg_id] = asyncio.get_running_loop().create_future()
+
+    first, second = (
+        raw.types.Pong(
+            msg_id=msg_id,
+            ping_id=ping_id,
+        )
+        for ping_id in (1, 2)
+    )
+
+    for pong in (first, second):
+        packet = await _server_packet(
+            session=session,
+            body=pong,
+        )
+
+        await session.handle_packet(packet)
+
+    assert future.result() == first
+
+
+async def test_a_send_failing_after_stop_leaves_no_unretrieved_exception() -> None:
+    session = _started_session()
+    unretrieved: list[str] = []
+    asyncio.get_running_loop().set_exception_handler(
+        lambda _, context: unretrieved.append(context["message"]),
+    )
+
+    async def stop_then_fail(payload: bytes) -> None:
+        await session.stop()
+        raise ConnectionResetError
+
+    session.connection.send = stop_then_fail
+    with pytest.raises(ConnectionResetError):
+        await session.send(raw.functions.Ping(ping_id=0))
+
+    gc.collect()
+    await asyncio.sleep(0)
+
+    assert unretrieved == []
 
 
 async def test_stop_fails_the_request_still_waiting_for_its_answer() -> None:
