@@ -82,17 +82,6 @@ class AuthKeyNotFound(TransportError):
     pass
 
 
-class Result:
-    __slots__ = ("value", "event", "exception")
-
-    def __init__(self):
-        self.value: Any = None
-        self.event: asyncio.Event = asyncio.Event()
-
-        # Set instead of `value` when no answer can arrive; `send()` re-raises it.
-        self.exception: Exception | None = None
-
-
 class Session:
     START_TIMEOUT = 2
     STOP_TIMEOUT = 2
@@ -171,7 +160,7 @@ class Session:
 
         self.pending_acks: set[int] = set()
 
-        self.results: dict[int, Result] = {}
+        self.results: dict[int, asyncio.Future[Any]] = {}
 
         self.stored_msg_ids: list[int] = []
         self.recent_msg_ids: list[int] = []
@@ -355,12 +344,14 @@ class Session:
         # Nothing re-sends a pending waiter's request, so no answer can arrive:
         #  failing each waiter here turns a silent `WAIT_TIMEOUT` into an immediate, accurate error.
         for result in self.results.values():
-            result.exception = (
+            if result.done():
+                continue
+
+            result.set_exception(
                 AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
                 if self._auth_key_gone.is_set()
                 else TimeoutError("Session stopped before an answer arrived")
             )
-            result.event.set()
 
         self.results.clear()
 
@@ -604,9 +595,9 @@ class Session:
                 if self.client is not None:
                     self._create_tracked_task(self.client.handle_updates(msg.body))
 
-            if msg_id in self.results:
-                self.results[msg_id].value = getattr(msg.body, "result", msg.body)
-                self.results[msg_id].event.set()
+            future = self.results.get(msg_id)
+            if future is not None and not future.done():
+                future.set_result(getattr(msg.body, "result", msg.body))
 
         # Acks never ride along with a query here, so they go out on their own: from here once
         #  `ACKS_THRESHOLD` are owed, and from `ping_worker` whatever a quiet session owes.
@@ -753,18 +744,15 @@ class Session:
         message = await self.msg_factory.create(data)
         msg_id = message.msg_id
 
-        # Held locally as well: `_stop()` empties `self.results` when it fails the
-        #  pending waiters, so the dict entry may be gone by the time the wait ends.
-        pending_result: Result | None = None
-
-        if wait_response:
-            pending_result = Result()
-            self.results[msg_id] = pending_result
+        loop = asyncio.get_running_loop()
+        future = loop.create_future() if wait_response else None
+        if future is not None:
+            self.results[msg_id] = future
 
         log.debug("Sent: %s", message)
 
         try:
-            payload = await asyncio.get_running_loop().run_in_executor(
+            payload = await loop.run_in_executor(
                 self.connection.protocol.crypto_executor,
                 mtproto.pack,
                 message,
@@ -775,39 +763,43 @@ class Session:
             )
             await self.connection.send(payload)
 
-            if pending_result is not None:
-                try:
-                    await asyncio.wait_for(pending_result.event.wait(), timeout)
-                except asyncio.TimeoutError:
-                    pass
+            if future is None:
+                return None
+
+            try:
+                result = await asyncio.wait_for(future, timeout)
+            except asyncio.TimeoutError:
+                if future.cancelled():
+                    raise TimeoutError("Request timed out") from None
+                raise
         finally:
             self.results.pop(msg_id, None)
+            if future is not None and not future.cancelled():
+                if future.done():
+                    # Stop may have failed the future before send() itself failed.
+                    future.exception()
+                else:
+                    future.cancel()
 
-        if pending_result is not None:
-            if pending_result.exception is not None:
-                raise pending_result.exception
+        if result is None:
+            raise TimeoutError("Request timed out")
 
-            result = pending_result.value
+        if isinstance(result, raw.types.RpcError):
+            if isinstance(
+                data, (raw.functions.InvokeWithoutUpdates, raw.functions.InvokeWithTakeout)
+            ):
+                data = data.query
 
-            if result is None:
-                raise TimeoutError("Request timed out")
+            RPCError.raise_it(result, type(data))
 
-            if isinstance(result, raw.types.RpcError):
-                if isinstance(
-                    data, (raw.functions.InvokeWithoutUpdates, raw.functions.InvokeWithTakeout)
-                ):
-                    data = data.query
+        if isinstance(result, raw.types.BadMsgNotification):
+            raise BadMsgNotification(result.error_code)
 
-                RPCError.raise_it(result, type(data))
+        # `handle_packet` has already taken the new salt, so this only re-sends.
+        if isinstance(result, raw.types.BadServerSalt):
+            return await self.send(data, wait_response, timeout)
 
-            if isinstance(result, raw.types.BadMsgNotification):
-                raise BadMsgNotification(result.error_code)
-
-            # `handle_packet` has already taken the new salt, so this only re-sends.
-            if isinstance(result, raw.types.BadServerSalt):
-                return await self.send(data, wait_response, timeout)
-
-            return result
+        return result
 
     async def invoke(
         self,

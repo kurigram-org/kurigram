@@ -43,7 +43,7 @@ from pyrogram.raw.core import (
     MsgContainer,
     TLObject,
 )
-from pyrogram.session.session import AuthKeyNotFound, Result, Session, SessionState
+from pyrogram.session.session import AuthKeyNotFound, Session, SessionState
 
 if TYPE_CHECKING:
     from concurrent.futures import Executor
@@ -131,8 +131,7 @@ class AnsweringConnection(StubConnection):
         await super().send(payload)
 
         for result in self._session.results.values():
-            result.value = self._answers.pop(0)
-            result.event.set()
+            result.set_result(self._answers.pop(0))
 
 
 def _bad_msg_notification(*, error_code: int) -> raw.types.BadMsgNotification:
@@ -761,6 +760,37 @@ async def test_a_restart_gets_past_a_worker_that_died(worker: str) -> None:
     assert getattr(session, worker) is None
 
 
+async def test_stop_preserves_an_answer_received_before_send_returns() -> None:
+    session = _started_session()
+
+    async def answer_and_stop(payload: bytes) -> None:
+        (msg_id,) = session.results
+        pong = raw.types.Pong(msg_id=msg_id, ping_id=42)
+        await session.handle_packet(await _server_packet(session=session, body=pong))
+        await session.stop()
+
+    session.connection.send = answer_and_stop
+    result = await session.send(raw.functions.Ping(ping_id=42))
+
+    assert result.ping_id == 42
+    assert session.results == {}
+
+
+async def test_request_timeout_cancels_the_future() -> None:
+    session = _started_session()
+    pending = []
+
+    async def no_answer(payload: bytes) -> None:
+        pending.extend(session.results.values())
+
+    session.connection.send = no_answer
+    with pytest.raises(TimeoutError, match="Request timed out"):
+        await session.send(raw.functions.Ping(ping_id=0), timeout=0)
+
+    assert pending[0].cancelled()
+    assert session.results == {}
+
+
 async def test_stop_fails_the_request_still_waiting_for_its_answer() -> None:
     session = _started_session()
 
@@ -785,9 +815,12 @@ async def test_a_cancelled_request_leaves_no_waiter_behind() -> None:
     while not session.results:
         await asyncio.sleep(0)
 
+    (future,) = session.results.values()
     sending.cancel()
-    await asyncio.gather(sending, return_exceptions=True)
+    with pytest.raises(asyncio.CancelledError):
+        await sending
 
+    assert future.cancelled()
     assert session.results == {}
 
 
@@ -966,7 +999,7 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     session = _started_session()
 
     ping_msg_id = await session.msg_factory.allocate_message_identity()
-    session.results[ping_msg_id] = Result()
+    session.results[ping_msg_id] = asyncio.get_running_loop().create_future()
 
     # Server identities are odd: 1 modulo 4 for an answer, 3 for anything else. The
     #  re-sent message keeps its older identity, which is below the one stored first.
@@ -1003,7 +1036,7 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     )
 
     # Was "Restarting session due to - TimeoutError - Request timed out" from `start()`.
-    assert session.results[ping_msg_id].event.is_set()
+    assert session.results[ping_msg_id].result() == pong
     assert session.stored_msg_ids == [new_session_msg_id, pong_msg_id]
 
 
@@ -1011,7 +1044,7 @@ async def test_a_bad_server_salt_nobody_awaits_still_updates_the_salt() -> None:
     session = _started_session()
     session.salt = _STALE_SALT
 
-    # `ping_worker` sends with `wait_response=False`, so nothing registers a `Result`.
+    # `ping_worker` sends with `wait_response=False`, so no future is registered.
     ping_msg_id = await session.msg_factory.allocate_message_identity()
 
     await session.handle_packet(
@@ -1030,7 +1063,7 @@ async def test_a_bad_server_salt_still_resolves_the_call_that_waits_for_it() -> 
     session.salt = _STALE_SALT
 
     awaited_msg_id = await session.msg_factory.allocate_message_identity()
-    session.results[awaited_msg_id] = Result()
+    session.results[awaited_msg_id] = asyncio.get_running_loop().create_future()
 
     await session.handle_packet(
         await _bad_server_salt_packet(
@@ -1039,7 +1072,7 @@ async def test_a_bad_server_salt_still_resolves_the_call_that_waits_for_it() -> 
         ),
     )
 
-    assert session.results[awaited_msg_id].event.is_set()
+    assert isinstance(session.results[awaited_msg_id].result(), raw.types.BadServerSalt)
     assert session.salt == _NEW_SALT
 
 
