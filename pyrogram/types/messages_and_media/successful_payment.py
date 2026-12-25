@@ -40,7 +40,7 @@ class SuccessfulPayment(Object):
         total_amount (``int``):
             Total price in the smallest units of the currency (integer, **not** float/double). For example, for a price of ``US$ 1.45`` pass ``amount = 145``. See the __exp__ parameter in `currencies.json <https://core.telegram.org/bots/payments/currencies.json>`_, it shows the number of digits past the decimal point for each currency (2 for the majority of currencies).
 
-        invoice_payload  (``str``, *optional*):
+        invoice_payload (``str``, *optional*):
             Bot specified invoice payload. Only available to the bot that received the payment.
 
         telegram_payment_charge_id (``str``, *optional*):

@@ -95,6 +95,11 @@ class ChatPermissions(Object):
         can_manage_topics (``bool``, *optional*):
             True, if the user is allowed to create, rename, close, and reopen forum topics.
             Supergroups only.
+
+        can_send_media_messages (``bool``, *optional*):
+            True, if the user is allowed to send audios, documents, photos, videos, video notes and voice notes.
+            Deprecated: when set, it overrides each of those six permissions and logs a warning.
+            Use the separate ``can_send_*`` permissions instead.
     """
 
     def __init__(

@@ -221,6 +221,12 @@ class Message(Object, Update):
             This field will contain the enumeration type of the service message.
             You can use ``service = getattr(message, message.service.value)`` to access the service message.
 
+        scheduled (``bool``, *optional*):
+            True, if the message is scheduled and not sent yet.
+
+        from_scheduled (``bool``, *optional*):
+            True, if the message was scheduled and has now been sent.
+
         media (:obj:`~pyrogram.enums.MessageMediaType`, *optional*):
             The message is a media message.
             This field will contain the enumeration type of the media message.
