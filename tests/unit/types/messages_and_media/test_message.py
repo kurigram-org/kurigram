@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 _CHANNEL_ID: Final[int] = 1000000000
 _USER_ID: Final[int] = 777000
 _DATE: Final[int] = 1755100000
+_OWNER_ID: Final[int] = 424242
 _BUTTON_URL: Final[str] = "https://example.com"
 _EMOJI_TEXT: Final[str] = "😀 250"
 
@@ -520,3 +521,58 @@ async def test_a_suggested_post_without_a_message_id_fetches_nothing(
 
     assert parsed.service == service
     assert telegram.queries == []
+
+
+async def test_a_bot_invite_grants_write_access_naming_the_inviter() -> None:
+    action = raw.types.MessageActionBotInvite(inviter_id=_OWNER_ID)
+    service_message = raw.types.MessageService(
+        id=1,
+        peer_id=raw.types.PeerUser(user_id=_USER_ID),
+        date=_DATE,
+        action=action,
+    )
+
+    chat_partner = raw.types.User(
+        id=_USER_ID,
+        first_name="Partner",
+    )
+
+    owner = raw.types.User(
+        id=_OWNER_ID,
+        first_name="Owner",
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        service_message,
+        {_USER_ID: chat_partner, _OWNER_ID: owner},
+        {},
+        replies=0,
+    )
+
+    assert (parsed.service, parsed.write_access_allowed.inviter.id) == (
+        enums.MessageServiceType.WRITE_ACCESS_ALLOWED,
+        _OWNER_ID,
+    )
+
+
+async def test_a_bot_allowed_from_the_attachment_menu_grants_write_access() -> None:
+    service_message = raw.types.MessageService(
+        id=1,
+        peer_id=raw.types.PeerUser(user_id=_USER_ID),
+        date=_DATE,
+        action=raw.types.MessageActionBotAllowed(attach_menu=True),
+    )
+
+    parsed = await types.Message._parse(
+        client(),
+        service_message,
+        {},
+        {},
+        replies=0,
+    )
+
+    assert (parsed.service, parsed.write_access_allowed.from_attachment_menu) == (
+        enums.MessageServiceType.WRITE_ACCESS_ALLOWED,
+        True,
+    )
