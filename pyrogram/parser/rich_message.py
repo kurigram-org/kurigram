@@ -646,7 +646,11 @@ class RichMessageSerializer:
                 path=f"{path}.text",
             )
 
-            content += self.cite(node, syntax=syntax, path=path)
+            content += self.cite(
+                node,
+                syntax=syntax,
+                path=path,
+            )
         else:
             content = self.text(
                 node,
@@ -796,7 +800,11 @@ class RichMessageSerializer:
                 path=text_path,
             )
 
-            content += self.cite(node, syntax=syntax, path=path)
+            content += self.cite(
+                node,
+                syntax=syntax,
+                path=path,
+            )
 
             return _tag(
                 "blockquote",
@@ -811,7 +819,11 @@ class RichMessageSerializer:
                 path=text_path,
             )
 
-            content += self.cite(node, syntax=syntax, path=path)
+            content += self.cite(
+                node,
+                syntax=syntax,
+                path=path,
+            )
 
             return _tag("aside", content=content)
 
@@ -842,7 +854,11 @@ class RichMessageSerializer:
                 path=f"{path}.blocks",
             )
 
-            content += self.caption(node.caption, syntax=syntax, path=f"{path}.caption")
+            content += self.caption(
+                node.caption,
+                syntax=syntax,
+                path=f"{path}.caption",
+            )
 
             return _tag(
                 "tg-collage" if kind is types.RichBlockCollage else "tg-slideshow",
@@ -887,7 +903,11 @@ class RichMessageSerializer:
                 },
             )
 
-            caption = self.caption(node.caption, syntax=syntax, path=f"{path}.caption")
+            caption = self.caption(
+                node.caption,
+                syntax=syntax,
+                path=f"{path}.caption",
+            )
 
             return _tag("figure", content=content + caption) if caption else content
 
@@ -934,7 +954,12 @@ class RichMessageSerializer:
         syntax: _Syntax,
         path: str,
     ) -> str:
-        cite = self.cite(node, syntax=syntax, path=path)
+        cite = self.cite(
+            node,
+            syntax=syntax,
+            path=path,
+        )
+
         blocks_path = f"{path}.blocks"
 
         if syntax is not _Syntax.MARKDOWN or cite:
@@ -988,7 +1013,11 @@ class RichMessageSerializer:
 
         source = f"tg://{scheme}?id={alias}"
         spoiler = getattr(node, "has_spoiler", None)
-        caption = self.caption(node.caption, syntax=syntax, path=f"{path}.caption")
+        caption = self.caption(
+            node.caption,
+            syntax=syntax,
+            path=f"{path}.caption",
+        )
 
         if syntax is _Syntax.MARKDOWN and not caption and not spoiler:
             return f"![]({source})"
