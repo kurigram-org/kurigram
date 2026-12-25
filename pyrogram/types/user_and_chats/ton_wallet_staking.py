@@ -103,7 +103,7 @@ class TonWalletStakingInfo(Object):
             round_close_date=utils.timestamp_to_datetime(info.round_closes_at),
             expected_daily_profit_amount=info.daily_profit,
             expected_monthly_profit_amount=info.monthly_profit,
-            total_profit_amount=info.earned_total
+            total_profit_amount=info.earned_total,
         )
 
 
