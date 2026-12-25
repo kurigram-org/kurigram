@@ -34,7 +34,7 @@ class Message(TLObject):
 
     QUALNAME = "Message"
 
-    def __init__(self, body: TLObject, msg_id: int, seq_no: int, length: int):
+    def __init__(self, body: TLObject, msg_id: int, seq_no: int, length: int | None = None):
         self.msg_id = msg_id
         self.seq_no = seq_no
         self.length = length
@@ -50,11 +50,16 @@ class Message(TLObject):
         return cls(TLObject.read(BytesIO(body)), msg_id, seq_no, length)
 
     def write(self, *args: Any) -> bytes:
+        # Outgoing messages defer serialization to the worker that packs the packet.
+        body = self.body.write()
+        if self.length is None:
+            self.length = len(body)
+
         b = BytesIO()
 
         b.write(Long(self.msg_id))
         b.write(Int(self.seq_no))
         b.write(Int(self.length))
-        b.write(self.body.write())
+        b.write(body)
 
         return b.getvalue()

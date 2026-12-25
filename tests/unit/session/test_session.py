@@ -26,7 +26,7 @@ from hashlib import sha1, sha256
 from io import BytesIO
 from os import urandom
 from typing import TYPE_CHECKING, Final
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -157,6 +157,19 @@ def _started_session() -> Session:
     session.is_started.set()
 
     return session
+
+
+async def test_outgoing_message_serializes_once_when_packed() -> None:
+    body = raw.functions.Ping(ping_id=1).write()
+    request = Mock(write=Mock(return_value=body))
+    message = await _session().msg_factory.create(request)
+    request.write.assert_not_called()
+
+    packet = message.write()
+
+    request.write.assert_called_once_with()
+    assert message.length == len(body)
+    assert packet == Long(message.msg_id) + Int(message.seq_no) + Int(len(body)) + body
 
 
 def _pack_as_server(message: Message, *, session_id: bytes, auth_key: bytes) -> bytes:
