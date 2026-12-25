@@ -19,5 +19,9 @@
 #  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from .parser import Parser
+from .rich_message import UnsupportedRichContentWarning
 
-__all__ = ["Parser"]
+__all__ = [
+    "Parser",
+    "UnsupportedRichContentWarning",
+]
