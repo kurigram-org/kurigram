@@ -39,7 +39,7 @@ from importlib import import_module
 from io import BytesIO
 from mimetypes import MimeTypes
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, BinaryIO
 
 import pyrogram
 from pyrogram import __license__, __version__, enums, raw, utils
@@ -1897,8 +1897,8 @@ class Client(Methods):
             self.message_split_ranges = await self.invoke(raw.functions.messages.GetSplitRanges())
         return self.message_split_ranges
 
-    def guess_mime_type(self, filename: PathType | BytesIO) -> str | None:
-        if isinstance(filename, BytesIO):
+    def guess_mime_type(self, filename: PathType | BinaryIO) -> str | None:
+        if not isinstance(filename, (str, os.PathLike)):
             return self.mimetypes.guess_type(filename.name)[0]
 
         return self.mimetypes.guess_type(filename)[0]
