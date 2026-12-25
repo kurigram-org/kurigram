@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw, utils
+from pyrogram.connection.connection import protocol_dc_id
 from pyrogram.crypto import aes, prime, rsa
 from pyrogram.errors import SecurityCheckMismatch
 from pyrogram.raw.core import Int, Long, TLObject
@@ -44,9 +45,17 @@ class Auth:
     MAX_RETRIES = 5
 
     def __init__(
-        self, client: pyrogram.Client, dc_id: int, server_address: str, port: int, test_mode: bool
+        self,
+        client: pyrogram.Client,
+        dc_id: int,
+        server_address: str,
+        port: int,
+        test_mode: bool,
+        *,
+        is_cdn: bool = False,
     ):
         self.client = client
+        self._is_cdn = is_cdn
         self.dc_id = dc_id
         self.server_address = server_address
         self.port = port
@@ -57,6 +66,18 @@ class Auth:
         self.protocol_factory = client.protocol_factory
 
         self.connection: Connection | None = None
+
+    def _pick_fingerprint(self, offered: list[int]) -> int | None:
+        if not self._is_cdn:
+            return rsa.TEST_FINGERPRINT if self.test_mode else rsa.MAIN_FINGERPRINT
+
+        # A CDN DC offers its own keys, not the main one. Without a CDN entry in the
+        #  config, `get_dc_option` falls back to a media DC, which offers the main key.
+        #  https://core.telegram.org/cdn
+        return next(
+            (fingerprint for fingerprint in offered if fingerprint in rsa.server_public_keys),
+            None,
+        )
 
     @staticmethod
     def pack(data: TLObject, server_time: float) -> bytes:
@@ -113,15 +134,14 @@ class Auth:
                     "Server public key fingerprints: %s", res_pq.server_public_key_fingerprints
                 )
 
-                for i in res_pq.server_public_key_fingerprints:
-                    if i in rsa.server_public_keys:
-                        log.debug("Using fingerprint: %s", i)
-                        public_key_fingerprint = i
-                        break
-                    else:
-                        log.debug("Fingerprint unknown: %s", i)
-                else:
-                    raise Exception("Public key not found")
+                public_key_fingerprint = self._pick_fingerprint(
+                    res_pq.server_public_key_fingerprints,
+                )
+
+                SecurityCheckMismatch.check(
+                    public_key_fingerprint in res_pq.server_public_key_fingerprints,
+                    "Server did not offer the expected RSA key fingerprint",
+                )
 
                 # Step 3
                 pq = int.from_bytes(res_pq.pq, "big")
@@ -135,21 +155,24 @@ class Auth:
                 server_nonce = res_pq.server_nonce
                 new_nonce = int.from_bytes(urandom(32), "little", signed=True)
 
-                data = raw.types.PQInnerData(
+                data = raw.types.PQInnerDataDc(
                     pq=res_pq.pq,
                     p=p.to_bytes(4, "big"),
                     q=q.to_bytes(4, "big"),
                     nonce=nonce,
                     server_nonce=server_nonce,
                     new_nonce=new_nonce,
+                    dc=protocol_dc_id(
+                        self.dc_id,
+                        test_mode=self.test_mode,
+                        media=False,
+                    ),
                 ).write()
 
-                sha = sha1(data).digest()
-                padding = urandom(-(len(data) + len(sha)) % 255)
-                data_with_hash = sha + data + padding
-                encrypted_data = rsa.encrypt(data_with_hash, public_key_fingerprint)
-
-                log.debug("Done encrypt data with RSA")
+                encrypted_data = rsa.encrypt_padded(
+                    data,
+                    fingerprint=public_key_fingerprint,
+                )
 
                 # Step 5. TODO: Handle "server_DH_params_fail". Code assumes response is ok
                 log.debug("Send req_DH_params")

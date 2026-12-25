@@ -36,11 +36,12 @@ import logging
 from contextlib import aclosing
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 import pyrogram.client
-from pyrogram import Client, StopTransmission, filters
+from pyrogram import Client, StopTransmission, filters, raw
 from pyrogram.client import _plugin_handlers
 from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
 from pyrogram.errors import IncompleteDownload
@@ -421,3 +422,76 @@ async def test_a_failed_write_releases_the_download_slot_at_once(
         await downloader.handle_download(packet)
 
     assert not downloader.get_file_semaphore.locked()
+
+
+@pytest.mark.parametrize("is_cdn", [False, True])
+async def test_get_session_opens_a_cdn_session_without_authorization(
+    monkeypatch: pytest.MonkeyPatch,
+    is_cdn: bool,
+) -> None:
+    auth = Mock(return_value=Mock(create=AsyncMock(return_value=bytes(256))))
+    session = Mock(return_value=AsyncMock())
+    monkeypatch.setattr(pyrogram.client, "Auth", auth)
+    monkeypatch.setattr(pyrogram.client, "Session", session)
+    client = Client(
+        name="cdn_probe",
+        in_memory=True,
+    )
+
+    client.invoke = AsyncMock()
+
+    await client.storage.open()
+
+    try:
+        await client.storage.dc_id(2)
+        await client.storage.test_mode(False)
+        await client.get_session(
+            203,
+            is_cdn=is_cdn,
+            server_address="127.0.0.1",
+            port=443,
+            temporary=True,
+        )
+    finally:
+        await client.storage.close()
+
+    sent = [type(call.args[0]).__name__ for call in client.invoke.await_args_list]
+    assert auth.call_args.kwargs == {"is_cdn": is_cdn}
+    assert session.call_args.kwargs == {"is_media": False, "is_cdn": is_cdn}
+    assert sent == ([] if is_cdn else ["ExportAuthorization"])
+
+
+def _redirect_to_cdn_203(
+    dc_id: int,
+    *,
+    is_media: bool = False,
+    is_cdn: bool = False,
+    temporary: bool = False,
+) -> AsyncMock:
+    opened = AsyncMock()
+    redirect = raw.types.upload.FileCdnRedirect(
+        dc_id=203,
+        file_token=b"token",
+        encryption_key=bytes(32),
+        encryption_iv=bytes(16),
+        file_hashes=[],
+    )
+
+    opened.invoke.side_effect = ConnectionError("CDN reached") if is_cdn else [redirect]
+    return opened
+
+
+async def test_a_cdn_redirect_opens_the_session_on_the_cdn_dc() -> None:
+    downloader = Downloader(b"")
+    downloader.get_session = AsyncMock(side_effect=_redirect_to_cdn_203)
+
+    with pytest.raises(ConnectionError, match="CDN reached"):
+        async with aclosing(downloader.get_file(_document_file_id(), 1)) as chunks:
+            await anext(chunks)
+
+    opened = [
+        (call.args[0], call.kwargs.get("is_cdn", False))
+        for call in downloader.get_session.await_args_list
+    ]
+
+    assert opened == [(2, False), (203, True)]
