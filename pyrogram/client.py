@@ -52,6 +52,7 @@ from pyrogram.errors import (
     BadRequest,
     CDNFileHashMismatch,
     ChannelPrivate,
+    IncompleteDownload,
     PersistentTimestampInvalid,
     PersistentTimestampOutdated,
     SessionPasswordNeeded,
@@ -1335,7 +1336,11 @@ class Client(Methods):
                 return memory_file.write(chunk)
 
             try:
-                await self._write_download(chunks, write=write_to_memory)
+                await self._write_download(
+                    chunks,
+                    write=write_to_memory,
+                    file_size=file_size,
+                )
             except pyrogram.StopTransmission:
                 return None
 
@@ -1354,7 +1359,11 @@ class Client(Methods):
                 mode="wb",
                 discard_on_error=True,
             ) as file:
-                await self._write_download(chunks, write=file.write)
+                await self._write_download(
+                    chunks,
+                    write=file.write,
+                    file_size=file_size,
+                )
         except pyrogram.StopTransmission:
             return None
 
@@ -1367,10 +1376,20 @@ class Client(Methods):
         chunks: AsyncGenerator[bytes, None],
         *,
         write: _ChunkWriter,
+        file_size: int,
     ) -> None:
+        received: int = 0
+
         async with aclosing(chunks):
             async for chunk in chunks:
                 await write(chunk)
+                received += len(chunk)
+
+        # `file_size` is 0 when the size is unknown, as for a bare file id string. A
+        #  known one catches every way the chunk loop can end early, not only the
+        #  ones `get_file()` already raises on.
+        if received < file_size:
+            raise IncompleteDownload(received, file_size)
 
     async def get_file(
         self,

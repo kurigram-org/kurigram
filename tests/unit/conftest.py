@@ -18,6 +18,8 @@
 #  You should have received a copy of the GNU Lesser General Public License
 #  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
+"""Shared unit fixtures: an upload recorder, a file held mid-open, and an offline client whose requests a scripted Telegram answers."""
+
 from __future__ import annotations as _annotations
 
 import threading
@@ -27,7 +29,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Final
 import aiofiles.threadpool
 import pytest
 
-from pyrogram import Client, raw
+from pyrogram import Client, raw, utils
 from pyrogram.methods.account.add_profile_audio import AddProfileAudio
 from pyrogram.methods.chats.set_chat_photo import SetChatPhoto
 from pyrogram.methods.messages.edit_inline_media import EditInlineMedia
@@ -46,6 +48,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pyrogram._typing import PathType
+    from pyrogram.raw.core import TLObject
 
 UPLOADED_FILE: Final[raw.types.InputFile] = raw.types.InputFile(
     id=1234567890,
@@ -169,3 +172,74 @@ def held_open(monkeypatch: pytest.MonkeyPatch) -> Generator[HeldOpen]:
 
     # A test that failed before releasing must not leave a worker thread blocked forever.
     held.release.set()
+
+
+@dataclass
+class TelegramDouble:
+    """Answers a request from `answers` by its type, else with `answer`, recording it in `queries`."""
+
+    answer: TLObject | Exception = field(
+        default_factory=lambda: raw.types.messages.Messages(
+            messages=[],
+            chats=[],
+            users=[],
+            topics=[],
+        )
+    )
+
+    answers: dict[type[TLObject], TLObject | Exception] = field(default_factory=dict)
+
+    queries: list[TLObject] = field(default_factory=list)
+
+    async def invoke(
+        self,
+        query: TLObject,
+        *,
+        sleep_threshold: float | None = None,
+    ) -> TLObject:
+        self.queries.append(query)
+
+        answer = self.answers.get(type(query), self.answer)
+
+        if isinstance(answer, Exception):
+            raise answer
+
+        return answer
+
+
+async def _resolve_peer(peer_id: int | str) -> raw.base.InputPeer:
+    raw_peer_id = utils.get_raw_peer_id(int(peer_id))
+
+    if utils.get_peer_type(int(peer_id)) == "channel":
+        return raw.types.InputPeerChannel(
+            channel_id=raw_peer_id,
+            access_hash=0,
+        )
+
+    return raw.types.InputPeerUser(
+        user_id=raw_peer_id,
+        access_hash=0,
+    )
+
+
+@pytest.fixture
+def telegram() -> TelegramDouble:
+    return TelegramDouble()
+
+
+@pytest.fixture
+def scripted_client(
+    monkeypatch: pytest.MonkeyPatch,
+    telegram: TelegramDouble,
+) -> Client:
+    client = Client(
+        name="offline",
+        api_id=1,
+        api_hash="0" * 32,
+        in_memory=True,
+    )
+
+    monkeypatch.setattr(client, "invoke", telegram.invoke)
+    monkeypatch.setattr(client, "resolve_peer", _resolve_peer)
+
+    return client

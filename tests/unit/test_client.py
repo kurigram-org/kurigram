@@ -43,14 +43,15 @@ import pytest
 from aiofiles.threadpool.binary import AsyncBufferedIOBase
 
 import pyrogram.client
-from pyrogram import Client, StopTransmission, filters, raw
+from pyrogram import Client, StopTransmission, filters
 from pyrogram.client import _plugin_handlers
 from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
+from pyrogram.errors import IncompleteDownload
 from pyrogram.file_id import FileId, FileType
 from pyrogram.handlers import MessageHandler
+from tests.unit.downloads import Downloader, MediaSession, file_part
 
 if TYPE_CHECKING:
-    from concurrent.futures import Executor
     from pathlib import Path
 
     from pyrogram.connection.proxy import Proxy, ProxyDict
@@ -254,47 +255,6 @@ _CHUNK_SIZE: Final[int] = 1024 * 1024
 _PAYLOAD_SIZE: Final[int] = 3 * _CHUNK_SIZE + _CHUNK_SIZE // 2
 
 
-class MediaSession:
-    """A media session serving one fixed payload in 1 MiB chunks."""
-
-    def __init__(self, payload: bytes) -> None:
-        self.payload = payload
-
-    async def invoke(
-        self,
-        query: raw.functions.upload.GetFile,
-        *,
-        sleep_threshold: int = 0,
-    ) -> raw.types.upload.File:
-        chunk = self.payload[query.offset : query.offset + query.limit]
-
-        return raw.types.upload.File(
-            type=raw.types.storage.FileUnknown(),
-            mtime=0,
-            bytes=chunk,
-        )
-
-
-class Downloader:
-    """A client cut down to the download path: the real loop over a stubbed network."""
-
-    handle_download = Client.handle_download
-    _write_download = Client._write_download
-    get_file = Client.get_file
-
-    def __init__(self, payload: bytes) -> None:
-        self.payload = payload
-        self.get_file_semaphore = asyncio.Semaphore(1)
-        self.executor: Executor | None = None
-
-    @property
-    def loop(self) -> asyncio.AbstractEventLoop:
-        return asyncio.get_event_loop()
-
-    async def get_session(self, dc_id: int, *, is_media: bool = False) -> MediaSession:
-        return MediaSession(self.payload)
-
-
 def _document_file_id() -> FileId:
     return FileId(
         file_type=FileType.DOCUMENT,
@@ -467,6 +427,55 @@ async def test_a_download_cancelled_while_its_temp_file_opens_leaves_nothing(
     assert task.cancelled()
     assert [file.closed for file in held_open.files] == [True]
     assert await aiofiles.os.listdir(tmp_path) == []
+
+
+def _downloader_ending_at(received: int) -> Downloader:
+    payload: bytes = b"x" * _PAYLOAD_SIZE
+
+    # The chunk holding byte `received` comes back cut there, and a short chunk ends
+    #  the loop like the last one does.
+    offset: int = received - received % _CHUNK_SIZE
+
+    return Downloader(payload, {offset: file_part(payload[offset:received])})
+
+
+@pytest.mark.parametrize(
+    "received",
+    [
+        pytest.param(_CHUNK_SIZE + _CHUNK_SIZE // 2, id="half-a-chunk-mid-file"),
+        pytest.param(_PAYLOAD_SIZE - 1, id="one-byte-at-the-end"),
+    ],
+)
+async def test_a_download_shorter_than_its_known_size_fails(
+    tmp_path: Path,
+    *,
+    received: int,
+) -> None:
+    packet = (_document_file_id(), str(tmp_path), "short.bin", False, _PAYLOAD_SIZE, None, ())
+
+    with pytest.raises(IncompleteDownload, match=f"after {received} of") as caught:
+        await _downloader_ending_at(received).handle_download(packet)
+
+    assert (caught.value.received, caught.value.expected) == (received, _PAYLOAD_SIZE)
+
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
+async def test_an_in_memory_download_shorter_than_its_known_size_fails(tmp_path: Path) -> None:
+    packet = (_document_file_id(), str(tmp_path), "short.bin", True, _PAYLOAD_SIZE, None, ())
+
+    with pytest.raises(IncompleteDownload):
+        await _downloader_ending_at(_CHUNK_SIZE // 2).handle_download(packet)
+
+
+async def test_a_download_of_unknown_size_is_not_checked_against_one(tmp_path: Path) -> None:
+    # A bare file id string carries no size, so `download_media()` passes 0.
+    packet = (_document_file_id(), str(tmp_path), "unknown.bin", False, 0, None, ())
+
+    file_path = await Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet)
+
+    assert file_path is not None
+    assert await aiofiles.os.path.getsize(file_path) == _PAYLOAD_SIZE
 
 
 @pytest.mark.parametrize("close_early", [False, True])
