@@ -34,6 +34,79 @@ if TYPE_CHECKING:
     from pyrogram._typing import PathType
 
 
+async def _privacy_rules(
+    client: pyrogram.Client,
+    *,
+    privacy: enums.StoriesPrivacyRules | None,
+    allowed_users: list[int | str] | None,
+    disallowed_users: list[int | str] | None,
+) -> list[raw.base.InputPrivacyRule]:
+    privacy_rules: list[raw.base.InputPrivacyRule] = []
+
+    if privacy == enums.StoriesPrivacyRules.PUBLIC:
+        privacy_rules.append(raw.types.InputPrivacyValueAllowAll())
+
+        if disallowed_users:
+            users = [
+                utils.get_input_user_or_channel(await client.resolve_peer(user_id))
+                for user_id in disallowed_users
+            ]
+
+            privacy_rules.append(raw.types.InputPrivacyValueDisallowUsers(users=users))
+    elif privacy == enums.StoriesPrivacyRules.CONTACTS:
+        privacy_rules.append(raw.types.InputPrivacyValueAllowContacts())
+
+        if disallowed_users:
+            users = [
+                utils.get_input_user_or_channel(await client.resolve_peer(user_id))
+                for user_id in disallowed_users
+            ]
+
+            privacy_rules.append(raw.types.InputPrivacyValueDisallowUsers(users=users))
+    elif privacy == enums.StoriesPrivacyRules.CLOSE_FRIENDS:
+        privacy_rules.append(raw.types.InputPrivacyValueAllowCloseFriends())
+
+        if allowed_users:
+            users = [
+                utils.get_input_user_or_channel(await client.resolve_peer(user_id))
+                for user_id in allowed_users
+            ]
+
+            privacy_rules.append(raw.types.InputPrivacyValueAllowUsers(users=users))
+        else:
+            privacy_rules.append(
+                raw.types.InputPrivacyValueAllowUsers(users=[raw.types.InputUserEmpty()])
+            )
+    elif privacy == enums.StoriesPrivacyRules.SELECTED_USERS:
+        allowed_input_users: list[raw.base.InputUser] = []
+        allowed_chat_ids: list[int] = []
+
+        for user in allowed_users or []:
+            peer = await client.resolve_peer(user)
+
+            if isinstance(peer, utils.PEERS_WITH_A_USER_ID):
+                allowed_input_users.append(utils.get_input_user_or_channel(peer))
+            elif isinstance(peer, (raw.types.InputPeerChat, *utils.PEERS_WITH_A_CHANNEL_ID)):
+                allowed_chat_ids.append(utils.get_raw_peer_id(peer))
+
+        if not allowed_users:
+            privacy_rules.append(
+                raw.types.InputPrivacyValueAllowUsers(users=[raw.types.InputUserEmpty()])
+            )
+
+        if allowed_input_users:
+            privacy_rules.append(raw.types.InputPrivacyValueAllowUsers(users=allowed_input_users))
+
+        if allowed_chat_ids:
+            privacy_rules.append(
+                raw.types.InputPrivacyValueAllowChatParticipants(chats=allowed_chat_ids)
+            )
+    else:
+        privacy_rules.append(raw.types.InputPrivacyValueAllowAll())
+
+    return privacy_rules
+
+
 class SendStory:
     async def send_story(
         self: pyrogram.Client,
@@ -224,55 +297,12 @@ class SendStory:
                         file=file,
                     )
 
-            privacy_rules = []
-
-            if privacy == enums.StoriesPrivacyRules.PUBLIC:
-                privacy_rules.append(raw.types.InputPrivacyValueAllowAll())
-                if disallowed_users:
-                    users = [await self.resolve_peer(user_id) for user_id in disallowed_users]
-                    privacy_rules.append(raw.types.InputPrivacyValueDisallowUsers(users=users))
-            elif privacy == enums.StoriesPrivacyRules.CONTACTS:
-                privacy_rules.append(raw.types.InputPrivacyValueAllowContacts())
-                if disallowed_users:
-                    users = [await self.resolve_peer(user_id) for user_id in disallowed_users]
-                    privacy_rules.append(raw.types.InputPrivacyValueDisallowUsers(users=users))
-            elif privacy == enums.StoriesPrivacyRules.CLOSE_FRIENDS:
-                privacy_rules.append(raw.types.InputPrivacyValueAllowCloseFriends())
-                if allowed_users:
-                    users = [await self.resolve_peer(user_id) for user_id in allowed_users]
-                    privacy_rules.append(raw.types.InputPrivacyValueAllowUsers(users=users))
-                else:
-                    privacy_rules.append(
-                        raw.types.InputPrivacyValueAllowUsers(users=[raw.types.InputPeerEmpty()])
-                    )
-            elif privacy == enums.StoriesPrivacyRules.SELECTED_USERS:
-                _allowed_users = []
-                _allowed_chats = []
-
-                if allowed_users:
-                    for user in allowed_users:
-                        peer = await self.resolve_peer(user)
-                        if isinstance(peer, raw.types.InputPeerUser):
-                            _allowed_users.append(peer)
-                        elif isinstance(
-                            peer, (raw.types.InputPeerChat, raw.types.InputPeerChannel)
-                        ):
-                            _allowed_chats.append(peer)
-                else:
-                    privacy_rules.append(
-                        raw.types.InputPrivacyValueAllowUsers(users=[raw.types.InputPeerEmpty()])
-                    )
-
-                if _allowed_users:
-                    privacy_rules.append(
-                        raw.types.InputPrivacyValueAllowUsers(users=_allowed_users)
-                    )
-                if _allowed_chats:
-                    privacy_rules.append(
-                        raw.types.InputPrivacyValueAllowChatParticipants(chats=_allowed_chats)
-                    )
-            else:
-                privacy_rules.append(raw.types.InputPrivacyValueAllowAll())
+            privacy_rules = await _privacy_rules(
+                self,
+                privacy=privacy,
+                allowed_users=allowed_users,
+                disallowed_users=disallowed_users,
+            )
 
             while True:
                 try:

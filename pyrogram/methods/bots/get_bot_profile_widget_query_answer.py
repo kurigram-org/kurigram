@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetBotProfileWidgetQueryAnswer:
@@ -52,7 +52,9 @@ class GetBotProfileWidgetQueryAnswer:
         """
         r = await self.invoke(
             raw.functions.bots.GetProfileWidgetQueryAnswer(
-                bot=await self.resolve_peer(bot_user_id), query_type=query_type.write(), data=data
+                bot=utils.get_input_user_or_channel(await self.resolve_peer(bot_user_id)),
+                query_type=query_type.write(),
+                data=data,
             )
         )
         return r.result or ""

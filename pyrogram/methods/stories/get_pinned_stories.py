@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -79,11 +79,12 @@ class GetPinnedStories:
             users = {i.id: i for i in r.users}
             chats = {i.id: i for i in r.chats}
 
-            if isinstance(peer, raw.types.InputPeerChannel):
-                peer_id = peer.channel_id
-                if peer_id not in r.chats:
-                    channel = await self.invoke(raw.functions.channels.GetChannels(id=[peer]))
-                    chats.update({peer_id: channel.chats[0]})
+            if isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID) and peer.channel_id not in chats:
+                channel = await self.invoke(
+                    raw.functions.channels.GetChannels(id=[utils.get_input_user_or_channel(peer)])
+                )
+
+                chats.update({peer.channel_id: channel.chats[0]})
 
             last = r.stories[-1]
             offset_id = last.id
