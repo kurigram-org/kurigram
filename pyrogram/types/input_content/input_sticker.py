@@ -23,8 +23,9 @@ from __future__ import annotations as _annotations
 import io
 import os
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
+
+import aiofiles.os
 
 import pyrogram
 from pyrogram import enums, raw, types, utils
@@ -110,7 +111,7 @@ class InputSticker(Object):
         mask_coords = self.mask_position.write() if self.mask_position else None
         keywords = ",".join(self.keywords) if self.keywords else None
 
-        if isinstance(self.sticker, io.BytesIO) or Path(self.sticker).is_file():
+        if isinstance(self.sticker, io.BytesIO) or await aiofiles.os.path.isfile(self.sticker):
             uploaded_media = await client.invoke(
                 raw.functions.messages.UploadMedia(
                     peer=peer,

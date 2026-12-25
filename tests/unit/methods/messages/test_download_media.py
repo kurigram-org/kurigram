@@ -1,19 +1,24 @@
 from __future__ import annotations
 
+import asyncio
 import importlib
 import mimetypes
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
+import aiofiles
+import aiofiles.os
 import pytest
 
 import pyrogram
-from pyrogram import types
+from pyrogram import types, utils
 from pyrogram.file_id import FileType
 from pyrogram.methods.messages.download_media import DownloadMedia
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from tests.unit.conftest import HeldOpen
 
 download_media_module = importlib.import_module("pyrogram.methods.messages.download_media")
 
@@ -111,3 +116,45 @@ async def test_download_media_names_media_without_file_name_mime_type_or_size(
     assert str(packet[2]).startswith("animation_")
     assert str(packet[2]).endswith("_test.mp4")
     assert packet[4] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_stripped_thumbnail_is_written_into_a_directory_that_does_not_exist_yet(
+    tmp_path: Path,
+) -> None:
+    # The layout of a stripped thumbnail: a `0x01` tag, the height and width, then the JPEG body.
+    data: bytes = b"\x01\x08\x08" + b"\x00" * 16
+    client = FakeClient(tmp_path)
+
+    file_path = await cast("pyrogram.Client", client).download_media(
+        types.StrippedThumbnail(data=data),
+        file_name="nested/deeper/thumb.jpg",
+    )
+
+    assert file_path == str(tmp_path / "nested" / "deeper" / "thumb.jpg")
+
+    async with aiofiles.open(file_path, "rb") as written:
+        assert await written.read() == bytes(utils.expand_inline_bytes(data))
+
+
+@pytest.mark.asyncio
+async def test_a_stripped_thumbnail_cancelled_while_its_file_opens_leaves_nothing(
+    tmp_path: Path,
+    held_open: HeldOpen,
+) -> None:
+    client = FakeClient(tmp_path)
+    download = cast("pyrogram.Client", client).download_media(
+        types.StrippedThumbnail(data=b"\x01\x08\x08" + b"\x00" * 16),
+        file_name="thumb.jpg",
+    )
+
+    task = asyncio.create_task(download)
+    await asyncio.to_thread(held_open.opened.wait)
+
+    task.cancel()
+    held_open.release.set()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert [file.closed for file in held_open.files] == [True]
+    assert await aiofiles.os.listdir(tmp_path / "downloads") == []

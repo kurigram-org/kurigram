@@ -77,11 +77,17 @@ def module_name(path: pathlib.Path) -> str:
 
 
 def mixin_names(tree: ast.Module) -> list[str]:
-    """Every class the module defines that contributes a method."""
+    """Every public class the module defines that contributes a method.
+
+    A private class is a helper of its module (the reader `save_file` wraps a caller's file
+    object in), never a base of `Client`.
+    """
     return [
         node.name
         for node in tree.body
-        if isinstance(node, ast.ClassDef) and defines_a_public_method(node)
+        if isinstance(node, ast.ClassDef)
+        and not node.name.startswith("_")
+        and defines_a_public_method(node)
     ]
 
 

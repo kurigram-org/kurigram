@@ -26,6 +26,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import StopTransmission, enums, raw, types, utils
 from pyrogram.errors import FilePartMissing
@@ -301,7 +303,7 @@ class SendDocument:
 
         try:
             if isinstance(document, (str, os.PathLike)):
-                if os.path.isfile(document):
+                if await aiofiles.os.path.isfile(document):
                     thumb = await self.save_file(thumb)
                     file = await self.save_file(
                         document, progress=progress, progress_args=progress_args

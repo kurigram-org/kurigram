@@ -26,6 +26,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import StopTransmission, enums, raw, types, utils
 from pyrogram.errors import FilePartMissing
@@ -282,7 +284,7 @@ class SendSticker:
 
         try:
             if isinstance(sticker, (str, os.PathLike)):
-                if os.path.isfile(sticker):
+                if await aiofiles.os.path.isfile(sticker):
                     file = await self.save_file(
                         sticker, progress=progress, progress_args=progress_args
                     )

@@ -75,6 +75,7 @@ class Downloader:
     """A client cut down to the download path: the real loop over a stubbed network."""
 
     handle_download = Client.handle_download
+    _write_download = Client._write_download
     get_file = Client.get_file
 
     def __init__(

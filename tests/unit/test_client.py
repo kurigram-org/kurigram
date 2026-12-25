@@ -34,10 +34,13 @@ import asyncio
 import errno
 import logging
 from contextlib import aclosing
-from pathlib import Path
+from io import BytesIO
 from typing import TYPE_CHECKING, Final, Protocol
 
+import aiofiles
+import aiofiles.os
 import pytest
+from aiofiles.threadpool.binary import AsyncBufferedIOBase
 
 import pyrogram.client
 from pyrogram import Client, StopTransmission, filters
@@ -49,7 +52,10 @@ from pyrogram.handlers import MessageHandler
 from tests.unit.downloads import Downloader, MediaSession, file_part
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pyrogram.connection.proxy import Proxy, ProxyDict
+    from tests.unit.conftest import HeldOpen
 
 _PLUGIN_SOURCE: Final[str] = """
 from pyrogram import Client
@@ -271,10 +277,47 @@ async def test_a_download_reports_progress_in_bytes_and_lands_on_disk(tmp_path: 
     file_path = await Downloader(payload).handle_download(packet)
 
     assert file_path is not None
-    assert Path(file_path).read_bytes() == payload
+
+    async with aiofiles.open(file_path, "rb") as downloaded:
+        assert await downloaded.read() == payload
+
     assert reported == [_CHUNK_SIZE, 2 * _CHUNK_SIZE, 3 * _CHUNK_SIZE, _PAYLOAD_SIZE]
 
 
+async def test_a_download_creates_the_directories_it_lands_in(tmp_path: Path) -> None:
+    payload: bytes = b"x" * _PAYLOAD_SIZE
+    directory: Path = tmp_path / "nested" / "deeper"
+    packet = (_document_file_id(), str(directory), "file.bin", False, _PAYLOAD_SIZE, None, ())
+
+    file_path = await Downloader(payload).handle_download(packet)
+
+    assert file_path == str(directory / "file.bin")
+
+    async with aiofiles.open(file_path, "rb") as downloaded:
+        assert await downloaded.read() == payload
+
+
+async def test_an_in_memory_download_returns_a_named_buffer_and_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    payload: bytes = b"x" * _PAYLOAD_SIZE
+    packet = (_document_file_id(), str(tmp_path), "memory.bin", True, _PAYLOAD_SIZE, None, ())
+
+    memory_file = await Downloader(payload).handle_download(packet)
+
+    assert isinstance(memory_file, BytesIO)
+    assert memory_file.name == "memory.bin"
+    assert memory_file.getvalue() == payload
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "in_memory",
+    [
+        pytest.param(False, id="on-disk"),
+        pytest.param(True, id="in-memory"),
+    ],
+)
 @pytest.mark.parametrize(
     "asynchronous",
     [
@@ -286,6 +329,7 @@ async def test_stop_transmission_from_a_progress_callback_ends_a_download(
     tmp_path: Path,
     *,
     asynchronous: bool,
+    in_memory: bool,
 ) -> None:
     calls: list[int] = []
 
@@ -299,7 +343,15 @@ async def test_stop_transmission_from_a_progress_callback_ends_a_download(
         cancel_on_second_chunk(current, total)
 
     progress = asynchronous_cancel if asynchronous else cancel_on_second_chunk
-    packet = (_document_file_id(), str(tmp_path), "stopped.bin", False, _PAYLOAD_SIZE, progress, ())
+    packet = (
+        _document_file_id(),
+        str(tmp_path),
+        "stopped.bin",
+        in_memory,
+        _PAYLOAD_SIZE,
+        progress,
+        (),
+    )
 
     result = await Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet)
 
@@ -307,7 +359,74 @@ async def test_stop_transmission_from_a_progress_callback_ends_a_download(
     assert calls == [_CHUNK_SIZE, 2 * _CHUNK_SIZE]
 
     # The `.temp` file is deleted with the abort, so nothing at all is left behind.
-    assert list(tmp_path.iterdir()) == []
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
+async def test_a_download_cancelled_twice_still_deletes_its_temp_file(tmp_path: Path) -> None:
+    hanging = asyncio.Event()
+
+    async def hang(
+        current: int,
+        total: int,
+    ) -> None:
+        hanging.set()
+        await asyncio.Event().wait()
+
+    packet = (_document_file_id(), str(tmp_path), "f.bin", False, _PAYLOAD_SIZE, hang, ())
+    task = asyncio.create_task(Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet))
+    await hanging.wait()
+
+    # The second cancel lands while the cleanup closes the file in a worker thread.
+    task.cancel()
+    await asyncio.sleep(0)
+    task.cancel()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
+async def test_a_download_cancelled_while_closing_its_finished_file_leaves_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closing = asyncio.Event()
+    real_close = AsyncBufferedIOBase.close
+
+    async def close_that_hangs_once(self: AsyncBufferedIOBase) -> None:
+        if not closing.is_set():
+            closing.set()
+            await asyncio.Event().wait()
+
+        await real_close(self)
+
+    monkeypatch.setattr(AsyncBufferedIOBase, "close", close_that_hangs_once)
+    packet = (_document_file_id(), str(tmp_path), "f.bin", False, _PAYLOAD_SIZE, None, ())
+    task = asyncio.create_task(Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet))
+    await closing.wait()
+
+    task.cancel()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
+async def test_a_download_cancelled_while_its_temp_file_opens_leaves_nothing(
+    tmp_path: Path,
+    held_open: HeldOpen,
+) -> None:
+    packet = (_document_file_id(), str(tmp_path), "f.bin", False, _PAYLOAD_SIZE, None, ())
+    task = asyncio.create_task(Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet))
+    await asyncio.to_thread(held_open.opened.wait)
+
+    task.cancel()
+    held_open.release.set()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert [file.closed for file in held_open.files] == [True]
+    assert await aiofiles.os.listdir(tmp_path) == []
 
 
 def _downloader_ending_at(received: int) -> Downloader:
@@ -339,7 +458,7 @@ async def test_a_download_shorter_than_its_known_size_fails(
 
     assert (caught.value.received, caught.value.expected) == (received, _PAYLOAD_SIZE)
 
-    assert list(tmp_path.iterdir()) == []
+    assert await aiofiles.os.listdir(tmp_path) == []
 
 
 async def test_an_in_memory_download_shorter_than_its_known_size_fails(tmp_path: Path) -> None:
@@ -356,7 +475,7 @@ async def test_a_download_of_unknown_size_is_not_checked_against_one(tmp_path: P
     file_path = await Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet)
 
     assert file_path is not None
-    assert Path(file_path).stat().st_size == _PAYLOAD_SIZE
+    assert await aiofiles.os.path.getsize(file_path) == _PAYLOAD_SIZE
 
 
 @pytest.mark.parametrize("close_early", [False, True])
@@ -421,3 +540,20 @@ async def test_a_failed_write_releases_the_download_slot_at_once(
         await downloader.handle_download(packet)
 
     assert not downloader.get_file_semaphore.locked()
+
+
+async def _refuse_write(self: AsyncBufferedIOBase, data: bytes) -> int:
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+async def test_a_failed_disk_write_raises_and_leaves_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(AsyncBufferedIOBase, "write", _refuse_write)
+    packet = (_document_file_id(), str(tmp_path), "file.bin", False, _PAYLOAD_SIZE, None, ())
+
+    with pytest.raises(OSError, match="No space left"):
+        await Downloader(b"x" * _PAYLOAD_SIZE).handle_download(packet)
+
+    assert await aiofiles.os.listdir(tmp_path) == []

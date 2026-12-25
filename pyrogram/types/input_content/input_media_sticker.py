@@ -23,8 +23,9 @@ from __future__ import annotations as _annotations
 import io
 import os
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
+
+import aiofiles.os
 
 import pyrogram
 from pyrogram import raw, utils
@@ -80,7 +81,7 @@ class InputMediaSticker(InputMedia):
         else:
             peer = await client.resolve_peer(chat_id)
 
-        if isinstance(self.media, io.BytesIO) or Path(self.media).is_file():
+        if isinstance(self.media, io.BytesIO) or await aiofiles.os.path.isfile(self.media):
             uploaded_media = await client.invoke(
                 raw.functions.messages.UploadMedia(
                     peer=peer,

@@ -25,6 +25,8 @@ import os
 import re
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import StopTransmission, enums, raw, types, utils
 from pyrogram.errors import FilePartMissing
@@ -295,7 +297,7 @@ class SendVoice:
 
         try:
             if isinstance(voice, (str, os.PathLike)):
-                if os.path.isfile(voice):
+                if await aiofiles.os.path.isfile(voice):
                     mime_type = self.guess_mime_type(voice) or "audio/ogg"
                     if mime_type == "audio/mpeg":
                         mime_type = "audio/ogg"

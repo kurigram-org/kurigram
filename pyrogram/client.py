@@ -27,7 +27,6 @@ import logging
 import os
 import platform
 import re
-import shutil
 import sys
 import time
 from collections import deque
@@ -39,7 +38,9 @@ from importlib import import_module
 from io import BytesIO
 from mimetypes import MimeTypes
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
+
+import aiofiles.os
 
 import pyrogram
 from pyrogram import __license__, __version__, enums, raw, utils
@@ -80,6 +81,10 @@ if TYPE_CHECKING:
     from pyrogram.connection import Proxy
 
 log = logging.getLogger(__name__)
+
+
+class _ChunkWriter(Protocol):
+    async def __call__(self, chunk: bytes, /) -> int: ...
 
 
 def _plugin_handlers(target: Any) -> Sequence[tuple[Handler, int]] | None:
@@ -1322,44 +1327,69 @@ class Client(Methods):
     async def handle_download(self, packet):
         file_id, directory, file_name, in_memory, file_size, progress, progress_args = packet
 
-        os.makedirs(directory, exist_ok=True) if not in_memory else None
-        temp_file_path = (
-            os.path.abspath(re.sub("\\\\", "/", os.path.join(directory, file_name))) + ".temp"
-        )
-        file = BytesIO() if in_memory else open(temp_file_path, "wb")
-        received: int = 0
+        chunks = self.get_file(file_id, file_size, 0, 0, progress, progress_args)
 
-        try:
-            async with aclosing(
-                self.get_file(file_id, file_size, 0, 0, progress, progress_args)
-            ) as chunks:
-                async for chunk in chunks:
-                    file.write(chunk)
-                    received += len(chunk)
+        if in_memory:
+            memory_file = BytesIO()
 
-            # `file_size` is 0 when the size is unknown, as for a bare file id string. A
-            #  known one catches every way the chunk loop can end early, not only the
-            #  ones `get_file()` already raises on.
-            if received < file_size:
-                raise IncompleteDownload(received, file_size)
-        except BaseException as e:
-            if not in_memory:
-                file.close()
-                os.remove(temp_file_path)
+            async def write_to_memory(chunk: bytes) -> int:
+                return memory_file.write(chunk)
 
-            if isinstance(e, pyrogram.StopTransmission):
+            try:
+                await self._write_download(
+                    chunks,
+                    write=write_to_memory,
+                    file_size=file_size,
+                )
+            except pyrogram.StopTransmission:
                 return None
 
-            raise e
-        else:
-            if in_memory:
-                file.name = file_name
-                return file
-            else:
-                file.close()
-                file_path = str(Path(temp_file_path).with_suffix(""))
-                shutil.move(temp_file_path, file_path)
-                return file_path
+            memory_file.name = file_name
+            return memory_file
+
+        await aiofiles.os.makedirs(directory, exist_ok=True)
+        temp_file_path = (
+            await aiofiles.os.path.abspath(re.sub("\\\\", "/", os.path.join(directory, file_name)))
+            + ".temp"
+        )
+
+        try:
+            async with utils.open_file(
+                temp_file_path,
+                mode="wb",
+                discard_on_error=True,
+            ) as file:
+                await self._write_download(
+                    chunks,
+                    write=file.write,
+                    file_size=file_size,
+                )
+        except pyrogram.StopTransmission:
+            return None
+
+        file_path = str(Path(temp_file_path).with_suffix(""))
+        await aiofiles.os.replace(temp_file_path, file_path)
+        return file_path
+
+    async def _write_download(
+        self,
+        chunks: AsyncGenerator[bytes, None],
+        *,
+        write: _ChunkWriter,
+        file_size: int,
+    ) -> None:
+        received: int = 0
+
+        async with aclosing(chunks):
+            async for chunk in chunks:
+                await write(chunk)
+                received += len(chunk)
+
+        # `file_size` is 0 when the size is unknown, as for a bare file id string. A
+        #  known one catches every way the chunk loop can end early, not only the
+        #  ones `get_file()` already raises on.
+        if received < file_size:
+            raise IncompleteDownload(received, file_size)
 
     async def get_file(
         self,

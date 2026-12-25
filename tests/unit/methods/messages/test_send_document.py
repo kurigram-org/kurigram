@@ -130,11 +130,16 @@ async def test_force_document_reaches_the_media_built_from_a_bytesio(
     )
 
 
-@pytest.mark.asyncio
-async def test_both_branches_build_the_same_media_for_the_same_document(tmp_path: Path) -> None:
-    on_disk: Path = tmp_path / _FILE_NAME
-    on_disk.write_bytes(_CONTENT)
+@pytest.fixture
+def on_disk(tmp_path: Path) -> Path:
+    document: Path = tmp_path / _FILE_NAME
+    document.write_bytes(_CONTENT)
 
+    return document
+
+
+@pytest.mark.asyncio
+async def test_both_branches_build_the_same_media_for_the_same_document(on_disk: Path) -> None:
     from_disk = FakeClient()
     await from_disk.send_document(
         chat_id=7,

@@ -241,7 +241,9 @@ async def _take_future_salts(*, session: Session, salts: list[FutureSalt]) -> No
     """Answer the `GetFutureSalts` the session sends, the way the server would"""
     requesting = asyncio.ensure_future(session._update_future_salts())
 
-    while not session.results and not requesting.done():
+    # Nothing signals the moment a request is registered in `results`, so the loop is
+    #  stepped until it is; the moment comes before the request reaches the connection.
+    while not session.results and not requesting.done():  # noqa: ASYNC110
         await asyncio.sleep(0)
 
     assert session.results, "the session asked for no future salts"
@@ -502,7 +504,8 @@ async def _receive_transport_error(
 
 
 async def _wait_until_stopped(session: Session) -> None:
-    while session.state is not SessionState.STOPPED:
+    # A session announces only that it started, never that it stopped.
+    while session.state is not SessionState.STOPPED:  # noqa: ASYNC110
         await asyncio.sleep(0)
 
 
@@ -522,7 +525,9 @@ async def test_a_key_the_server_keeps_rejecting_ends_in_auth_key_not_found(
     pinging = asyncio.ensure_future(session.send(raw.functions.Ping(ping_id=0)))
     invoking = asyncio.ensure_future(session.invoke(raw.functions.help.GetConfig()))
 
-    while not session.results:
+    # Nothing signals the moment a request is registered in `results`, so the loop is
+    #  stepped until it is; the moment comes before the request reaches the connection.
+    while not session.results:  # noqa: ASYNC110
         await asyncio.sleep(0)
 
     # Before: every `-404` restarted the session, forever.
@@ -765,7 +770,9 @@ async def test_stop_fails_the_request_still_waiting_for_its_answer() -> None:
 
     sending = asyncio.ensure_future(session.send(raw.functions.Ping(ping_id=0)))
 
-    while not session.results:
+    # Nothing signals the moment a request is registered in `results`, so the loop is
+    #  stepped until it is; the moment comes before the request reaches the connection.
+    while not session.results:  # noqa: ASYNC110
         await asyncio.sleep(0)
 
     await session.stop()
@@ -781,7 +788,9 @@ async def test_a_cancelled_request_leaves_no_waiter_behind() -> None:
 
     sending = asyncio.ensure_future(session.send(raw.functions.Ping(ping_id=0)))
 
-    while not session.results:
+    # Nothing signals the moment a request is registered in `results`, so the loop is
+    #  stepped until it is; the moment comes before the request reaches the connection.
+    while not session.results:  # noqa: ASYNC110
         await asyncio.sleep(0)
 
     sending.cancel()

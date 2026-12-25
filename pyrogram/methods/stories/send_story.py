@@ -24,6 +24,8 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+import aiofiles.os
+
 import pyrogram
 from pyrogram import StopTransmission, enums, raw, types, utils
 from pyrogram.errors import FilePartMissing
@@ -169,7 +171,7 @@ class SendStory:
 
         try:
             if isinstance(media, (str, os.PathLike)):
-                if os.path.isfile(media):
+                if await aiofiles.os.path.isfile(media):
                     thumb = await self.save_file(thumb)
                     file = await self.save_file(
                         media, progress=progress, progress_args=progress_args

@@ -21,7 +21,8 @@
 from __future__ import annotations as _annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Final, cast
+from io import BytesIO
+from typing import TYPE_CHECKING, BinaryIO, Final, cast
 
 import pytest
 
@@ -30,8 +31,11 @@ from pyrogram import StopTransmission, raw, types
 from pyrogram.methods.advanced.save_file import SaveFile
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from concurrent.futures import Executor
     from pathlib import Path
+
+    from tests.unit.conftest import HeldOpen
 
 _PART_SIZE: Final[int] = 512 * 1024
 
@@ -93,6 +97,12 @@ def three_parts(tmp_path: Path) -> str:
     path.write_bytes(b"x" * (2 * _PART_SIZE + 1))
 
     return str(path)
+
+
+@pytest.fixture
+def opened_by_the_caller(three_parts: str) -> Generator[BinaryIO]:
+    with open(three_parts, "rb") as file:
+        yield file
 
 
 @pytest.mark.asyncio
@@ -192,3 +202,102 @@ async def test_stop_transmission_from_a_progress_callback_ends_the_upload(
 
     # The abort lands between parts: the two already produced were sent, the third never was.
     assert media.saved_parts == [0, 1]
+
+
+@pytest.mark.asyncio
+async def test_a_file_object_is_uploaded_part_by_part_like_a_path() -> None:
+    media = Media()
+
+    file = await uploader(media).save_file(BytesIO(b"x" * (2 * _PART_SIZE + 1)))
+
+    assert isinstance(file, raw.types.InputFile)
+    assert file.parts == 3
+    assert media.saved_parts == [0, 1, 2]
+
+
+@pytest.mark.asyncio
+async def test_a_file_object_without_a_name_uploads_under_the_fallback_one() -> None:
+    # A wrapper that answers a missing `.name` with `None` instead of raising puts that
+    #  `None` into `InputFile`, where it fails to serialize.
+    file = await uploader(Media()).save_file(BytesIO(b"x"))
+
+    assert isinstance(file, raw.types.InputFile)
+    assert file.name == "file.jpg"
+
+
+@pytest.mark.asyncio
+async def test_a_file_object_that_has_a_name_uploads_under_it() -> None:
+    payload = BytesIO(b"x")
+    payload.name = "note.txt"
+
+    file = await uploader(Media()).save_file(payload)
+
+    assert isinstance(file, raw.types.InputFile)
+    assert file.name == "note.txt"
+
+
+@pytest.mark.asyncio
+async def test_a_file_object_the_caller_opened_stays_open(opened_by_the_caller: BinaryIO) -> None:
+    await uploader(Media()).save_file(opened_by_the_caller)
+
+    assert not opened_by_the_caller.closed
+
+
+@pytest.fixture
+def empty(tmp_path: Path) -> str:
+    path: Path = tmp_path / "empty.bin"
+    path.touch()
+
+    return str(path)
+
+
+@pytest.fixture
+def over_the_size_limit(tmp_path: Path) -> str:
+    path: Path = tmp_path / "huge.bin"
+
+    # Sparse on Linux and macOS, so the file costs no disk; one byte past the 2000 MiB a
+    #  non-premium account may upload.
+    with path.open("wb") as file:
+        file.truncate(2000 * 1024 * 1024 + 1)
+
+    return str(path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fixture_name", "message"),
+    [
+        pytest.param("empty", "File size equals to 0 B", id="empty"),
+        pytest.param("over_the_size_limit", "bigger than 2000 MiB", id="over-the-size-limit"),
+    ],
+)
+async def test_a_refused_path_is_closed_before_the_error_reaches_the_caller(
+    request: pytest.FixtureRequest,
+    *,
+    fixture_name: str,
+    message: str,
+) -> None:
+    # The suite turns an unclosed file into an error, so a leak fails this test even though
+    #  the `ValueError` is the expected outcome.
+    path: str = request.getfixturevalue(fixture_name)
+
+    with pytest.raises(ValueError, match=message):
+        await uploader(Media()).save_file(path)
+
+
+@pytest.mark.asyncio
+async def test_an_upload_cancelled_while_its_file_opens_closes_it(
+    three_parts: str,
+    held_open: HeldOpen,
+) -> None:
+    media = Media()
+    task = asyncio.create_task(uploader(media).save_file(three_parts))
+    await asyncio.to_thread(held_open.opened.wait)
+
+    task.cancel()
+    held_open.release.set()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert [file.closed for file in held_open.files] == [True]
+    assert media.saved_parts == []

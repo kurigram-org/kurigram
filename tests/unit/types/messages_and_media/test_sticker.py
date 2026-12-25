@@ -23,15 +23,18 @@
 
 from __future__ import annotations as _annotations
 
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
+import aiofiles
 import pytest
 
 from pyrogram import raw, types, utils
 from pyrogram.file_id import FileId, FileType
 from tests.unit.downloads import Downloader
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # Different sizes, so a download of the sticker in place of its effect ends short.
 _STICKER_SIZE: Final[int] = 40_000
@@ -98,7 +101,8 @@ async def test_the_premium_animation_downloads_the_effect(tmp_path: Path) -> Non
     file_path = await downloader.handle_download(packet)
 
     assert file_path is not None
-    assert Path(file_path).read_bytes() == effect
+    async with aiofiles.open(file_path, "rb") as file:
+        assert await file.read() == effect
 
 
 async def test_the_premium_animation_file_id_cannot_be_sent() -> None:

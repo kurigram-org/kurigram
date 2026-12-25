@@ -23,6 +23,7 @@ from __future__ import annotations as _annotations
 import sqlite3
 from pathlib import Path
 
+import aiofiles.os
 import pytest
 
 from pyrogram.storage.sqlite_storage import SQLiteStorage
@@ -79,3 +80,32 @@ async def test_a_save_that_meets_a_reader_lock_keeps_the_writes(tmp_path: Path) 
     finally:
         reader.close()
         await storage.close()
+
+
+@pytest.mark.asyncio
+async def test_delete_removes_the_session_file(tmp_path: Path) -> None:
+    storage = SQLiteStorage("gone", tmp_path)
+
+    await storage.open()
+    await storage.close()
+    await storage.delete()
+
+    assert await aiofiles.os.listdir(tmp_path) == []
+
+
+@pytest.mark.asyncio
+async def test_a_reopened_session_file_keeps_what_was_written(tmp_path: Path) -> None:
+    storage = SQLiteStorage("kept", tmp_path)
+
+    await storage.open()
+    await storage.dc_id(4)
+    await storage.close()
+
+    reopened = SQLiteStorage("kept", tmp_path)
+
+    await reopened.open()
+
+    try:
+        assert await reopened.dc_id() == 4
+    finally:
+        await reopened.close()

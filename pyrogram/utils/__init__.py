@@ -37,6 +37,7 @@ from .file_ids import (
     get_file_name,
     get_input_media_from_file_id,
 )
+from .files import open_file
 from .gifts import get_input_stargift
 from .inline import pack_inline_message_id, unpack_inline_message_id
 from .json_values import jsonvalue_to_obj, obj_to_jsonvalue
@@ -96,6 +97,7 @@ __all__ = [
     "jsonvalue_to_obj",
     "max_datetime",
     "obj_to_jsonvalue",
+    "open_file",
     "pack_inline_message_id",
     "parse_deleted_messages",
     "parse_messages",
