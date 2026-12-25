@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import enums, raw
+from pyrogram import enums, raw, utils
 
 
 class SetMySettings:
@@ -117,7 +117,9 @@ class SetMySettings:
         """
         await self.invoke(
             raw.functions.bots.SetBotSettings(
-                bot=await self.resolve_peer(for_my_bot) if for_my_bot else None,
+                bot=utils.get_input_user_or_channel(await self.resolve_peer(for_my_bot))
+                if for_my_bot
+                else None,
                 inline_mode=supports_inline_queries,
                 inline_placeholder=inline_query_placeholder,
                 inline_geo=needs_inline_query_location,
