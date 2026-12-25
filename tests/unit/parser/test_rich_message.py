@@ -1357,9 +1357,8 @@ async def test_an_ordered_item_without_a_label_is_a_plain_list_item() -> None:
     assert rich.markdown == rich.html
 
 
-@pytest.mark.parametrize("container", ["ordered-list", "credited-quote", "details"])
-def test_markdown_html_block_preserves_verbatim_blank_lines(container):
-    children = [
+def _verbatim_blank_lines() -> list[types.RichBlock]:
+    return [
         types.RichBlockParagraph(
             text=[
                 "x ",
@@ -1367,19 +1366,75 @@ def test_markdown_html_block_preserves_verbatim_blank_lines(container):
                 types.RichTextMathematicalExpression(expression="c\n\nd"),
             ]
         ),
-        types.RichBlockPreformatted(text="e\n\nf", language="python"),
+        types.RichBlockPreformatted(
+            text="e\n\nf",
+            language="python",
+        ),
         types.RichBlockMathematicalExpression(expression="g\n\nh"),
     ]
-    if container == "ordered-list":
-        block = types.RichBlockList(
-            items=[types.RichBlockListItem(label="1.", value=1, blocks=children)]
-        )
-    elif container == "credited-quote":
-        block = types.RichBlockBlockQuotation(blocks=children, credit="Author")
-    else:
-        block = types.RichBlockDetails(summary="More", blocks=children)
 
-    rich = _message([block])
+
+@pytest.mark.parametrize(
+    "container",
+    [
+        pytest.param("ordered-list", id="ordered-list"),
+        pytest.param("credited-quote", id="credited-quote"),
+        pytest.param("details", id="details"),
+        pytest.param("list-after-a-list", id="list-after-a-list"),
+    ],
+)
+def test_markdown_html_block_preserves_verbatim_blank_lines(container: str) -> None:
+    children = _verbatim_blank_lines()
+
+    if container == "ordered-list":
+        blocks: list[types.RichBlock] = [
+            types.RichBlockList(
+                items=[
+                    types.RichBlockListItem(
+                        label="1.",
+                        value=1,
+                        blocks=children,
+                    ),
+                ],
+            ),
+        ]
+    elif container == "credited-quote":
+        blocks = [
+            types.RichBlockBlockQuotation(
+                blocks=children,
+                credit="Author",
+            ),
+        ]
+    elif container == "details":
+        blocks = [
+            types.RichBlockDetails(
+                summary="More",
+                blocks=children,
+            ),
+        ]
+    else:
+        # CommonMark joins two adjacent Markdown lists, so the second one is written as HTML.
+        blocks = [
+            types.RichBlockList(
+                items=[
+                    types.RichBlockListItem(
+                        label="•",
+                        blocks=[types.RichBlockParagraph(text=["y"])],
+                    ),
+                ],
+            ),
+            types.RichBlockList(
+                items=[
+                    types.RichBlockListItem(
+                        label="•",
+                        blocks=children,
+                    ),
+                ],
+            ),
+        ]
+
+    rich = _message(blocks)
+
     for tag, first, second in (
         ("code", "a", "b"),
         ("tg-math", "c", "d"),
@@ -1389,4 +1444,6 @@ def test_markdown_html_block_preserves_verbatim_blank_lines(container):
         assert f"{first}&#10;&#10;{second}</{tag}>" in rich.markdown
         assert f"{first}\n\n{second}</{tag}>" in rich.html
 
-    assert "\n\n" not in rich.markdown
+    # The first list of `list-after-a-list` is Markdown, so its own blank line is the block break.
+    html_block = rich.markdown.removeprefix("- y\n\n")
+    assert "\n\n" not in html_block
