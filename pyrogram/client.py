@@ -54,8 +54,10 @@ from pyrogram.errors import (
     IncompleteDownload,
     PersistentTimestampInvalid,
     PersistentTimestampOutdated,
+    RPCError,
     SessionPasswordNeeded,
     Unauthorized,
+    UnknownConstructorError,
     VolumeLocNotFound,
 )
 from pyrogram.handlers.handler import Handler
@@ -998,15 +1000,18 @@ class Client(Methods):
                         # The difference only fills in the min peers, so the update is
                         #  dispatched with what is known when it fails. `Session.invoke()`
                         #  retries a 500 such as `PERSISTENT_TIMESTAMP_OUTDATED` and then
-                        #  raises `TimeoutError` instead, which would otherwise escape and
+                        #  raises `TimeoutError` instead, an `OSError` like every network
+                        #  failure, and an answer this layer cannot read raises
+                        #  `UnknownConstructorError`; either would otherwise escape and
                         #  drop this update together with the rest of the batch.
                         except (
                             ChannelPrivate,
                             PersistentTimestampOutdated,
                             PersistentTimestampInvalid,
-                            TimeoutError,
-                        ):
-                            pass
+                            OSError,
+                            UnknownConstructorError,
+                        ) as e:
+                            log.debug("[%s] Skipping channel difference sync: %s", self.name, e)
                         else:
                             if not isinstance(diff, raw.types.updates.ChannelDifferenceEmpty):
                                 users.update({u.id: u for u in diff.users})
@@ -1026,11 +1031,17 @@ class Client(Methods):
                 UpdateState(0, updates.pts, None, updates.date, None)
             )
 
-            diff = await self.invoke(
-                raw.functions.updates.GetDifference(
-                    pts=updates.pts - updates.pts_count, date=updates.date, qts=-1
+            try:
+                diff = await self.invoke(
+                    raw.functions.updates.GetDifference(
+                        pts=updates.pts - updates.pts_count,
+                        date=updates.date,
+                        qts=-1,
+                    )
                 )
-            )
+            except (RPCError, OSError, UnknownConstructorError) as e:
+                log.warning("[%s] Difference sync failed for short message: %s", self.name, e)
+                return
 
             users = {u.id: u for u in diff.users}
             chats = {c.id: c for c in diff.chats}

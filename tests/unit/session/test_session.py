@@ -21,6 +21,7 @@
 from __future__ import annotations as _annotations
 
 import asyncio
+import logging
 import time
 from hashlib import sha1, sha256
 from io import BytesIO
@@ -31,7 +32,7 @@ import pytest
 
 import pyrogram
 from pyrogram import raw
-from pyrogram.errors import BadMsgNotification
+from pyrogram.errors import BadMsgNotification, SecurityCheckMismatch, UnknownConstructorError
 from pyrogram.crypto import aes, mtproto
 from pyrogram.raw.core import (
     FutureSalt,
@@ -55,6 +56,9 @@ _PACKET: Final[bytes] = b"one packet"
 # The salt the session holds before the server offers a new one, and the one it offers.
 _STALE_SALT: Final[int] = 111
 _NEW_SALT: Final[int] = 999
+
+# A TL constructor no layer defines.
+_UNKNOWN_CONSTRUCTOR: Final[int] = 0x12345678
 
 # The two salts of a pool: the one in use, and the one that takes over from it.
 _CURRENT_SALT: Final[int] = 222
@@ -159,11 +163,24 @@ def _started_session() -> Session:
 
 
 def _pack_as_server(message: Message, *, session_id: bytes, auth_key: bytes) -> bytes:
+    return _seal_as_server(
+        message.write(),
+        session_id=session_id,
+        auth_key=auth_key,
+    )
+
+
+def _seal_as_server(
+    written_message: bytes,
+    *,
+    session_id: bytes,
+    auth_key: bytes,
+) -> bytes:
     """`pyrogram.crypto.mtproto.pack`, in the direction the server writes.
 
     The outer salt is the sender's own and `unpack` skips it, so it is left at zero.
     """
-    data: bytes = Long(0) + session_id + message.write()
+    data: bytes = Long(0) + session_id + written_message
     padding = urandom(-(len(data) + 12) % 16 + 12)
 
     # 96 = 88 + 8, the offset an incoming message keys on.
@@ -1122,6 +1139,329 @@ async def test_invoke_on_a_session_that_is_not_running_raises(
 
     # `Session.__str__` carries the state, so this pins the message on both parameters.
     assert str(session) in message
+
+
+async def test_a_packet_with_an_unknown_constructor_is_dropped_and_the_session_kept(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+    session.salt = _STALE_SALT
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+
+    written_pong = Message(
+        pong,
+        await session.msg_factory.allocate_message_identity() + 1,
+        1,
+        len(pong),
+    ).write()
+
+    # The body's constructor follows `msg_id` (8 bytes), `seqno` (4) and `bytes` (4).
+    written_unknown: bytes = (
+        written_pong[:16] + Int(_UNKNOWN_CONSTRUCTOR, False) + written_pong[20:]
+    )
+
+    # Before: the decoder's `ValueError` restarted the session.
+    await session.handle_packet(
+        _seal_as_server(
+            written_unknown,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    ping_msg_id = await session.msg_factory.allocate_message_identity()
+    await session.handle_packet(
+        await _bad_server_salt_packet(
+            session=session,
+            bad_msg_id=ping_msg_id,
+        ),
+    )
+
+    assert session.restart.count == 0
+    assert session.salt == _NEW_SALT
+
+    assert caplog.record_tuples == [
+        (
+            "pyrogram.session.session",
+            logging.WARNING,
+            (
+                f"[{_DC_ID}] Dropped a packet: "
+                f"The server sent an unknown constructor: {hex(_UNKNOWN_CONSTRUCTOR)}"
+            ),
+        ),
+    ]
+
+
+async def _written_server_message(
+    *,
+    session: Session,
+    body: bytes,
+) -> bytes:
+    """A `message` as the server writes it, around a body no layer may be able to read"""
+    # A server message identity is odd, and the factory allocates client ones.
+    msg_id: int = await session.msg_factory.allocate_message_identity() + 1
+
+    return Long(msg_id) + Int(1) + Int(len(body)) + body
+
+
+async def _unreadable_answer(
+    *,
+    session: Session,
+    request_id: int,
+    in_container: bool,
+) -> bytes:
+    """The written `message` answering `request_id` with a result of an unknown constructor"""
+    rpc_result: bytes = (
+        Int(raw.types.RpcResult.ID, False) + Long(request_id) + Int(_UNKNOWN_CONSTRUCTOR, False)
+    )
+
+    written_rpc_result = await _written_server_message(
+        session=session,
+        body=rpc_result,
+    )
+
+    if not in_container:
+        return written_rpc_result
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+
+    written_pong = Message(
+        pong,
+        await session.msg_factory.allocate_message_identity() + 1,
+        1,
+        len(pong),
+    ).write()
+
+    container: bytes = Int(MsgContainer.ID, False) + Int(2) + written_rpc_result + written_pong
+
+    return await _written_server_message(
+        session=session,
+        body=container,
+    )
+
+
+class UnreadableAnswerConnection(StubConnection):
+    """Answers every awaited request with a result of a constructor no layer defines"""
+
+    def __init__(
+        self,
+        *,
+        session: Session,
+        in_container: bool,
+    ) -> None:
+        super().__init__()
+
+        self._session = session
+        self._in_container = in_container
+
+    async def send(self, payload: bytes) -> None:
+        await super().send(payload)
+
+        for request_id in list(self._session.results):
+            written_answer = await _unreadable_answer(
+                session=self._session,
+                request_id=request_id,
+                in_container=self._in_container,
+            )
+
+            packet = _seal_as_server(
+                written_answer,
+                session_id=self._session.session_id,
+                auth_key=self._session.auth_key,
+            )
+
+            await self._session.handle_packet(packet)
+
+
+@pytest.mark.parametrize(
+    "in_container",
+    [
+        pytest.param(False, id="alone"),
+        pytest.param(True, id="in-a-container"),
+    ],
+)
+async def test_an_answer_with_an_unknown_constructor_fails_its_request_at_once(
+    *,
+    in_container: bool,
+) -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+    connection = UnreadableAnswerConnection(
+        session=session,
+        in_container=in_container,
+    )
+
+    session.connection = connection
+
+    # Before: the dropped answer left the request to wait out every `WAIT_TIMEOUT`, be
+    #  sent again each time, and end in a `TimeoutError` that named no constructor.
+    with pytest.raises(UnknownConstructorError) as raised:
+        await asyncio.wait_for(
+            session.invoke(
+                raw.functions.help.GetConfig(),
+                retries=2,
+            ),
+            timeout=1,
+        )
+
+    assert str(raised.value) == (
+        f"The server sent an unknown constructor: {hex(_UNKNOWN_CONSTRUCTOR)}"
+    )
+
+    assert len(connection.sent) == 1
+    assert session.restart.count == 0
+
+
+async def test_an_unreadable_answer_to_a_request_no_longer_waiting_is_only_dropped(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = _started_session()
+    session.restart = RestartCounter()
+
+    # Not in `session.results`: the request gave up already, or the server sent the
+    #  dropped answer again because it was never acknowledged.
+    request_id = await session.msg_factory.allocate_message_identity()
+
+    written_answer = await _unreadable_answer(
+        session=session,
+        request_id=request_id,
+        in_container=False,
+    )
+
+    await session.handle_packet(
+        _seal_as_server(
+            written_answer,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    assert session.results == {}
+    assert session.restart.count == 0
+
+    assert caplog.record_tuples == [
+        (
+            "pyrogram.session.session",
+            logging.WARNING,
+            (
+                f"[{_DC_ID}] Dropped a packet: "
+                f"The server sent an unknown constructor: {hex(_UNKNOWN_CONSTRUCTOR)}"
+            ),
+        ),
+    ]
+
+
+async def test_an_unknown_constructor_under_a_forged_msg_key_fails_no_request() -> None:
+    session = _started_session()
+    request_id = await session.msg_factory.allocate_message_identity()
+    result = Result()
+    session.results[request_id] = result
+
+    written_answer = await _unreadable_answer(
+        session=session,
+        request_id=request_id,
+        in_container=False,
+    )
+
+    data: bytes = Long(0) + session.session_id + written_answer
+    padding = bytes(-(len(data) + 12) % 16 + 12)
+
+    # Keyed on other padding than the one sent, as a packet altered on its way would be.
+    msg_key = sha256(session.auth_key[96 : 96 + 32] + data + b"\x01" * len(padding)).digest()[8:24]
+    aes_key, aes_iv = mtproto.kdf(session.auth_key, msg_key, False)
+    packet: bytes = (
+        session.auth_key_id + msg_key + aes.ige256_encrypt(data + padding, aes_key, aes_iv)
+    )
+
+    with pytest.raises(SecurityCheckMismatch):
+        await session.handle_packet(packet)
+
+    assert not result.event.is_set()
+
+
+async def test_a_readable_answer_beside_an_unreadable_one_leaves_its_request_waiting() -> None:
+    session = _started_session()
+
+    readable_request_id = await session.msg_factory.allocate_message_identity()
+    readable_result = Result()
+    session.results[readable_request_id] = readable_result
+
+    unreadable_request_id = await session.msg_factory.allocate_message_identity()
+    unreadable_result = Result()
+    session.results[unreadable_request_id] = unreadable_result
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+
+    readable_answer = await _written_server_message(
+        session=session,
+        body=Int(raw.types.RpcResult.ID, False) + Long(readable_request_id) + pong.write(),
+    )
+
+    unreadable_answer = await _unreadable_answer(
+        session=session,
+        request_id=unreadable_request_id,
+        in_container=False,
+    )
+
+    container = await _written_server_message(
+        session=session,
+        body=Int(MsgContainer.ID, False) + Int(2) + readable_answer + unreadable_answer,
+    )
+
+    # Before: both requests failed, the readable one naming a constructor its answer
+    #  does not hold.
+    await session.handle_packet(
+        _seal_as_server(
+            container,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    assert not readable_result.event.is_set()
+    assert unreadable_result.event.is_set()
+    assert isinstance(unreadable_result.exception, UnknownConstructorError)
+
+
+async def test_an_unknown_message_shaped_like_a_container_fails_no_request() -> None:
+    session = _started_session()
+    request_id = await session.msg_factory.allocate_message_identity()
+    result = Result()
+    session.results[request_id] = result
+
+    unreadable_answer = await _unreadable_answer(
+        session=session,
+        request_id=request_id,
+        in_container=False,
+    )
+
+    # Read as a container, the body after the constructor is one message answering
+    #  `request_id`.
+    unknown_message = await _written_server_message(
+        session=session,
+        body=Int(_UNKNOWN_CONSTRUCTOR, False) + Int(1) + unreadable_answer,
+    )
+
+    await session.handle_packet(
+        _seal_as_server(
+            unknown_message,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    assert not result.event.is_set()
 
 
 async def test_a_bad_msg_notification_answer_is_raised_not_returned() -> None:
