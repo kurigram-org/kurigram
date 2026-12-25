@@ -61,6 +61,6 @@ class GetCommonChats:
                 )
             )
 
-            return types.List([await types.Chat._parse_chat(self, x) for x in r.chats])
+            return await types.Chat._parse_chats(self, r.chats)
 
         raise ValueError(f'The user_id "{user_id}" doesn\'t belong to a user')

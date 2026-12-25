@@ -42,4 +42,4 @@ class GetSuitableDiscussionChats:
         """
         r = await self.invoke(raw.functions.channels.GetGroupsForDiscussion())
 
-        return types.List([await types.Chat._parse_chat(self, i) for i in r.chats])
+        return await types.Chat._parse_chats(self, r.chats)

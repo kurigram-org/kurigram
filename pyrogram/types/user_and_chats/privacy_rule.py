@@ -63,11 +63,9 @@ class PrivacyRule(Object):
                 ]
             )
             or None,
-            chats=types.List(
-                [
-                    await types.Chat._parse_chat(client, chats.get(i))
-                    for i in getattr(rule, "chats", None) or []
-                ]
+            chats=await types.Chat._parse_chats(
+                client,
+                [chats.get(chat_id) for chat_id in getattr(rule, "chats", None) or []],
             )
             or None,
         )

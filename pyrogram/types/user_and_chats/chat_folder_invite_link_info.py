@@ -67,10 +67,7 @@ class ChatFolderInviteLinkInfo(Object):
                     animate_custom_emoji=not invite.title_noanimate,
                     client=client,
                 ),
-                missing_chats=types.List(
-                    [await types.Chat._parse_chat(client, chat) for chat in invite.chats]
-                )
-                or None,
+                missing_chats=await types.Chat._parse_chats(client, invite.chats) or None,
             )
 
         if isinstance(invite, raw.types.chatlists.ChatlistInviteAlready):
@@ -81,18 +78,14 @@ class ChatFolderInviteLinkInfo(Object):
                     id=invite.filter_id,
                     client=client,
                 ),
-                missing_chats=types.List(
-                    [
-                        await types.Chat._parse_chat(client, chats.get(utils.get_raw_peer_id(i)))
-                        for i in invite.missing_peers
-                    ]
+                missing_chats=await types.Chat._parse_chats(
+                    client,
+                    [chats.get(utils.get_raw_peer_id(peer)) for peer in invite.missing_peers],
                 )
                 or None,
-                added_chats=types.List(
-                    [
-                        await types.Chat._parse_chat(client, chats.get(utils.get_raw_peer_id(i)))
-                        for i in invite.already_peers
-                    ]
+                added_chats=await types.Chat._parse_chats(
+                    client,
+                    [chats.get(utils.get_raw_peer_id(peer)) for peer in invite.already_peers],
                 )
                 or None,
             )
