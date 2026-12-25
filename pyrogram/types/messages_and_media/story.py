@@ -2237,12 +2237,13 @@ class Story(Object, Update):
         Returns:
             ``str`` | ``BytesIO`` | ``None``: On success, the absolute path of the downloaded file is returned,
             otherwise, in case ``in_memory=True``, a binary file-like object with its attribute ".name" set is returned.
-            In case the download failed or was deliberately stopped with
+            In case the download was deliberately stopped with
             :meth:`~pyrogram.Client.stop_transmission`, None is returned.
 
         Raises:
             RPCError: In case of a Telegram RPC error.
             ``ValueError``: If the message doesn't contain any downloadable media
+            IncompleteDownload: if fewer bytes arrive than the media is known to have. No partial file is kept.
         """
         # A story is a single media, so the list-returning paid-media path never fires.
         return cast(

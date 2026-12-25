@@ -51,6 +51,7 @@ from pyrogram.errors import (
     BadRequest,
     CDNFileHashMismatch,
     ChannelPrivate,
+    IncompleteDownload,
     PersistentTimestampInvalid,
     PersistentTimestampOutdated,
     RPCError,
@@ -1337,6 +1338,7 @@ class Client(Methods):
             os.path.abspath(re.sub("\\\\", "/", os.path.join(directory, file_name))) + ".temp"
         )
         file = BytesIO() if in_memory else open(temp_file_path, "wb")
+        received: int = 0
 
         try:
             async with aclosing(
@@ -1344,6 +1346,13 @@ class Client(Methods):
             ) as chunks:
                 async for chunk in chunks:
                     file.write(chunk)
+                    received += len(chunk)
+
+            # `file_size` is 0 when the size is unknown, as for a bare file id string. A
+            #  known one catches every way the chunk loop can end early, not only the
+            #  ones `get_file()` already raises on.
+            if received < file_size:
+                raise IncompleteDownload(received, file_size)
         except BaseException as e:
             if not in_memory:
                 file.close()
