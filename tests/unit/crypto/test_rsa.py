@@ -53,3 +53,14 @@ def test_a_pem_that_is_not_a_pkcs1_key_is_refused(body: str) -> None:
         rsa.public_key_from_pem(
             f"-----BEGIN RSA PUBLIC KEY-----\n{body}\n-----END RSA PUBLIC KEY-----"
         )
+
+
+def test_a_pem_key_with_a_short_sequence_header_is_read() -> None:
+    public_key = rsa.public_key_from_pem(
+        "-----BEGIN RSA PUBLIC KEY-----\nMAYCAQUCAQM=\n-----END RSA PUBLIC KEY-----"
+    )
+
+    assert public_key == rsa.PublicKey(
+        m=5,
+        e=3,
+    )
