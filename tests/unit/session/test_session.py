@@ -26,6 +26,7 @@ from hashlib import sha1, sha256
 from io import BytesIO
 from os import urandom
 from typing import TYPE_CHECKING, Final
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -1122,6 +1123,58 @@ async def test_invoke_on_a_session_that_is_not_running_raises(
 
     # `Session.__str__` carries the state, so this pins the message on both parameters.
     assert str(session) in message
+
+
+async def test_session_invoke_with_zero_retries_still_sends_once() -> None:
+    session = _started_session()
+    pong = raw.types.Pong(msg_id=0, ping_id=0)
+    session.connection = AnsweringConnection(session=session, answers=[pong])
+
+    assert await session.invoke(raw.functions.Ping(ping_id=0), retries=0) == pong
+    assert len(session.connection.sent) == 1
+
+
+@pytest.mark.parametrize(
+    ("client_retries", "retries", "attempts"),
+    [(3, 0, 1), (0, None, 1), (2, None, 3), (0, 1, 2), (1, 3, 4)],
+)
+async def test_client_invoke_counts_only_retries_after_the_first_send(
+    client_retries: int,
+    retries: int | None,
+    attempts: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = _started_session()
+    client = session.client
+    client.session = session
+    client.is_connected = True
+    client.retries = client_retries
+    send = AsyncMock(side_effect=OSError("connection lost"))
+    sleep = AsyncMock()
+    monkeypatch.setattr(session, "send", send)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+
+    with pytest.raises(TimeoutError):
+        await client.invoke(raw.functions.help.GetConfig(), retries=retries)
+
+    assert send.await_count == attempts
+    assert sleep.await_count == attempts - 1
+
+
+async def test_request_callback_answer_does_not_repeat_a_click_on_timeout() -> None:
+    session = _started_session()
+    client = session.client
+    client.session = session
+    client.is_connected = True
+    client.retry_delay = 0
+    client.resolve_peer = AsyncMock(return_value=raw.types.InputPeerSelf())
+    send = AsyncMock(side_effect=TimeoutError)
+    session.send = send
+
+    with pytest.raises(TimeoutError):
+        await client.request_callback_answer("me", 1, b"click")
+
+    send.assert_awaited_once()
 
 
 async def test_a_bad_msg_notification_answer_is_raised_not_returned() -> None:

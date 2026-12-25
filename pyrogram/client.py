@@ -266,7 +266,8 @@ class Client(Methods):
             Defaults to False (normal session).
 
         retries (``int``, *optional*):
-            Set the maximum number of retries for TCP requests. Useful for when the connection is lost for few minutes.
+            Maximum number of retries after the initial RPC attempt.
+            Pass 0 to disable retries.
             Defaults to Session.MAX_RETRIES.
 
         timeout (``float``, *optional*):

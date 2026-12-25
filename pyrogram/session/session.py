@@ -824,7 +824,8 @@ class Session:
 
         query_name = ".".join(inner_query.QUALNAME.split(".")[1:])
 
-        for attempt in range(1, retries + 1):
+        max_attempts = retries + 1
+        for attempt in range(1, max_attempts + 1):
             # A failed send can wake up while restart() is still reconnecting.
             woken = await self._wait_started_or_auth_key_gone()
 
@@ -844,6 +845,9 @@ class Session:
                 if amount is None or amount > sleep_threshold >= 0:
                     raise
 
+                if attempt == max_attempts:
+                    break
+
                 log.warning(
                     '[%s] Waiting for %s seconds before continuing (required by "%s")',
                     self.client.name,
@@ -856,6 +860,9 @@ class Session:
                 if e.code not in BadMsgNotification.RESENDABLE_CODES:
                     raise
 
+                if attempt == max_attempts:
+                    break
+
                 log.warning(
                     '[%s] Resending "%s" (attempt %s) due to: %s',
                     self.client.name,
@@ -864,6 +871,9 @@ class Session:
                     e,
                 )
             except (OSError, InternalServerError, ServiceUnavailable) as e:
+                if attempt == max_attempts:
+                    break
+
                 # `TCP.send` raises a bare `TimeoutError`, an `OSError` whose `str()` is
                 #  empty, so without the `repr` fallback the line would end at "due to: ".
                 #  `pyrogram/connection/transport/tcp/tcp.py:505`.
