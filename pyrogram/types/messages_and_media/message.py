@@ -9307,6 +9307,30 @@ class Message(Object, Update):
             )
         elif self.empty:
             log.warning("Empty messages cannot be copied.")
+        elif self.rich_message:
+            if schedule_date is not None:
+                msg = "Rich messages cannot be copied with `schedule_date`"
+                raise ValueError(msg)
+
+            if reply_parameters is None and reply_to_message_id is not None:
+                reply_parameters = types.ReplyParameters(
+                    message_id=reply_to_message_id,
+                    chat_id=reply_to_chat_id,
+                    quote=quote_text,
+                    quote_entities=quote_entities,
+                )
+
+            return await self._client.send_rich_message(
+                chat_id,
+                rich_message=types.InputRichMessage._from_received(self.rich_message),
+                disable_notification=disable_notification,
+                message_thread_id=message_thread_id,
+                reply_parameters=reply_parameters,
+                protect_content=protect_content,
+                business_connection_id=business_connection_id,
+                allow_paid_broadcast=allow_paid_broadcast,
+                reply_markup=self.reply_markup if reply_markup is object else reply_markup,
+            )
         elif self.text:
             return await self._client.send_message(
                 chat_id,
