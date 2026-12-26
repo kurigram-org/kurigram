@@ -20,5 +20,10 @@
 
 from .msg_factory import MsgFactory
 from .msg_id import MsgId
+from .pending_requests import PendingRequests
 
-__all__ = ["MsgFactory", "MsgId"]
+__all__ = [
+    "MsgFactory",
+    "MsgId",
+    "PendingRequests",
+]
