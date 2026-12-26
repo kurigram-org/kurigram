@@ -60,7 +60,7 @@ def _exchange(
     # The server values for `pq`, `p` and `q` come from the Telegram example.
     #  https://core.telegram.org/mtproto/samples-auth_key
     response = raw.types.ResPQ(
-        nonce=int.from_bytes(bytes(range(16)), "little"),
+        nonce=0,
         server_nonce=1,
         pq=bytes.fromhex("2e9cdb98c80cda4b"),
         server_public_key_fingerprints=fingerprints,
@@ -68,10 +68,15 @@ def _exchange(
 
     client = Mock(server_time=1700000000.0)
     connection = AsyncMock()
-    connection.recv.side_effect = [
-        Auth.pack(response, client.server_time),
-        ConnectionError("stop after req_DH_params"),
-    ]
+
+    def receive() -> bytes:
+        request = Auth.unpack(BytesIO(connection.send.await_args.args[0]))
+        if isinstance(request, raw.functions.ReqPqMulti):
+            response.nonce = request.nonce
+            return Auth.pack(response, client.server_time)
+        raise ConnectionError("stop after req_DH_params")
+
+    connection.recv.side_effect = receive
 
     client.connection_factory.return_value = connection
     exchange = Auth(
@@ -197,7 +202,12 @@ def _confirmation(tag: int, key: bytes) -> int:
     return int.from_bytes(digest[4:], "little", signed=True)
 
 
-def _dh_exchange(monkeypatch: pytest.MonkeyPatch, *responses: object) -> Auth:
+def _dh_exchange(
+    monkeypatch: pytest.MonkeyPatch,
+    *responses: object,
+    inner_nonce: int = _NONCE,
+    inner_server_nonce: int = 1,
+) -> Auth:
     exchange, _ = _exchange(test_mode=False, fingerprints=[_MAIN_KEY])
     monkeypatch.setattr(rsa, "encrypt_padded", Mock(return_value=bytes(256)))
     exponents = iter(range(128, 140))
@@ -209,14 +219,17 @@ def _dh_exchange(monkeypatch: pytest.MonkeyPatch, *responses: object) -> Auth:
     monkeypatch.setattr(auth, "time", Mock(time=Mock(return_value=1700000000.25)))
     nonce = _NONCE
     inner = raw.types.ServerDHInnerData(
-        nonce=nonce,
-        server_nonce=1,
+        nonce=inner_nonce,
+        server_nonce=inner_server_nonce,
         g=3,
         dh_prime=prime.CURRENT_DH_PRIME.to_bytes(256, "big"),
         g_a=(prime.CURRENT_DH_PRIME // 2).to_bytes(256, "big"),
         server_time=1700000042,
     ).write()
-    monkeypatch.setattr(auth.aes, "ige256_decrypt", Mock(return_value=sha1(inner).digest() + inner))
+    answer = sha1(inner).digest() + inner
+    monkeypatch.setattr(
+        auth.aes, "ige256_decrypt", Mock(return_value=answer + bytes(-len(answer) % 16))
+    )
     exchange.invoke = AsyncMock(
         side_effect=[
             raw.types.ResPQ(
@@ -232,7 +245,79 @@ def _dh_exchange(monkeypatch: pytest.MonkeyPatch, *responses: object) -> Auth:
 
 
 def _dh_ok() -> raw.types.ServerDHParamsOk:
-    return raw.types.ServerDHParamsOk(nonce=_NONCE, server_nonce=1, encrypted_answer=b"")
+    return raw.types.ServerDHParamsOk(nonce=_NONCE, server_nonce=1, encrypted_answer=bytes(16))
+
+
+@pytest.mark.parametrize("wrong_type", [False, True])
+async def test_invalid_first_answer_stops_before_factorization(
+    monkeypatch: pytest.MonkeyPatch, wrong_type: bool
+) -> None:
+    exchange = _dh_exchange(monkeypatch)
+    response = raw.types.ResPQ(
+        nonce=0, server_nonce=1, pq=b"\x0f", server_public_key_fingerprints=[_MAIN_KEY]
+    )
+    exchange.invoke = AsyncMock(return_value=_dh_ok() if wrong_type else response)
+    decompose = Mock()
+    monkeypatch.setattr(prime, "decompose", decompose)
+
+    with pytest.raises(SecurityCheckMismatch, match="ReqPqMulti"):
+        await exchange.create()
+
+    exchange.invoke.assert_awaited_once()
+    decompose.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("nonce", "server_nonce", "field"), [(0, 1, "nonce"), (_NONCE, 2, "server_nonce")]
+)
+async def test_wrong_inner_nonce_stops_before_client_dh_params(
+    monkeypatch: pytest.MonkeyPatch, nonce: int, server_nonce: int, field: str
+) -> None:
+    exchange = _dh_exchange(
+        monkeypatch, _dh_ok(), inner_nonce=nonce, inner_server_nonce=server_nonce
+    )
+    with pytest.raises(SecurityCheckMismatch, match=f"ServerDHInnerData {field}"):
+        await exchange.create()
+
+    assert exchange.invoke.await_count == 2
+    assert exchange.server_salt == exchange.client._server_time_offset == 0
+
+
+@pytest.mark.parametrize("size", [0, 15])
+async def test_invalid_ciphertext_length_stops_before_decryption(
+    monkeypatch: pytest.MonkeyPatch, size: int
+) -> None:
+    response = _dh_ok()
+    response.encrypted_answer = bytes(size)
+    exchange = _dh_exchange(monkeypatch, response)
+    with pytest.raises(SecurityCheckMismatch, match="encrypted_answer length"):
+        await exchange.create()
+    auth.aes.ige256_decrypt.assert_not_called()
+
+
+@pytest.mark.parametrize("fault", ["hash", "type", "padding", "truncated"])
+async def test_invalid_inner_answer_stops_exchange(
+    monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    exchange = _dh_exchange(monkeypatch, _dh_ok())
+    answer = auth.aes.ige256_decrypt.return_value
+    if fault == "hash":
+        answer = bytes(20) + answer[20:]
+    elif fault == "truncated":
+        body = auth.TLObject.read(BytesIO(answer[20:])).write()[:-4]
+        answer = sha1(body).digest() + body
+    elif fault == "type":
+        body = raw.functions.Ping(ping_id=1).write()
+        answer = sha1(body).digest() + body
+    else:
+        answer += bytes(16)
+    auth.aes.ige256_decrypt.return_value = answer
+
+    with pytest.raises(SecurityCheckMismatch, match="ServerDHInnerData"):
+        await exchange.create()
+
+    assert exchange.invoke.await_count == 2
+    assert exchange.server_salt == exchange.client._server_time_offset == 0
 
 
 async def test_auth_applies_server_time_and_signed_salt(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -107,6 +107,31 @@ class Auth:
             "new_nonce_hash",
         )
 
+    @staticmethod
+    def _read_dh_answer(
+        answer: bytes, nonce: int, server_nonce: int
+    ) -> raw.types.ServerDHInnerData:
+        # https://core.telegram.org/mtproto/security_guidelines#checking-sha1-hash-values
+        stream = BytesIO(answer)
+        digest = stream.read(20)
+        SecurityCheckMismatch.check(
+            Int.read(stream, signed=False) == raw.types.ServerDHInnerData.ID,
+            "Unexpected ServerDHInnerData constructor",
+        )
+        inner = raw.types.ServerDHInnerData.read(stream)
+        end = stream.tell()
+        # TL readers can return a value even when the last field was truncated.
+        SecurityCheckMismatch.check(answer[20:end] == inner.write(), "ServerDHInnerData encoding")
+        SecurityCheckMismatch.check(len(answer) - end < 16, "ServerDHInnerData padding")
+        SecurityCheckMismatch.check(
+            compare_digest(digest, sha1(answer[20:end]).digest()), "ServerDHInnerData SHA1"
+        )
+        SecurityCheckMismatch.check(inner.nonce == nonce, "ServerDHInnerData nonce")
+        SecurityCheckMismatch.check(
+            inner.server_nonce == server_nonce, "ServerDHInnerData server_nonce"
+        )
+        return inner
+
     async def _finish_dh(
         self,
         nonce: int,
@@ -197,6 +222,11 @@ class Auth:
                 nonce = int.from_bytes(urandom(16), "little", signed=True)
                 log.debug("Send req_pq: %s", nonce)
                 res_pq = await self.invoke(raw.functions.ReqPqMulti(nonce=nonce))
+
+                if not isinstance(res_pq, raw.types.ResPQ):
+                    raise SecurityCheckMismatch("Unexpected ReqPqMulti response")
+
+                SecurityCheckMismatch.check(res_pq.nonce == nonce, "ReqPqMulti nonce")
                 log.debug("Got ResPq: %s", res_pq.server_nonce)
                 log.debug(
                     "Server public key fingerprints: %s", res_pq.server_public_key_fingerprints
@@ -269,6 +299,10 @@ class Auth:
                     raise ConnectionError("Server rejected DH parameters (ServerDHParamsFail)")
 
                 encrypted_answer = server_dh_params.encrypted_answer
+                SecurityCheckMismatch.check(
+                    len(encrypted_answer) > 0 and len(encrypted_answer) % 16 == 0,
+                    "ServerDHParamsOk encrypted_answer length",
+                )
                 server_nonce_bytes = server_nonce.to_bytes(16, "little", signed=True)
 
                 tmp_aes_key = (
@@ -283,11 +317,7 @@ class Auth:
                 )
 
                 answer_with_hash = aes.ige256_decrypt(encrypted_answer, tmp_aes_key, tmp_aes_iv)
-                answer = answer_with_hash[20:]
-
-                server_dh_inner_data = TLObject.read(BytesIO(answer))
-
-                log.debug("Done decrypting answer")
+                server_dh_inner_data = self._read_dh_answer(answer_with_hash, nonce, server_nonce)
 
                 dh_prime = int.from_bytes(server_dh_inner_data.dh_prime, "big")
                 delta_time = server_dh_inner_data.server_time - time.time()
@@ -311,17 +341,6 @@ class Auth:
                 )
                 log.debug("g_a validation: OK")
 
-                # https://core.telegram.org/mtproto/security_guidelines#checking-sha1-hash-values
-                answer = server_dh_inner_data.write()  # Call .write() to remove padding
-                SecurityCheckMismatch.check(
-                    answer_with_hash[:20] == sha1(answer).digest(),
-                    "answer_with_hash[:20] == sha1(answer).digest()",
-                )
-                log.debug("SHA1 hash values check: OK")
-
-                # https://core.telegram.org/mtproto/security_guidelines#checking-nonce-server-nonce-and-new-nonce-fields
-                # 1st message
-                SecurityCheckMismatch.check(nonce == res_pq.nonce, "nonce == res_pq.nonce")
                 auth_key = await self._finish_dh(
                     nonce, server_nonce, new_nonce, g, g_a, dh_prime, tmp_aes_key, tmp_aes_iv
                 )
