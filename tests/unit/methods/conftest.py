@@ -57,7 +57,11 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Client:
         in_memory=True,
     )
 
-    async def invoke(query: TLObject) -> NoReturn:
+    async def invoke(
+        query: TLObject,
+        *,
+        business_connection_id: str | None = None,
+    ) -> NoReturn:
         raise _InvokeReached(query)
 
     async def resolve_peer(peer_id: int | str) -> raw.types.InputPeerUser:

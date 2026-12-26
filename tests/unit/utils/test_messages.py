@@ -24,11 +24,10 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pyrogram import raw, utils
+from pyrogram import Client, raw, utils
 from pyrogram.errors import ChannelInvalid, ChannelPrivate, MessageIdsEmpty, RPCError
 
 if TYPE_CHECKING:
-    from pyrogram import Client
     from tests.unit.conftest import TelegramDouble
 
 _USER: Final[raw.types.User] = raw.types.User(
@@ -69,6 +68,82 @@ def _batch(messages: list[raw.types.Message]) -> raw.types.messages.Messages:
         users=[_USER],
         topics=[],
     )
+
+
+@pytest.fixture
+def client(monkeypatch: pytest.MonkeyPatch) -> Client:
+    client = Client(
+        name="ephemeral_receiver",
+        in_memory=True,
+    )
+
+    async def resolve_peer(peer_id: int | str) -> raw.types.InputPeerUser:
+        return raw.types.InputPeerUser(
+            user_id=int(peer_id),
+            access_hash=0,
+        )
+
+    monkeypatch.setattr(client, "resolve_peer", resolve_peer)
+    return client
+
+
+@pytest.mark.parametrize(
+    ("receiver_user_id", "expected"),
+    [
+        pytest.param(None, raw.types.InputUserEmpty(), id="omitted"),
+        pytest.param(
+            42,
+            raw.types.InputPeerUser(
+                user_id=42,
+                access_hash=0,
+            ),
+            id="given",
+        ),
+    ],
+)
+async def test_get_ephemeral_receiver(
+    client: Client,
+    *,
+    receiver_user_id: int | None,
+    expected: raw.base.InputPeer | raw.types.InputUserEmpty,
+) -> None:
+    receiver = await utils.get_ephemeral_receiver(
+        client,
+        receiver_user_id=receiver_user_id,
+    )
+
+    # `repr`, since `TLObject.__eq__` reads only the left side's fields: a field-less
+    #  `InputUserEmpty()` equals `None` (`pyrogram/raw/core/tl_object.py:88`).
+    assert repr(receiver) == repr(expected)
+
+
+@pytest.mark.parametrize(
+    ("receiver_user_id", "expected"),
+    [
+        pytest.param(None, None, id="omitted"),
+        pytest.param(
+            42,
+            raw.types.InputPeerUser(
+                user_id=7,
+                access_hash=0,
+            ),
+            id="given",
+        ),
+    ],
+)
+async def test_get_ephemeral_peer(
+    client: Client,
+    *,
+    receiver_user_id: int | None,
+    expected: raw.base.InputPeer | None,
+) -> None:
+    peer = await utils.get_ephemeral_peer(
+        client,
+        chat_id=7,
+        receiver_user_id=receiver_user_id,
+    )
+
+    assert repr(peer) == repr(expected)
 
 
 @pytest.mark.asyncio

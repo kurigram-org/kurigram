@@ -317,8 +317,6 @@ class SendMessage:
             await utils.parse_text_entities(self, text, parse_mode, entities)
         ).values()
 
-        peer = await self.resolve_peer(chat_id)
-
         web_page = (
             raw.types.InputMediaWebPage(
                 url=link_preview_options.url,
@@ -332,8 +330,15 @@ class SendMessage:
 
         if ephemeral_message_parameters:
             rpc = raw.functions.ephemeral.SendMessage(
-                peer=peer,
-                receiver_id=await self.resolve_peer(ephemeral_message_parameters.receiver_user_id),
+                peer=await utils.get_ephemeral_peer(
+                    self,
+                    chat_id=chat_id,
+                    receiver_user_id=ephemeral_message_parameters.receiver_user_id,
+                ),
+                receiver_id=await utils.get_ephemeral_receiver(
+                    self,
+                    receiver_user_id=ephemeral_message_parameters.receiver_user_id,
+                ),
                 query_id=int(ephemeral_message_parameters.callback_query_id)
                 if ephemeral_message_parameters.callback_query_id is not None
                 else None,
@@ -351,7 +356,7 @@ class SendMessage:
             )
         elif web_page is not None:
             rpc = raw.functions.messages.SendMedia(
-                peer=peer,
+                peer=await self.resolve_peer(chat_id),
                 media=web_page,
                 silent=disable_notification,
                 invert_media=getattr(link_preview_options, "show_above_text", None),
@@ -374,7 +379,7 @@ class SendMessage:
             )
         else:
             rpc = raw.functions.messages.SendMessage(
-                peer=peer,
+                peer=await self.resolve_peer(chat_id),
                 no_webpage=getattr(link_preview_options, "is_disabled", None),
                 silent=disable_notification,
                 invert_media=getattr(link_preview_options, "show_above_text", None),
