@@ -38,6 +38,9 @@ class RichMessage(Object):
 
         is_partial (``bool``, *optional*):
             True, if the rich message is one part of a larger one.
+
+        raw (:obj:`pyrogram.raw.types.RichMessage`, *optional*):
+            The raw object this message was parsed from. Required to copy the message.
     """
 
     def __init__(
@@ -46,12 +49,14 @@ class RichMessage(Object):
         blocks: list[types.RichBlock],
         is_rtl: bool | None = None,
         is_partial: bool | None = None,
+        raw: raw.types.RichMessage | None = None,
     ) -> None:
         super().__init__()
 
         self.blocks = blocks
         self.is_rtl = is_rtl
         self.is_partial = is_partial
+        self.raw = raw
 
     @staticmethod
     async def _parse(
@@ -83,4 +88,5 @@ class RichMessage(Object):
                 ),
                 is_rtl=rich_message.rtl,
                 is_partial=rich_message.part,
+                raw=rich_message,
             )

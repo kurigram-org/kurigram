@@ -96,6 +96,24 @@ class InputRichMessage(Object):
         self.media = media
         self.is_rtl = is_rtl
         self.skip_entity_detection = skip_entity_detection
+        self._received: raw.types.RichMessage | None = None
+
+    @staticmethod
+    def _from_received(rich_message: types.RichMessage) -> InputRichMessage:
+        """Build the input that sends a received rich message again."""
+        if rich_message.raw is None:
+            msg = "Only a rich message received from Telegram can be sent again"
+            raise ValueError(msg)
+
+        # A partial message carries only its first blocks, so sending it would drop the rest.
+        if rich_message.is_partial:
+            msg = "A partial rich message cannot be sent again"
+            raise ValueError(msg)
+
+        input_rich_message = InputRichMessage(is_rtl=rich_message.is_rtl)
+        input_rich_message._received = rich_message.raw
+
+        return input_rich_message
 
     async def write(
         self,
@@ -103,6 +121,12 @@ class InputRichMessage(Object):
         client: pyrogram.Client,
         chat_id: int | str | None = None,
     ) -> raw.base.InputRichMessage:
+        if self._received is not None:
+            return await self._write_received(
+                received=self._received,
+                client=client,
+            )
+
         if self.blocks:
             return await self._write_blocks(
                 blocks=self.blocks,
@@ -158,8 +182,59 @@ class InputRichMessage(Object):
             for block in blocks
         ]
 
+        return raw.types.InputRichMessage(
+            rtl=self.is_rtl,
+            noautolink=self.skip_entity_detection,
+            blocks=raw_blocks,
+            photos=photos or None,
+            documents=documents or None,
+            users=await self._resolve_mentioned_users(
+                blocks=raw_blocks,
+                client=client,
+            ),
+        )
+
+    async def _write_received(
+        self,
+        *,
+        received: raw.types.RichMessage,
+        client: pyrogram.Client,
+    ) -> raw.types.InputRichMessage:
+        return raw.types.InputRichMessage(
+            rtl=self.is_rtl,
+            blocks=received.blocks,
+            photos=[
+                raw.types.InputPhoto(
+                    id=photo.id,
+                    access_hash=photo.access_hash,
+                    file_reference=photo.file_reference,
+                )
+                for photo in received.photos
+            ]
+            or None,
+            documents=[
+                raw.types.InputDocument(
+                    id=document.id,
+                    access_hash=document.access_hash,
+                    file_reference=document.file_reference,
+                )
+                for document in received.documents
+            ]
+            or None,
+            users=await self._resolve_mentioned_users(
+                blocks=received.blocks,
+                client=client,
+            ),
+        )
+
+    @staticmethod
+    async def _resolve_mentioned_users(
+        *,
+        blocks: list[raw.base.PageBlock],
+        client: pyrogram.Client,
+    ) -> list[raw.base.InputUser] | None:
         users: list[raw.base.InputUser] = []
-        for user_id in _collect_mentioned_user_ids(raw_blocks):
+        for user_id in _collect_mentioned_user_ids(blocks):
             peer = await client.resolve_peer(user_id)
             users.append(
                 raw.types.InputUser(
@@ -168,11 +243,4 @@ class InputRichMessage(Object):
                 ),
             )
 
-        return raw.types.InputRichMessage(
-            rtl=self.is_rtl,
-            noautolink=self.skip_entity_detection,
-            blocks=raw_blocks,
-            photos=photos or None,
-            documents=documents or None,
-            users=users or None,
-        )
+        return users or None
