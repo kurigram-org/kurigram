@@ -28,6 +28,7 @@ import os
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from typing import ClassVar, Final, NamedTuple
 
 from python_socks import ProxyError, ProxyType
@@ -617,36 +618,34 @@ class TCP:
             log.debug("Recv called but reader is None")
             return None
 
-        log.debug("Receiving %d bytes", length)
-        data = b""
+        if length <= 0:
+            return b""
 
-        while len(data) < length:
+        # Keep the timeout per read so a packet can take longer while data keeps arriving.
+        remaining = length
+        buffer = None
+        while remaining:
             try:
-                chunk = await asyncio.wait_for(
-                    self.reader.read(length - len(data)),
-                    timeout=TCP.TIMEOUT,
-                )
+                chunk = await asyncio.wait_for(self.reader.read(remaining), timeout=TCP.TIMEOUT)
             except asyncio.TimeoutError:
                 log.debug(
-                    "Recv timed out after %ss (got %d/%d bytes)", TCP.TIMEOUT, len(data), length
+                    "Recv timed out after %ss (missing %d/%d bytes)", TCP.TIMEOUT, remaining, length
                 )
                 return None
             except OSError as e:
                 log.debug("Recv OSError: %s %s", type(e).__name__, e)
                 return None
-            else:
-                if chunk:
-                    data += chunk
-                    log.debug(
-                        "Received chunk: %d bytes (%d/%d total)", len(chunk), len(data), length
-                    )
-                else:
-                    log.debug(
-                        "Recv got empty chunk (connection closed?) after %d/%d bytes",
-                        len(data),
-                        length,
-                    )
-                    return None
 
-        log.debug("Recv complete: %d bytes", len(data))
-        return data
+            if not chunk:
+                log.debug("Connection closed with %d/%d bytes missing", remaining, length)
+                return None
+
+            if buffer is None:
+                if len(chunk) == length:
+                    return chunk
+                buffer = BytesIO()
+
+            buffer.write(chunk)
+            remaining -= len(chunk)
+
+        return buffer.getvalue()

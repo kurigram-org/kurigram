@@ -84,12 +84,8 @@ class Auth:
 
     @staticmethod
     def pack(data: TLObject, server_time: float) -> bytes:
-        return (
-            bytes(8)
-            + Long(int(server_time * (2**32)) & ~0b11)
-            + Int(len(data.write()))
-            + data.write()
-        )
+        body = data.write()
+        return bytes(8) + Long(int(server_time * (2**32)) & ~0b11) + Int(len(body)) + body
 
     @staticmethod
     def unpack(b: BytesIO):

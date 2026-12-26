@@ -41,6 +41,16 @@ _LEGACY_KEY: Final[int] = -4344800451088585951
 _CDN_203_KEY: Final[int] = -4960899639492471258
 
 
+def test_auth_pack_serializes_once() -> None:
+    body = raw.functions.Ping(ping_id=1).write()
+    request = Mock(write=Mock(return_value=body))
+    packet = Auth.pack(request, 1700000000.0)
+
+    request.write.assert_called_once_with()
+    assert int.from_bytes(packet[16:20], "little") == len(body)
+    assert packet[20:] == body
+
+
 def _exchange(
     *,
     test_mode: bool,
