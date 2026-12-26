@@ -47,7 +47,7 @@ from pyrogram.errors import (
 from pyrogram.raw.all import layer
 from pyrogram.raw.core import FutureSalt, FutureSalts, Int, MsgContainer, TLObject
 
-from .internals import MsgFactory
+from .internals import MsgFactory, PendingRequests
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -160,7 +160,7 @@ class Session:
 
         self.pending_acks: set[int] = set()
 
-        self.results: dict[int, asyncio.Future[Any]] = {}
+        self.results = PendingRequests()
 
         self.stored_msg_ids: list[int] = []
         self.recent_msg_ids: list[int] = []
@@ -343,17 +343,10 @@ class Session:
 
         # Nothing re-sends a pending waiter's request, so no answer can arrive:
         #  failing each waiter here turns a silent `WAIT_TIMEOUT` into an immediate, accurate error.
-        for result in self.results.values():
-            if result.done():
-                continue
-
-            result.set_exception(
-                AuthKeyNotFound(_AUTH_KEY_NOT_FOUND_MESSAGE)
-                if self._auth_key_gone.is_set()
-                else TimeoutError("Session stopped before an answer arrived")
-            )
-
-        self.results.clear()
+        if self._auth_key_gone.is_set():
+            self.results.fail_all(AuthKeyNotFound, message=_AUTH_KEY_NOT_FOUND_MESSAGE)
+        else:
+            self.results.fail_all(TimeoutError, message="Session stopped before an answer arrived")
 
         self.ping_task_event.set()
 
@@ -595,9 +588,7 @@ class Session:
                 if self.client is not None:
                     self._create_tracked_task(self.client.handle_updates(msg.body))
 
-            future = self.results.get(msg_id)
-            if future is not None and not future.done():
-                future.set_result(getattr(msg.body, "result", msg.body))
+            self.results.resolve(msg_id, answer=getattr(msg.body, "result", msg.body))
 
         # Acks never ride along with a query here, so they go out on their own: from here once
         #  `ACKS_THRESHOLD` are owed, and from `ping_worker` whatever a quiet session owes.
@@ -744,15 +735,12 @@ class Session:
         message = await self.msg_factory.create(data)
         msg_id = message.msg_id
 
-        loop = asyncio.get_running_loop()
-        future = loop.create_future() if wait_response else None
-        if future is not None:
-            self.results[msg_id] = future
+        future = self.results.add(msg_id) if wait_response else None
 
         log.debug("Sent: %s", message)
 
         try:
-            payload = await loop.run_in_executor(
+            payload = await asyncio.get_running_loop().run_in_executor(
                 self.connection.protocol.crypto_executor,
                 mtproto.pack,
                 message,
@@ -766,20 +754,10 @@ class Session:
             if future is None:
                 return None
 
-            try:
-                result = await asyncio.wait_for(future, timeout)
-            except asyncio.TimeoutError:
-                if future.cancelled():
-                    raise TimeoutError("Request timed out") from None
-                raise
+            result = await self.results.wait(future, timeout=timeout)
         finally:
-            self.results.pop(msg_id, None)
-            if future is not None and not future.cancelled():
-                if future.done():
-                    # Stop may have failed the future before send() itself failed.
-                    future.exception()
-                else:
-                    future.cancel()
+            if future is not None:
+                self.results.discard(msg_id, future=future)
 
         if isinstance(result, raw.types.RpcError):
             if isinstance(

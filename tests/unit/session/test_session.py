@@ -795,7 +795,7 @@ async def test_request_timeout_cancels_the_future() -> None:
 async def test_a_second_answer_to_the_same_request_is_ignored() -> None:
     session = _started_session()
     msg_id = await session.msg_factory.allocate_message_identity()
-    future = session.results[msg_id] = asyncio.get_running_loop().create_future()
+    future = session.results.add(msg_id)
 
     first, second = (
         raw.types.Pong(
@@ -851,6 +851,16 @@ async def test_stop_fails_the_request_still_waiting_for_its_answer() -> None:
         await asyncio.wait_for(sending, _NOT_DONE_TIMEOUT)
 
     assert session.results == {}
+
+
+async def test_stop_empties_the_pending_requests_before_any_waiter_runs() -> None:
+    session = _started_session()
+    future = session.results.add(await session.msg_factory.allocate_message_identity())
+
+    await session.stop()
+
+    assert session.results == {}
+    assert isinstance(future.exception(), TimeoutError)
 
 
 async def test_a_cancelled_request_leaves_no_waiter_behind() -> None:
@@ -1045,7 +1055,7 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     session = _started_session()
 
     ping_msg_id = await session.msg_factory.allocate_message_identity()
-    session.results[ping_msg_id] = asyncio.get_running_loop().create_future()
+    session.results.add(ping_msg_id)
 
     # Server identities are odd: 1 modulo 4 for an answer, 3 for anything else. The
     #  re-sent message keeps its older identity, which is below the one stored first.
@@ -1109,7 +1119,7 @@ async def test_a_bad_server_salt_still_resolves_the_call_that_waits_for_it() -> 
     session.salt = _STALE_SALT
 
     awaited_msg_id = await session.msg_factory.allocate_message_identity()
-    session.results[awaited_msg_id] = asyncio.get_running_loop().create_future()
+    session.results.add(awaited_msg_id)
 
     await session.handle_packet(
         await _bad_server_salt_packet(
