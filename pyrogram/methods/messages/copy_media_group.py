@@ -38,7 +38,7 @@ class CopyMediaGroup:
         chat_id: int | str,
         from_chat_id: int | str,
         message_id: int,
-        captions: list[str] | str | None = None,
+        captions: list[str | None] | str | None = None,
         has_spoilers: list[bool] | bool | None = None,
         disable_notification: bool | None = None,
         message_thread_id: int | None = None,
@@ -249,21 +249,31 @@ class CopyMediaGroup:
                     )
                 ),
             )
+
+            if isinstance(captions, str):
+                caption = captions if i == 0 else ""
+            elif isinstance(captions, list) and i < len(captions):
+                caption = captions[i]
+            else:
+                caption = None
+
+            if caption is None:
+                # The original caption is already parsed: its formatting is in `caption_entities`,
+                #  and markup characters left in the text are literal.
+                parsed_caption = await utils.parse_text_entities(
+                    self,
+                    message.caption or "",
+                    enums.ParseMode.DISABLED,
+                    message.caption_entities,
+                )
+            else:
+                parsed_caption = await self.parser.parse(caption)
+
             multi_media.append(
                 raw.types.InputSingleMedia(
                     media=media,
                     random_id=self.rnd_id(),
-                    **await self.parser.parse(
-                        captions[i]
-                        if isinstance(captions, list) and i < len(captions) and captions[i]
-                        else captions
-                        if isinstance(captions, str) and i == 0
-                        else message.caption
-                        if message.caption
-                        and message.caption != "None"
-                        and not type(captions) is str
-                        else ""
-                    ),
+                    **parsed_caption,
                 )
             )
 
