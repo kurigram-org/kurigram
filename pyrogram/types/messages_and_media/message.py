@@ -9460,7 +9460,7 @@ class Message(Object, Update):
     async def copy_media_group(
         self,
         chat_id: int | str,
-        captions: list[str] | str | None = None,
+        captions: list[str | None] | str | None = None,
         has_spoilers: list[bool] | bool | None = None,
         disable_notification: bool | None = None,
         message_thread_id: int | None = None,
