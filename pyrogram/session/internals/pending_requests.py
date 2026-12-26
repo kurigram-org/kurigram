@@ -97,7 +97,10 @@ class PendingRequests(Mapping[int, "asyncio.Future[Any]"]):
     ) -> None:
         self._futures.pop(msg_id, None)
 
+        # A caller cancelled before the request went out leaves its future pending.
+        if not future.done():
+            future.cancel()
         # Read so asyncio does not log "exception was never retrieved" for an error
         #  `fail_all` set while the send itself was failing.
-        if future.done() and not future.cancelled():
+        elif not future.cancelled():
             future.exception()
