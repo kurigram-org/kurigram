@@ -38,6 +38,7 @@ from pyrogram.errors import (
 )
 from pyrogram.parser import Parser
 
+from ..input_content.input_rich_message import _ReceivedRichMessage
 from ..object import Object
 from ..update import Update
 
@@ -9312,17 +9313,22 @@ class Message(Object, Update):
                 msg = "Rich messages cannot be copied with `schedule_date`"
                 raise ValueError(msg)
 
+            if paid_message_star_count is not None:
+                msg = "Rich messages cannot be copied with `paid_message_star_count`"
+                raise ValueError(msg)
+
             if reply_parameters is None and reply_to_message_id is not None:
                 reply_parameters = types.ReplyParameters(
                     message_id=reply_to_message_id,
                     chat_id=reply_to_chat_id,
                     quote=quote_text,
+                    quote_parse_mode=enums.ParseMode.DISABLED,
                     quote_entities=quote_entities,
                 )
 
             return await self._client.send_rich_message(
                 chat_id,
-                rich_message=types.InputRichMessage._from_received(self.rich_message),
+                rich_message=_ReceivedRichMessage(self.rich_message),
                 disable_notification=disable_notification,
                 message_thread_id=message_thread_id,
                 reply_parameters=reply_parameters,

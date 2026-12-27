@@ -20,32 +20,94 @@
 
 from __future__ import annotations as _annotations
 
+from io import BytesIO
+from typing import TYPE_CHECKING, Final
+
 import pyrogram
 from pyrogram import raw, types
 from pyrogram.raw.core import TLObject
 
 from ..object import Object
 
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
-def _collect_mentioned_user_ids(blocks: list[raw.base.PageBlock]) -> list[int]:
-    user_ids: list[int] = []
+
+# Telegram wraps these around text it detected by itself and refuses them in a message
+#  sent to it with `400 RICH_MESSAGE_RICH_TEXT_INVALID`, so a copy hands back their text.
+_DETECTED_TEXT: Final[tuple[type[TLObject], ...]] = (
+    raw.types.TextMention,
+    raw.types.TextHashtag,
+    raw.types.TextBotCommand,
+    raw.types.TextCashtag,
+    raw.types.TextAutoUrl,
+    raw.types.TextAutoEmail,
+    raw.types.TextAutoPhone,
+    raw.types.TextBankCard,
+    raw.types.TextTonAddress,
+)
+
+
+def _walk(blocks: list[raw.base.PageBlock]) -> Generator[TLObject]:
     stack: list[TLObject] = list(blocks)
 
     while stack:
         current = stack.pop()
-
-        if isinstance(current, raw.types.TextMentionName):
-            user_ids.append(current.user_id)
+        yield current
 
         for slot in current.__slots__:
             value = getattr(current, slot)
 
-            if isinstance(value, TLObject):
-                stack.append(value)
-            elif isinstance(value, list):
+            # A received `raw.core.List` is a `TLObject` too, with no slots of its own.
+            if isinstance(value, list):
                 stack.extend(item for item in value if isinstance(item, TLObject))
+            elif isinstance(value, TLObject):
+                stack.append(value)
+
+
+def _collect_mentioned_user_ids(blocks: list[raw.base.PageBlock]) -> list[int]:
+    user_ids = (
+        node.user_id for node in _walk(blocks) if isinstance(node, raw.types.TextMentionName)
+    )
 
     return list(dict.fromkeys(user_ids))
+
+
+def _input_geo_point(geo: raw.base.GeoPoint) -> raw.base.InputGeoPoint:
+    if isinstance(geo, raw.types.GeoPoint):
+        return raw.types.InputGeoPoint(
+            lat=geo.lat,
+            long=geo.long,
+            accuracy_radius=geo.accuracy_radius,
+        )
+
+    return raw.types.InputGeoPointEmpty()
+
+
+def _input_form(value: TLObject) -> TLObject:
+    """Rewrite a received object in place into the form Telegram takes in a message sent to it."""
+    while isinstance(value, _DETECTED_TEXT):
+        value = value.text
+
+    # Telegram refuses a received map with `400 RICH_MESSAGE_BLOCK_INVALID`.
+    if isinstance(value, raw.types.PageBlockMap):
+        value = raw.types.InputPageBlockMap(
+            geo=_input_geo_point(value.geo),
+            zoom=value.zoom,
+            w=value.w,
+            h=value.h,
+            caption=value.caption,
+        )
+
+    for slot in value.__slots__:
+        field = getattr(value, slot)
+
+        if isinstance(field, list):
+            field[:] = [_input_form(item) if isinstance(item, TLObject) else item for item in field]
+        elif isinstance(field, TLObject):
+            setattr(value, slot, _input_form(field))
+
+    return value
 
 
 class InputRichMessage(Object):
@@ -96,24 +158,6 @@ class InputRichMessage(Object):
         self.media = media
         self.is_rtl = is_rtl
         self.skip_entity_detection = skip_entity_detection
-        self._received: raw.types.RichMessage | None = None
-
-    @staticmethod
-    def _from_received(rich_message: types.RichMessage) -> InputRichMessage:
-        """Build the input that sends a received rich message again."""
-        if rich_message.raw is None:
-            msg = "Only a rich message received from Telegram can be sent again"
-            raise ValueError(msg)
-
-        # A partial message carries only its first blocks, so sending it would drop the rest.
-        if rich_message.is_partial:
-            msg = "A partial rich message cannot be sent again"
-            raise ValueError(msg)
-
-        input_rich_message = InputRichMessage(is_rtl=rich_message.is_rtl)
-        input_rich_message._received = rich_message.raw
-
-        return input_rich_message
 
     async def write(
         self,
@@ -121,12 +165,6 @@ class InputRichMessage(Object):
         client: pyrogram.Client,
         chat_id: int | str | None = None,
     ) -> raw.base.InputRichMessage:
-        if self._received is not None:
-            return await self._write_received(
-                received=self._received,
-                client=client,
-            )
-
         if self.blocks:
             return await self._write_blocks(
                 blocks=self.blocks,
@@ -194,39 +232,6 @@ class InputRichMessage(Object):
             ),
         )
 
-    async def _write_received(
-        self,
-        *,
-        received: raw.types.RichMessage,
-        client: pyrogram.Client,
-    ) -> raw.types.InputRichMessage:
-        return raw.types.InputRichMessage(
-            rtl=self.is_rtl,
-            blocks=received.blocks,
-            photos=[
-                raw.types.InputPhoto(
-                    id=photo.id,
-                    access_hash=photo.access_hash,
-                    file_reference=photo.file_reference,
-                )
-                for photo in received.photos
-            ]
-            or None,
-            documents=[
-                raw.types.InputDocument(
-                    id=document.id,
-                    access_hash=document.access_hash,
-                    file_reference=document.file_reference,
-                )
-                for document in received.documents
-            ]
-            or None,
-            users=await self._resolve_mentioned_users(
-                blocks=received.blocks,
-                client=client,
-            ),
-        )
-
     @staticmethod
     async def _resolve_mentioned_users(
         *,
@@ -244,3 +249,70 @@ class InputRichMessage(Object):
             )
 
         return users or None
+
+
+class _ReceivedRichMessage(InputRichMessage):
+    """A rich message received from Telegram, sent again as it is."""
+
+    def __init__(self, rich_message: types.RichMessage) -> None:
+        if rich_message.raw is None:
+            msg: str = "Only a rich message received from Telegram can be sent again"
+            raise ValueError(msg)
+
+        # Telegram documents no meaning for the `part` flag; the Bot API calls only a
+        #  streamed draft partial (https://core.telegram.org/bots/api#sendrichmessagedraft),
+        #  so a part is refused rather than sent as if it were whole.
+        if rich_message.is_partial:
+            msg: str = "A partial rich message cannot be sent again"
+            raise ValueError(msg)
+
+        # Read back from bytes rather than `copy.deepcopy`, which takes several frames per
+        #  level and hits the recursion limit on nesting the reader still handles.
+        received = TLObject.read(BytesIO(rich_message.raw.write()))
+        detected = any(isinstance(node, _DETECTED_TEXT) for node in _walk(received.blocks))
+        received.blocks[:] = [_input_form(block) for block in received.blocks]
+
+        # Detection runs again only where it ran for the original, so text the sender
+        #  kept plain, such as `example.com`, stays plain in the copy.
+        super().__init__(
+            is_rtl=rich_message.is_rtl,
+            skip_entity_detection=not detected,
+        )
+
+        self._received = received
+
+    async def write(
+        self,
+        *,
+        client: pyrogram.Client,
+        chat_id: int | str | None = None,  # noqa: ARG002 - part of the overridden signature
+    ) -> raw.types.InputRichMessage:
+        return raw.types.InputRichMessage(
+            rtl=self.is_rtl,
+            noautolink=self.skip_entity_detection,
+            blocks=self._received.blocks,
+            photos=[
+                raw.types.InputPhoto(
+                    id=photo.id,
+                    access_hash=photo.access_hash,
+                    file_reference=photo.file_reference,
+                )
+                for photo in self._received.photos
+                if isinstance(photo, raw.types.Photo)
+            ]
+            or None,
+            documents=[
+                raw.types.InputDocument(
+                    id=document.id,
+                    access_hash=document.access_hash,
+                    file_reference=document.file_reference,
+                )
+                for document in self._received.documents
+                if isinstance(document, raw.types.Document)
+            ]
+            or None,
+            users=await self._resolve_mentioned_users(
+                blocks=self._received.blocks,
+                client=client,
+            ),
+        )

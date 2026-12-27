@@ -21,15 +21,15 @@
 from __future__ import annotations as _annotations
 
 from datetime import datetime, timezone
-from typing import Final, TYPE_CHECKING
+from io import BytesIO
+from typing import Final
 
 import pytest
 
 from pyrogram import enums, raw, types
+from pyrogram.raw.core import TLObject
 from pyrogram.methods.messages.send_rich_message import SendRichMessage
-
-if TYPE_CHECKING:
-    from pyrogram.raw.core import TLObject
+from pyrogram.parser import Parser
 
 _TARGET_CHAT_ID: Final[int] = 7
 _MENTIONED_USER_ID: Final[int] = 42
@@ -40,6 +40,7 @@ class FakeClient(SendRichMessage):
 
     def __init__(self) -> None:
         self.captured_query: TLObject | None = None
+        self.parser = Parser(self)
 
     def rnd_id(self) -> int:
         return 1
@@ -72,9 +73,14 @@ def raw_rich_message(*, part: bool = False) -> raw.types.RichMessage:
     return raw.types.RichMessage(
         blocks=[
             raw.types.PageBlockParagraph(
-                text=raw.types.TextMentionName(
-                    text=raw.types.TextPlain(text="Hello"),
-                    user_id=_MENTIONED_USER_ID,
+                text=raw.types.TextConcat(
+                    texts=[
+                        raw.types.TextPlain(text="Hello "),
+                        raw.types.TextMentionName(
+                            text=raw.types.TextPlain(text="Pavel"),
+                            user_id=_MENTIONED_USER_ID,
+                        ),
+                    ],
                 ),
             ),
         ],
@@ -111,6 +117,9 @@ def received_message(
     rich_message: raw.types.RichMessage,
     reply_markup: types.InlineKeyboardMarkup | None = None,
 ) -> types.Message:
+    # Read back from bytes, since a received vector is a `raw.core.List`, not a plain `list`.
+    rich_message = TLObject.read(BytesIO(rich_message.write()))
+
     return types.Message(
         id=5,
         chat=types.Chat(
@@ -133,15 +142,20 @@ async def test_a_rich_message_is_copied_with_its_content() -> None:
     client = FakeClient()
     source = raw_rich_message()
 
-    await received_message(client, rich_message=source).copy(_TARGET_CHAT_ID)
+    message = received_message(client, rich_message=source)
+
+    await message.copy(_TARGET_CHAT_ID)
 
     query = client.captured_query
     assert isinstance(query, raw.functions.messages.SendMessage)
 
     sent = query.rich_message
     assert isinstance(sent, raw.types.InputRichMessage)
-    assert sent.blocks == source.blocks
+    # `repr`, since `TLObject.__eq__` reads no type.
+    assert repr(sent.blocks) == repr(message.rich_message.raw.blocks)
     assert sent.rtl
+    # Detecting links again would turn text the sender kept plain into links.
+    assert sent.noautolink
 
     assert sent.documents == [
         raw.types.InputDocument(
@@ -187,7 +201,7 @@ async def test_copy_hands_over_an_input_rich_message(monkeypatch: pytest.MonkeyP
     await received_message(client, rich_message=raw_rich_message()).copy(_TARGET_CHAT_ID)
 
     # `send_rich_message` takes input types only, so `copy` has to convert first.
-    assert [type(rich_message) for rich_message in sent] == [types.InputRichMessage]
+    assert [isinstance(rich_message, types.InputRichMessage) for rich_message in sent] == [True]
 
 
 @pytest.mark.asyncio
@@ -239,17 +253,41 @@ async def test_a_partial_rich_message_is_refused() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_schedule_date_is_refused_rather_than_dropped() -> None:
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        pytest.param(
+            {"schedule_date": datetime(2030, 1, 1, tzinfo=timezone.utc)},
+            id="schedule_date",
+        ),
+        pytest.param({"paid_message_star_count": 10}, id="paid_message_star_count"),
+    ],
+)
+async def test_an_option_a_rich_message_cannot_take_is_refused_rather_than_dropped(
+    arguments: dict[str, datetime | int],
+) -> None:
     client = FakeClient()
     message = received_message(client, rich_message=raw_rich_message())
 
-    with pytest.raises(ValueError, match="schedule_date"):
-        await message.copy(
-            _TARGET_CHAT_ID,
-            schedule_date=datetime(2030, 1, 1, tzinfo=timezone.utc),
-        )
+    with pytest.raises(ValueError, match=next(iter(arguments))):
+        await message.copy(_TARGET_CHAT_ID, **arguments)
 
     assert client.captured_query is None
+
+
+@pytest.mark.asyncio
+async def test_an_empty_photo_or_document_is_left_out() -> None:
+    client = FakeClient()
+    source = raw.types.RichMessage(
+        blocks=[raw.types.PageBlockParagraph(text=raw.types.TextPlain(text="Hello"))],
+        photos=[raw.types.PhotoEmpty(id=1)],
+        documents=[raw.types.DocumentEmpty(id=2)],
+    )
+
+    await received_message(client, rich_message=source).copy(_TARGET_CHAT_ID)
+
+    sent = client.captured_query.rich_message
+    assert (sent.photos, sent.documents) == (None, None)
 
 
 @pytest.mark.asyncio
@@ -306,3 +344,133 @@ async def test_a_rich_message_built_locally_is_refused() -> None:
         await message.copy(_TARGET_CHAT_ID)
 
     assert client.captured_query is None
+
+
+@pytest.mark.asyncio
+async def test_text_telegram_detected_is_sent_back_as_text() -> None:
+    client = FakeClient()
+    detected = raw.types.PageBlockParagraph(
+        text=raw.types.TextConcat(
+            texts=[
+                raw.types.TextPlain(text="see "),
+                raw.types.TextAutoUrl(text=raw.types.TextPlain(text="example.com")),
+                raw.types.TextBold(
+                    text=raw.types.TextMention(text=raw.types.TextPlain(text="@durov"))
+                ),
+            ],
+        ),
+    )
+
+    source = raw.types.RichMessage(
+        blocks=[detected],
+        photos=[],
+        documents=[],
+    )
+
+    message = received_message(client, rich_message=source)
+
+    await message.copy(_TARGET_CHAT_ID)
+
+    sent = client.captured_query.rich_message
+    # `repr`, since `TLObject.__eq__` reads no type, so `TextMention` equals `TextBold`.
+    assert repr(sent.blocks) == repr(
+        raw.core.List(
+            [
+                raw.types.PageBlockParagraph(
+                    text=raw.types.TextConcat(
+                        texts=raw.core.List(
+                            [
+                                raw.types.TextPlain(text="see "),
+                                raw.types.TextPlain(text="example.com"),
+                                raw.types.TextBold(text=raw.types.TextPlain(text="@durov")),
+                            ]
+                        ),
+                    ),
+                ),
+            ]
+        )
+    )
+    # Telegram detects the links again, as it did for the original.
+    assert not sent.noautolink
+    assert isinstance(message.rich_message.raw.blocks[0].text.texts[1], raw.types.TextAutoUrl)
+
+
+def received_map(*, caption: str) -> raw.types.PageBlockMap:
+    return raw.types.PageBlockMap(
+        geo=raw.types.GeoPoint(
+            long=30.52,
+            lat=50.45,
+            access_hash=1,
+        ),
+        zoom=12,
+        w=300,
+        h=200,
+        caption=raw.types.PageCaption(
+            text=raw.types.TextPlain(text=caption),
+            credit=raw.types.TextEmpty(),
+        ),
+    )
+
+
+def input_map(*, caption: str) -> raw.types.InputPageBlockMap:
+    return raw.types.InputPageBlockMap(
+        geo=raw.types.InputGeoPoint(
+            lat=50.45,
+            long=30.52,
+        ),
+        zoom=12,
+        w=300,
+        h=200,
+        caption=raw.types.PageCaption(
+            text=raw.types.TextPlain(text=caption),
+            credit=raw.types.TextEmpty(),
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_map_is_sent_back_in_its_input_form() -> None:
+    client = FakeClient()
+    source = raw.types.RichMessage(
+        blocks=[
+            received_map(caption="top"),
+            raw.types.PageBlockDetails(
+                blocks=[received_map(caption="nested")],
+                title=raw.types.TextPlain(text="more"),
+            ),
+        ],
+        photos=[],
+        documents=[],
+    )
+
+    await received_message(client, rich_message=source).copy(_TARGET_CHAT_ID)
+
+    sent = client.captured_query.rich_message
+    # Telegram refuses a received `PageBlockMap` with `400 RICH_MESSAGE_BLOCK_INVALID`.
+    assert repr(sent.blocks) == repr(
+        raw.core.List(
+            [
+                input_map(caption="top"),
+                raw.types.PageBlockDetails(
+                    blocks=raw.core.List([input_map(caption="nested")]),
+                    title=raw.types.TextPlain(text="more"),
+                    open=False,
+                ),
+            ]
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_quote_is_sent_as_written() -> None:
+    client = FakeClient()
+    message = received_message(client, rich_message=raw_rich_message())
+
+    await message.copy(
+        _TARGET_CHAT_ID,
+        reply_to_message_id=3,
+        quote_text="**Hello**",
+    )
+
+    reply_to = client.captured_query.reply_to
+    assert (reply_to.quote_text, reply_to.quote_entities) == ("**Hello**", None)
