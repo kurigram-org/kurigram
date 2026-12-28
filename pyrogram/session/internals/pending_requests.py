@@ -60,6 +60,17 @@ class PendingRequests(Mapping[int, "asyncio.Future[Any]"]):
         if future is not None and not future.done():
             future.set_result(answer)
 
+    def fail(
+        self,
+        msg_id: int,
+        *,
+        error: Exception,
+    ) -> None:
+        future = self._futures.get(msg_id)
+
+        if future is not None and not future.done():
+            future.set_exception(error)
+
     def fail_all(
         self,
         error_type: type[Exception],
