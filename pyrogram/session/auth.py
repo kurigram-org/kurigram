@@ -24,12 +24,14 @@ import asyncio
 import logging
 import time
 from hashlib import sha1
+from hmac import compare_digest
 from io import BytesIO
 from os import urandom
 from typing import TYPE_CHECKING
 
 import pyrogram
 from pyrogram import raw, utils
+from pyrogram.connection.connection import protocol_dc_id
 from pyrogram.crypto import aes, prime, rsa
 from pyrogram.errors import SecurityCheckMismatch
 from pyrogram.raw.core import Int, Long, TLObject
@@ -42,11 +44,21 @@ log = logging.getLogger(__name__)
 
 class Auth:
     MAX_RETRIES = 5
+    MAX_DH_RETRIES = 3
 
     def __init__(
-        self, client: pyrogram.Client, dc_id: int, server_address: str, port: int, test_mode: bool
+        self,
+        client: pyrogram.Client,
+        dc_id: int,
+        server_address: str,
+        port: int,
+        test_mode: bool,
+        *,
+        is_cdn: bool = False,
     ):
         self.client = client
+        self._is_cdn = is_cdn
+        self.server_salt = 0
         self.dc_id = dc_id
         self.server_address = server_address
         self.port = port
@@ -58,14 +70,22 @@ class Auth:
 
         self.connection: Connection | None = None
 
+    def _pick_fingerprint(self, offered: list[int]) -> int | None:
+        if not self._is_cdn:
+            return rsa.TEST_FINGERPRINT if self.test_mode else rsa.MAIN_FINGERPRINT
+
+        # A CDN DC offers its own keys, not the main one. Without a CDN entry in the
+        #  config, `get_dc_option` falls back to a media DC, which offers the main key.
+        #  https://core.telegram.org/cdn
+        return next(
+            (fingerprint for fingerprint in offered if fingerprint in rsa.server_public_keys),
+            None,
+        )
+
     @staticmethod
     def pack(data: TLObject, server_time: float) -> bytes:
-        return (
-            bytes(8)
-            + Long(int(server_time * (2**32)) & ~0b11)
-            + Int(len(data.write()))
-            + data.write()
-        )
+        body = data.write()
+        return bytes(8) + Long(int(server_time * (2**32)) & ~0b11) + Int(len(body)) + body
 
     @staticmethod
     def unpack(b: BytesIO):
@@ -78,6 +98,100 @@ class Auth:
         response = BytesIO(await self.connection.recv())
 
         return self.unpack(response)
+
+    @staticmethod
+    def _check_nonce_hash(received: int, data: bytes) -> None:
+        expected = sha1(data).digest()[-16:]
+        SecurityCheckMismatch.check(
+            compare_digest(received.to_bytes(16, "little", signed=True), expected),
+            "new_nonce_hash",
+        )
+
+    @staticmethod
+    def _read_dh_answer(
+        answer: bytes, nonce: int, server_nonce: int
+    ) -> raw.types.ServerDHInnerData:
+        # https://core.telegram.org/mtproto/security_guidelines#checking-sha1-hash-values
+        stream = BytesIO(answer)
+        digest = stream.read(20)
+        SecurityCheckMismatch.check(
+            Int.read(stream, signed=False) == raw.types.ServerDHInnerData.ID,
+            "Unexpected ServerDHInnerData constructor",
+        )
+        inner = raw.types.ServerDHInnerData.read(stream)
+        end = stream.tell()
+        # TL readers can return a value even when the last field was truncated.
+        SecurityCheckMismatch.check(answer[20:end] == inner.write(), "ServerDHInnerData encoding")
+        SecurityCheckMismatch.check(len(answer) - end < 16, "ServerDHInnerData padding")
+        SecurityCheckMismatch.check(
+            compare_digest(digest, sha1(answer[20:end]).digest()), "ServerDHInnerData SHA1"
+        )
+        SecurityCheckMismatch.check(inner.nonce == nonce, "ServerDHInnerData nonce")
+        SecurityCheckMismatch.check(
+            inner.server_nonce == server_nonce, "ServerDHInnerData server_nonce"
+        )
+        return inner
+
+    async def _finish_dh(
+        self,
+        nonce: int,
+        server_nonce: int,
+        new_nonce: bytes,
+        g: int,
+        g_a: int,
+        dh_prime: int,
+        tmp_aes_key: bytes,
+        tmp_aes_iv: bytes,
+    ) -> bytes:
+        # https://core.telegram.org/mtproto/auth_key (steps 7 to 9)
+        retry_id = 0
+        for _ in range(self.MAX_DH_RETRIES + 1):
+            b = int.from_bytes(urandom(256), "big")
+            g_b = pow(g, b, dh_prime)
+            SecurityCheckMismatch.check(
+                2 ** (2048 - 64) < g_b < dh_prime - 2 ** (2048 - 64),
+                "2 ** (2048 - 64) < g_b < dh_prime - 2 ** (2048 - 64)",
+            )
+            data = raw.types.ClientDHInnerData(
+                nonce=nonce,
+                server_nonce=server_nonce,
+                retry_id=retry_id,
+                g_b=g_b.to_bytes(256, "big"),
+            ).write()
+            payload = sha1(data).digest() + data
+            encrypted_data = aes.ige256_encrypt(
+                payload + urandom(-len(payload) % 16), tmp_aes_key, tmp_aes_iv
+            )
+            response = await self.invoke(
+                raw.functions.SetClientDHParams(
+                    nonce=nonce, server_nonce=server_nonce, encrypted_data=encrypted_data
+                )
+            )
+            if isinstance(response, raw.types.DhGenOk):
+                tag, confirmation = b"\x01", response.new_nonce_hash1
+            elif isinstance(response, raw.types.DhGenRetry):
+                tag, confirmation = b"\x02", response.new_nonce_hash2
+            elif isinstance(response, raw.types.DhGenFail):
+                tag, confirmation = b"\x03", response.new_nonce_hash3
+            else:
+                raise SecurityCheckMismatch("Unexpected SetClientDHParams response")
+
+            SecurityCheckMismatch.check(response.nonce == nonce, "SetClientDHParams nonce")
+            SecurityCheckMismatch.check(
+                response.server_nonce == server_nonce, "SetClientDHParams server_nonce"
+            )
+            auth_key = pow(g_a, b, dh_prime).to_bytes(256, "big")
+            aux_hash = sha1(auth_key).digest()[:8]
+            self._check_nonce_hash(confirmation, new_nonce + tag + aux_hash)
+
+            if isinstance(response, raw.types.DhGenOk):
+                return auth_key
+            if isinstance(response, raw.types.DhGenFail):
+                raise ConnectionError("Server rejected the auth key (DhGenFail)")
+
+            retry_id = int.from_bytes(aux_hash, "little", signed=True)
+
+        raise ConnectionError("DhGenRetry limit exceeded")
 
     async def create(self):
         """
@@ -108,20 +222,24 @@ class Auth:
                 nonce = int.from_bytes(urandom(16), "little", signed=True)
                 log.debug("Send req_pq: %s", nonce)
                 res_pq = await self.invoke(raw.functions.ReqPqMulti(nonce=nonce))
+
+                if not isinstance(res_pq, raw.types.ResPQ):
+                    raise SecurityCheckMismatch("Unexpected ReqPqMulti response")
+
+                SecurityCheckMismatch.check(res_pq.nonce == nonce, "ReqPqMulti nonce")
                 log.debug("Got ResPq: %s", res_pq.server_nonce)
                 log.debug(
                     "Server public key fingerprints: %s", res_pq.server_public_key_fingerprints
                 )
 
-                for i in res_pq.server_public_key_fingerprints:
-                    if i in rsa.server_public_keys:
-                        log.debug("Using fingerprint: %s", i)
-                        public_key_fingerprint = i
-                        break
-                    else:
-                        log.debug("Fingerprint unknown: %s", i)
-                else:
-                    raise Exception("Public key not found")
+                public_key_fingerprint = self._pick_fingerprint(
+                    res_pq.server_public_key_fingerprints,
+                )
+
+                SecurityCheckMismatch.check(
+                    public_key_fingerprint in res_pq.server_public_key_fingerprints,
+                    "Server did not offer the expected RSA key fingerprint",
+                )
 
                 # Step 3
                 pq = int.from_bytes(res_pq.pq, "big")
@@ -135,23 +253,26 @@ class Auth:
                 server_nonce = res_pq.server_nonce
                 new_nonce = int.from_bytes(urandom(32), "little", signed=True)
 
-                data = raw.types.PQInnerData(
+                data = raw.types.PQInnerDataDc(
                     pq=res_pq.pq,
                     p=p.to_bytes(4, "big"),
                     q=q.to_bytes(4, "big"),
                     nonce=nonce,
                     server_nonce=server_nonce,
                     new_nonce=new_nonce,
+                    dc=protocol_dc_id(
+                        self.dc_id,
+                        test_mode=self.test_mode,
+                        media=False,
+                    ),
                 ).write()
 
-                sha = sha1(data).digest()
-                padding = urandom(-(len(data) + len(sha)) % 255)
-                data_with_hash = sha + data + padding
-                encrypted_data = rsa.encrypt(data_with_hash, public_key_fingerprint)
+                encrypted_data = rsa.encrypt_padded(
+                    data,
+                    fingerprint=public_key_fingerprint,
+                )
 
-                log.debug("Done encrypt data with RSA")
-
-                # Step 5. TODO: Handle "server_DH_params_fail". Code assumes response is ok
+                # Step 5
                 log.debug("Send req_DH_params")
                 server_dh_params = await self.invoke(
                     raw.functions.ReqDHParams(
@@ -164,30 +285,39 @@ class Auth:
                     )
                 )
 
-                encrypted_answer = server_dh_params.encrypted_answer
-
-                server_nonce = server_nonce.to_bytes(16, "little", signed=True)
+                if not isinstance(
+                    server_dh_params, (raw.types.ServerDHParamsOk, raw.types.ServerDHParamsFail)
+                ):
+                    raise SecurityCheckMismatch("Unexpected ReqDHParams response")
+                SecurityCheckMismatch.check(nonce == server_dh_params.nonce, "ReqDHParams nonce")
+                SecurityCheckMismatch.check(
+                    server_nonce == server_dh_params.server_nonce, "ReqDHParams server_nonce"
+                )
                 new_nonce = new_nonce.to_bytes(32, "little", signed=True)
+                if isinstance(server_dh_params, raw.types.ServerDHParamsFail):
+                    self._check_nonce_hash(server_dh_params.new_nonce_hash, new_nonce)
+                    raise ConnectionError("Server rejected DH parameters (ServerDHParamsFail)")
+
+                encrypted_answer = server_dh_params.encrypted_answer
+                SecurityCheckMismatch.check(
+                    len(encrypted_answer) > 0 and len(encrypted_answer) % 16 == 0,
+                    "ServerDHParamsOk encrypted_answer length",
+                )
+                server_nonce_bytes = server_nonce.to_bytes(16, "little", signed=True)
 
                 tmp_aes_key = (
-                    sha1(new_nonce + server_nonce).digest()
-                    + sha1(server_nonce + new_nonce).digest()[:12]
+                    sha1(new_nonce + server_nonce_bytes).digest()
+                    + sha1(server_nonce_bytes + new_nonce).digest()[:12]
                 )
 
                 tmp_aes_iv = (
-                    sha1(server_nonce + new_nonce).digest()[12:]
+                    sha1(server_nonce_bytes + new_nonce).digest()[12:]
                     + sha1(new_nonce + new_nonce).digest()
                     + new_nonce[:4]
                 )
 
-                server_nonce = int.from_bytes(server_nonce, "little", signed=True)
-
                 answer_with_hash = aes.ige256_decrypt(encrypted_answer, tmp_aes_key, tmp_aes_iv)
-                answer = answer_with_hash[20:]
-
-                server_dh_inner_data = TLObject.read(BytesIO(answer))
-
-                log.debug("Done decrypting answer")
+                server_dh_inner_data = self._read_dh_answer(answer_with_hash, nonce, server_nonce)
 
                 dh_prime = int.from_bytes(server_dh_inner_data.dh_prime, "big")
                 delta_time = server_dh_inner_data.server_time - time.time()
@@ -196,103 +326,31 @@ class Auth:
 
                 # Step 6
                 g = server_dh_inner_data.g
-                b = int.from_bytes(urandom(256), "big")
-                g_b = pow(g, b, dh_prime).to_bytes(256, "big")
-
-                retry_id = 0
-
-                data = raw.types.ClientDHInnerData(
-                    nonce=nonce, server_nonce=server_nonce, retry_id=retry_id, g_b=g_b
-                ).write()
-
-                sha = sha1(data).digest()
-                padding = urandom(-(len(data) + len(sha)) % 16)
-                data_with_hash = sha + data + padding
-                encrypted_data = aes.ige256_encrypt(data_with_hash, tmp_aes_key, tmp_aes_iv)
-
-                log.debug("Send set_client_DH_params")
-                set_client_dh_params_answer = await self.invoke(
-                    raw.functions.SetClientDHParams(
-                        nonce=nonce, server_nonce=server_nonce, encrypted_data=encrypted_data
-                    )
-                )
-
-                # TODO: Handle "auth_key_aux_hash" if the previous step fails
-
-                # Step 7; Step 8
                 g_a = int.from_bytes(server_dh_inner_data.g_a, "big")
-                auth_key = pow(g_a, b, dh_prime).to_bytes(256, "big")
-                server_nonce = server_nonce.to_bytes(16, "little", signed=True)
-
-                # TODO: Handle errors
-
-                #######################
-                # Security checks
-                #######################
-
                 SecurityCheckMismatch.check(
                     dh_prime == prime.CURRENT_DH_PRIME, "dh_prime == prime.CURRENT_DH_PRIME"
                 )
                 log.debug("DH parameters check: OK")
 
                 # https://core.telegram.org/mtproto/security_guidelines#g-a-and-g-b-validation
-                g_b = int.from_bytes(g_b, "big")
                 SecurityCheckMismatch.check(1 < g < dh_prime - 1, "1 < g < dh_prime - 1")
                 SecurityCheckMismatch.check(1 < g_a < dh_prime - 1, "1 < g_a < dh_prime - 1")
-                SecurityCheckMismatch.check(1 < g_b < dh_prime - 1, "1 < g_b < dh_prime - 1")
                 SecurityCheckMismatch.check(
                     2 ** (2048 - 64) < g_a < dh_prime - 2 ** (2048 - 64),
                     "2 ** (2048 - 64) < g_a < dh_prime - 2 ** (2048 - 64)",
                 )
-                SecurityCheckMismatch.check(
-                    2 ** (2048 - 64) < g_b < dh_prime - 2 ** (2048 - 64),
-                    "2 ** (2048 - 64) < g_b < dh_prime - 2 ** (2048 - 64)",
-                )
-                log.debug("g_a and g_b validation: OK")
+                log.debug("g_a validation: OK")
 
-                # https://core.telegram.org/mtproto/security_guidelines#checking-sha1-hash-values
-                answer = server_dh_inner_data.write()  # Call .write() to remove padding
-                SecurityCheckMismatch.check(
-                    answer_with_hash[:20] == sha1(answer).digest(),
-                    "answer_with_hash[:20] == sha1(answer).digest()",
+                auth_key = await self._finish_dh(
+                    nonce, server_nonce, new_nonce, g, g_a, dh_prime, tmp_aes_key, tmp_aes_iv
                 )
-                log.debug("SHA1 hash values check: OK")
-
-                # https://core.telegram.org/mtproto/security_guidelines#checking-nonce-server-nonce-and-new-nonce-fields
-                # 1st message
-                SecurityCheckMismatch.check(nonce == res_pq.nonce, "nonce == res_pq.nonce")
-                # 2nd message
-                server_nonce = int.from_bytes(server_nonce, "little", signed=True)
-                SecurityCheckMismatch.check(
-                    nonce == server_dh_params.nonce, "nonce == server_dh_params.nonce"
+                self.server_salt = int.from_bytes(
+                    utils.xor(new_nonce[:8], server_nonce_bytes[:8]), "little", signed=True
                 )
-                SecurityCheckMismatch.check(
-                    server_nonce == server_dh_params.server_nonce,
-                    "server_nonce == server_dh_params.server_nonce",
-                )
-                # 3rd message
-                SecurityCheckMismatch.check(
-                    nonce == set_client_dh_params_answer.nonce,
-                    "nonce == set_client_dh_params_answer.nonce",
-                )
-                SecurityCheckMismatch.check(
-                    server_nonce == set_client_dh_params_answer.server_nonce,
-                    "server_nonce == set_client_dh_params_answer.server_nonce",
-                )
-                server_nonce = server_nonce.to_bytes(16, "little", signed=True)
-                log.debug("Nonce fields check: OK")
-
-                # Step 9
-                server_salt = utils.xor(new_nonce[:8], server_nonce[:8])
-
-                log.debug("Server salt: %s", int.from_bytes(server_salt, "little"))
-
-                log.info(
-                    "Done auth key exchange: %s", set_client_dh_params_answer.__class__.__name__
-                )
-            except ConnectionError as e:
-                log.info("Unable to connect due to network issues.")
-                raise e
+                self.client._server_time_offset = delta_time
+                log.info("Done auth key exchange: DhGenOk")
+            except (ConnectionError, SecurityCheckMismatch):
+                raise
             except Exception as e:
                 log.info("Retrying due to %s: %s", type(e).__name__, e)
 

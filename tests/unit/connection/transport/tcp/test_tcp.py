@@ -25,6 +25,7 @@ import hashlib
 import hmac
 import time
 from typing import Final, NamedTuple, NoReturn
+from unittest.mock import AsyncMock, call
 
 import pytest
 
@@ -77,6 +78,31 @@ _TIMESTAMP_SIZE: Final[int] = 4
 
 # The intermediate framing opens with a little-endian length.
 _LENGTH_PREFIX_SIZE: Final[int] = 4
+
+
+async def test_recv_reads_only_the_remaining_bytes() -> None:
+    transport = TCP()
+    reader = AsyncMock(spec=asyncio.StreamReader)
+    transport.reader = reader
+    following = b"next"
+    reader.read.side_effect = [b"a", b"bc", b"def", following]
+
+    assert await transport.recv(0) == b""
+    packet = await transport.recv(6)
+    assert type(packet) is bytes
+    assert packet == b"abcdef"
+    assert await transport.recv(4) is following
+    assert reader.read.await_args_list == [call(6), call(5), call(3), call(4)]
+
+
+@pytest.mark.parametrize("end", [b"", OSError(), asyncio.TimeoutError()])
+async def test_recv_discards_incomplete_packets(end: bytes | Exception) -> None:
+    transport = TCP()
+    reader = AsyncMock(spec=asyncio.StreamReader)
+    transport.reader = reader
+    reader.read.side_effect = [b"abc", end]
+
+    assert await transport.recv(4) is None
 
 
 def _web_proxy(secret_hex: str = PLAIN_SECRET_HEX) -> WebProxy:

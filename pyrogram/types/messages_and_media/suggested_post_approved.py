@@ -83,7 +83,7 @@ class SuggestedPostApproved(Object):
         if isinstance(message.reply_to, raw.types.MessageReplyHeader):
             suggested_post_message_id = message.reply_to.reply_to_msg_id
 
-            if client.fetch_replies:
+            if client.fetch_replies and suggested_post_message_id is not None:
                 try:
                     suggested_post_message = await client.get_messages(
                         chat_id=chat_id, message_ids=suggested_post_message_id

@@ -21,6 +21,7 @@
 from .block_list import BlockList
 from .business_schedule import BusinessSchedule
 from .button_style import ButtonStyle
+from .callback_query_mode import CallbackQueryMode
 from .chat_action import ChatAction
 from .chat_event_action_type import ChatEventActionType
 from .chat_join_request_query_result import ChatJoinRequestQueryResult
@@ -69,6 +70,7 @@ __all__ = [
     "StickerFormat",
     "BusinessSchedule",
     "ButtonStyle",
+    "CallbackQueryMode",
     "ChatAction",
     "ChatEventActionType",
     "ChatJoinRequestQueryResult",

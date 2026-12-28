@@ -86,6 +86,6 @@ class RequestCallbackAnswer:
                 data=data,
                 password=password,
             ),
-            retries=1,
+            retries=0,
             timeout=timeout,
         )

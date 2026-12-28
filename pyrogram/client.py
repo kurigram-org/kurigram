@@ -39,20 +39,23 @@ from importlib import import_module
 from io import BytesIO
 from mimetypes import MimeTypes
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, BinaryIO
 
 import pyrogram
 from pyrogram import __license__, __version__, enums, raw, utils
 from pyrogram.connection.proxy import ProxyDict, normalize_proxy
-from pyrogram.crypto import aes
+from pyrogram.crypto import aes, rsa
 from pyrogram.errors import (
     AuthBytesInvalid,
     AuthTokenExpired,
     BadRequest,
     CDNFileHashMismatch,
     ChannelPrivate,
+    FileTokenInvalid,
+    IncompleteDownload,
     PersistentTimestampInvalid,
     PersistentTimestampOutdated,
+    RequestTokenInvalid,
     SessionPasswordNeeded,
     Unauthorized,
     VolumeLocNotFound,
@@ -79,6 +82,46 @@ if TYPE_CHECKING:
     from pyrogram.connection import Proxy
 
 log = logging.getLogger(__name__)
+
+
+async def _check_cdn_chunk(
+    session: Session,
+    *,
+    file_token: bytes,
+    file_hashes: dict[int, raw.types.FileHash],
+    offset: int,
+    chunk: bytes,
+) -> None:
+    """Check every hashed part of a decrypted CDN chunk, asking the file's DC for a missing hash.
+
+    https://core.telegram.org/cdn#verifying-files
+    """
+    part_offset = offset
+
+    while part_offset < offset + len(chunk):
+        if part_offset not in file_hashes:
+            answer = await session.invoke(
+                raw.functions.upload.GetCdnFileHashes(
+                    file_token=file_token,
+                    offset=part_offset,
+                )
+            )
+
+            file_hashes.update((file_hash.offset, file_hash) for file_hash in answer)
+
+        file_hash = file_hashes.get(part_offset)
+
+        if file_hash is None or file_hash.limit <= 0:
+            msg = f"Check failed: the file's DC has no hash for the CDN part at {part_offset}"
+            raise CDNFileHashMismatch(msg)
+
+        part = chunk[part_offset - offset : part_offset - offset + file_hash.limit]
+        CDNFileHashMismatch.check(
+            file_hash.hash == sha256(part).digest(),
+            "file_hash.hash == sha256(part).digest()",
+        )
+
+        part_offset += file_hash.limit
 
 
 def _plugin_handlers(target: Any) -> Sequence[tuple[Handler, int]] | None:
@@ -223,7 +266,8 @@ class Client(Methods):
             Defaults to False (normal session).
 
         retries (``int``, *optional*):
-            Set the maximum number of retries for TCP requests. Useful for when the connection is lost for few minutes.
+            Maximum number of retries after the initial RPC attempt.
+            Pass 0 to disable retries.
             Defaults to Session.MAX_RETRIES.
 
         timeout (``float``, *optional*):
@@ -1060,7 +1104,8 @@ class Client(Methods):
         elif isinstance(updates, raw.types.UpdatesTooLong):
             log.info(updates)
 
-    async def load_session(self):
+    async def load_session(self) -> int:
+        """Load storage and return the initial salt if a new key was negotiated."""
         await self.storage.open()
 
         session_empty = any(
@@ -1097,17 +1142,17 @@ class Client(Methods):
             await self.storage.date(0)
 
             await self.storage.test_mode(self.test_mode)
-            await self.storage.auth_key(
-                await Auth(
-                    self,
-                    await self.storage.dc_id(),
-                    await self.storage.server_address(),
-                    await self.storage.port(),
-                    await self.storage.test_mode(),
-                ).create()
+            auth = Auth(
+                self,
+                await self.storage.dc_id(),
+                await self.storage.server_address(),
+                await self.storage.port(),
+                await self.storage.test_mode(),
             )
+            await self.storage.auth_key(await auth.create())
             await self.storage.user_id(None)
             await self.storage.is_bot(None)
+            return auth.server_salt
         else:
             # Needed for migration from storage v2 to v3
             if not await self.storage.api_id():
@@ -1129,6 +1174,8 @@ class Client(Methods):
                                 break
                         except Exception as e:
                             print(e)
+
+        return 0
 
     def load_plugins(self):
         if self.plugins:
@@ -1326,6 +1373,7 @@ class Client(Methods):
             os.path.abspath(re.sub("\\\\", "/", os.path.join(directory, file_name))) + ".temp"
         )
         file = BytesIO() if in_memory else open(temp_file_path, "wb")
+        received: int = 0
 
         try:
             async with aclosing(
@@ -1333,6 +1381,13 @@ class Client(Methods):
             ) as chunks:
                 async for chunk in chunks:
                     file.write(chunk)
+                    received += len(chunk)
+
+            # `file_size` is 0 when the size is unknown, as for a bare file id string. A
+            #  known one catches every way the chunk loop can end early, not only the
+            #  ones `get_file()` already raises on.
+            if received < file_size:
+                raise IncompleteDownload(received, file_size)
         except BaseException as e:
             if not in_memory:
                 file.close()
@@ -1418,19 +1473,118 @@ class Client(Methods):
             try:
                 session = await self.get_session(dc_id, is_media=True)
 
-                async def fetch_part(part_offset: int):
+                async def fetch_part(
+                    part_offset: int,
+                    *,
+                    cdn_supported: bool = False,
+                ) -> raw.base.upload.File:
                     return await session.invoke(
                         raw.functions.upload.GetFile(
-                            location=location, offset=part_offset, limit=chunk_size
+                            location=location,
+                            offset=part_offset,
+                            limit=chunk_size,
+                            cdn_supported=cdn_supported,
                         ),
                         sleep_threshold=30,
                     )
 
-                r = await fetch_part(offset_bytes)
+                # Only the first request asks for a CDN: the later ones run ahead in
+                #  parallel and have no code path for a redirect. TDLib asks on every part.
+                #  https://github.com/tdlib/td/blob/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/telegram/files/FileDownloader.cpp#L158-L163
+                r = await fetch_part(offset_bytes, cdn_supported=True)
+
+                if isinstance(r, raw.types.upload.FileCdnRedirect):
+                    cdn_session = await self.get_session(
+                        r.dc_id,
+                        is_cdn=True,
+                        temporary=True,
+                    )
+
+                    file_hashes = {file_hash.offset: file_hash for file_hash in r.file_hashes}
+
+                    try:
+                        while True:
+                            try:
+                                r2 = await cdn_session.invoke(
+                                    raw.functions.upload.GetCdnFile(
+                                        file_token=r.file_token,
+                                        offset=offset_bytes,
+                                        limit=chunk_size,
+                                    )
+                                )
+
+                                if isinstance(r2, raw.types.upload.CdnFileReuploadNeeded):
+                                    reuploaded = await session.invoke(
+                                        raw.functions.upload.ReuploadCdnFile(
+                                            file_token=r.file_token,
+                                            request_token=r2.request_token,
+                                        )
+                                    )
+
+                                    file_hashes.update(
+                                        (file_hash.offset, file_hash) for file_hash in reuploaded
+                                    )
+
+                                    continue
+
+                                chunk = r2.bytes
+
+                                # https://core.telegram.org/cdn#decrypting-files
+                                decrypted_chunk = await asyncio.get_running_loop().run_in_executor(
+                                    self.executor,
+                                    aes.ctr256_decrypt,
+                                    chunk,
+                                    r.encryption_key,
+                                    bytearray(
+                                        r.encryption_iv[:-4]
+                                        + (offset_bytes // 16).to_bytes(4, "big")
+                                    ),
+                                )
+
+                                await _check_cdn_chunk(
+                                    session,
+                                    file_token=r.file_token,
+                                    file_hashes=file_hashes,
+                                    offset=offset_bytes,
+                                    chunk=decrypted_chunk,
+                                )
+                            except VolumeLocNotFound:
+                                break
+                            except (FileTokenInvalid, RequestTokenInvalid):
+                                # A token expired: the rest of the file comes from its own DC.
+                                #  https://core.telegram.org/cdn#possible-errors-and-their-meanings
+                                r = await fetch_part(offset_bytes)
+                                break
+
+                            yield decrypted_chunk
+
+                            current += 1
+                            offset_bytes += chunk_size
+
+                            if progress:
+                                func = functools.partial(
+                                    progress,
+                                    min(offset_bytes, file_size)
+                                    if file_size != 0
+                                    else offset_bytes,
+                                    file_size,
+                                    *progress_args,
+                                )
+
+                                if inspect.iscoroutinefunction(progress):
+                                    await func()
+                                else:
+                                    loop = asyncio.get_running_loop()
+                                    await loop.run_in_executor(self.executor, func)
+
+                            if len(chunk) < chunk_size or current >= total:
+                                break
+                    finally:
+                        await cdn_session.stop()
 
                 if isinstance(r, raw.types.upload.File):
                     # Keep eight requests at most, and deliver their results in offset order.
-                    prefetch_end = offset_bytes + total * chunk_size
+                    prefetch_end: int = offset_bytes + (total - current) * chunk_size
                     if file_size:
                         prefetch_end = min(prefetch_end, file_size)
                     next_offset = offset_bytes + chunk_size
@@ -1483,96 +1637,21 @@ class Client(Methods):
                                 task.cancel()
                             await asyncio.gather(*pending, return_exceptions=True)
 
-                elif isinstance(r, raw.types.upload.FileCdnRedirect):
-                    cdn_session = await self.get_session(dc_id, is_cdn=True, temporary=True)
-
-                    try:
-                        while True:
-                            r2 = await cdn_session.invoke(
-                                raw.functions.upload.GetCdnFile(
-                                    file_token=r.file_token, offset=offset_bytes, limit=chunk_size
-                                )
-                            )
-
-                            if isinstance(r2, raw.types.upload.CdnFileReuploadNeeded):
-                                try:
-                                    await session.invoke(
-                                        raw.functions.upload.ReuploadCdnFile(
-                                            file_token=r.file_token, request_token=r2.request_token
-                                        )
-                                    )
-                                except VolumeLocNotFound:
-                                    break
-                                else:
-                                    continue
-
-                            chunk = r2.bytes
-
-                            # https://core.telegram.org/cdn#decrypting-files
-                            decrypted_chunk = await asyncio.get_running_loop().run_in_executor(
-                                self.executor,
-                                aes.ctr256_decrypt,
-                                chunk,
-                                r.encryption_key,
-                                bytearray(
-                                    r.encryption_iv[:-4] + (offset_bytes // 16).to_bytes(4, "big")
-                                ),
-                            )
-
-                            hashes = await session.invoke(
-                                raw.functions.upload.GetCdnFileHashes(
-                                    file_token=r.file_token, offset=offset_bytes
-                                )
-                            )
-
-                            # https://core.telegram.org/cdn#verifying-files
-                            def _check_all_hashes(
-                                hashes: list[raw.base.FileHash],
-                                decrypted_chunk: bytes,
-                            ) -> None:
-                                for i, h in enumerate(hashes):
-                                    cdn_chunk = decrypted_chunk[h.limit * i : h.limit * (i + 1)]
-                                    CDNFileHashMismatch.check(
-                                        h.hash == sha256(cdn_chunk).digest(),
-                                        "h.hash == sha256(cdn_chunk).digest()",
-                                    )
-
-                            await asyncio.get_running_loop().run_in_executor(
-                                self.executor,
-                                _check_all_hashes,
-                                hashes,
-                                decrypted_chunk,
-                            )
-
-                            yield decrypted_chunk
-
-                            current += 1
-                            offset_bytes += chunk_size
-
-                            if progress:
-                                func = functools.partial(
-                                    progress,
-                                    min(offset_bytes, file_size)
-                                    if file_size != 0
-                                    else offset_bytes,
-                                    file_size,
-                                    *progress_args,
-                                )
-
-                                if inspect.iscoroutinefunction(progress):
-                                    await func()
-                                else:
-                                    loop = asyncio.get_running_loop()
-                                    await loop.run_in_executor(self.executor, func)
-
-                            if len(chunk) < chunk_size or current >= total:
-                                break
-                    except Exception as e:
-                        raise e
-                    finally:
-                        await cdn_session.stop()
             except Exception as e:
                 raise e
+
+    async def load_cdn_public_keys(self) -> None:
+        """Add the CDN keys `help.getCdnConfig` lists to the RSA key table.
+
+        A CDN DC creates its auth key with one of these keys, and Telegram may add or
+        replace them at any time, so every CDN session asks again: one request beside
+        the key exchange the session runs anyway. https://core.telegram.org/cdn
+        """
+        cdn_config = await self.invoke(raw.functions.help.GetCdnConfig())
+
+        for cdn_public_key in cdn_config.public_keys:
+            public_key = rsa.public_key_from_pem(cdn_public_key.public_key)
+            rsa.server_public_keys[public_key.fingerprint] = public_key
 
     async def get_session(
         self,
@@ -1584,6 +1663,7 @@ class Client(Methods):
         server_address: str | None = None,
         port: int | None = None,
         temporary: bool = False,
+        initial_salt: int = 0,
     ) -> Session:
         """Get existing session or create a new one.
 
@@ -1615,6 +1695,9 @@ class Client(Methods):
             temporary (``bool``, *optional*):
                 Create temporary session instead of getting from storage.
                 Used only when uploading/downloading and don't forget to stop it.
+
+            initial_salt (``int``, *optional*):
+                Server salt negotiated with the newly stored authorization key.
         """
         if not dc_id:
             dc_id = await self.storage.dc_id()
@@ -1658,10 +1741,20 @@ class Client(Methods):
         if is_media:
             auth_key = (await self.get_session(dc_id)).auth_key
         else:
+            if is_cdn:
+                await self.load_cdn_public_keys()
+
             if not is_current_dc:
-                auth_key = await Auth(
-                    self, dc_id, server_address, port, await self.storage.test_mode()
-                ).create()
+                auth = Auth(
+                    self,
+                    dc_id,
+                    server_address,
+                    port,
+                    await self.storage.test_mode(),
+                    is_cdn=is_cdn,
+                )
+                auth_key = await auth.create()
+                initial_salt = auth.server_salt
             else:
                 auth_key = await self.storage.auth_key()
 
@@ -1673,14 +1766,19 @@ class Client(Methods):
             auth_key,
             await self.storage.test_mode(),
             is_media=is_media,
+            is_cdn=is_cdn,
         )
+
+        session.salt = initial_salt
 
         if not temporary:
             sessions[dc_id] = session
 
         await session.start()
 
-        if not is_current_dc and export_authorization:
+        # A CDN DC takes no authorization: it serves only `upload.getCdnFile`.
+        #  https://core.telegram.org/cdn
+        if not is_current_dc and export_authorization and not is_cdn:
             for _ in range(3):
                 exported_auth = await self.invoke(
                     raw.functions.auth.ExportAuthorization(dc_id=dc_id)
@@ -1811,8 +1909,8 @@ class Client(Methods):
             self.message_split_ranges = await self.invoke(raw.functions.messages.GetSplitRanges())
         return self.message_split_ranges
 
-    def guess_mime_type(self, filename: PathType | BytesIO) -> str | None:
-        if isinstance(filename, BytesIO):
+    def guess_mime_type(self, filename: PathType | BinaryIO) -> str | None:
+        if not isinstance(filename, (str, os.PathLike)):
             return self.mimetypes.guess_type(filename.name)[0]
 
         return self.mimetypes.guess_type(filename)[0]

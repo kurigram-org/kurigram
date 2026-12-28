@@ -1225,14 +1225,17 @@ class Message(Object, Update):
                 connected_website = action.domain
             else:
                 service_type = enums.MessageServiceType.WRITE_ACCESS_ALLOWED
-                write_access_allowed = types.WriteAccessAllowed._parse(action)
+                write_access_allowed = await types.WriteAccessAllowed._parse(client, action, users)
+        elif isinstance(action, raw.types.MessageActionBotInvite):
+            service_type = enums.MessageServiceType.WRITE_ACCESS_ALLOWED
+            write_access_allowed = await types.WriteAccessAllowed._parse(client, action, users)
         elif isinstance(action, raw.types.MessageActionBoostApply):
             service_type = enums.MessageServiceType.CHAT_BOOST
             chat_boost = action.boosts
         elif isinstance(action, raw.types.MessageActionChannelCreate):
             service_type = enums.MessageServiceType.CHANNEL_CHAT_CREATED
 
-            if chat.type == enums.ChatType.SUPERGROUP:
+            if chat and chat.type == enums.ChatType.SUPERGROUP:
                 supergroup_chat_created = True
                 service_type = enums.MessageServiceType.SUPERGROUP_CHAT_CREATED
             else:
@@ -1491,7 +1494,7 @@ class Message(Object, Update):
             service_type = enums.MessageServiceType.PAID_MESSAGES_REFUNDED
             paid_messages_refunded = types.PaidMessagesRefunded._parse(action)
         elif isinstance(action, raw.types.MessageActionPaidMessagesPrice):
-            if chat.type == enums.ChatType.DIRECT:
+            if chat and chat.type == enums.ChatType.DIRECT:
                 service_type = enums.MessageServiceType.DIRECT_MESSAGE_PRICE_CHANGED
                 direct_message_price_changed = types.DirectMessagePriceChanged._parse(action)
             else:
@@ -1628,7 +1631,7 @@ class Message(Object, Update):
                 raw_reply_to_message=raw_reply_to_message,
             )
 
-        if parsed_message.chat.is_forum and not parsed_message.topic:
+        if parsed_message.chat and parsed_message.chat.is_forum and not parsed_message.topic:
             parsed_topic = await client.topic_cache.get(
                 (parsed_message.chat.id, parsed_message.message_thread_id)
             )
@@ -1673,7 +1676,11 @@ class Message(Object, Update):
                 client, parsed_message.reply_to_message, action
             )
 
-        await client.message_cache.set((parsed_message.chat.id, parsed_message.id), parsed_message)
+        if parsed_message.chat:
+            await client.message_cache.set(
+                (parsed_message.chat.id, parsed_message.id),
+                parsed_message,
+            )
 
         return parsed_message
 
@@ -2126,12 +2133,12 @@ class Message(Object, Update):
                 chats=chats,
             )
 
-            if parsed_message.topic:
+            if parsed_message.topic and parsed_message.chat:
                 await client.topic_cache.set(
                     (parsed_message.chat.id, parsed_message.topic.id), parsed_message.topic
                 )
 
-        if parsed_message.chat.is_forum and not parsed_message.topic:
+        if parsed_message.chat and parsed_message.chat.is_forum and not parsed_message.topic:
             parsed_topic = await client.topic_cache.get(
                 (parsed_message.chat.id, parsed_message.message_thread_id)
             )
@@ -2157,7 +2164,7 @@ class Message(Object, Update):
                 except (ChannelPrivate, ChannelForumMissing):
                     pass
 
-        if chat.type == enums.ChatType.DIRECT and message.saved_peer_id:
+        if chat and chat.type == enums.ChatType.DIRECT and message.saved_peer_id:
             parsed_message.direct_messages_topic_id = message.saved_peer_id.user_id
 
             parsed_topic = await client.topic_cache.get(
@@ -2185,7 +2192,7 @@ class Message(Object, Update):
                 except (ChannelPrivate, ChatAdminRequired):
                     pass
 
-        if not parsed_message.poll:  # Do not cache poll messages
+        if parsed_message.chat and not parsed_message.poll:  # Do not cache poll messages
             await client.message_cache.set(
                 (parsed_message.chat.id, parsed_message.id), parsed_message
             )
@@ -2522,7 +2529,7 @@ class Message(Object, Update):
                 replies=replies,
             )
 
-        if parsed_message.chat.is_forum and not parsed_message.topic:
+        if parsed_message.chat and parsed_message.chat.is_forum and not parsed_message.topic:
             parsed_topic = await client.topic_cache.get(
                 (parsed_message.chat.id, parsed_message.message_thread_id)
             )
@@ -2548,7 +2555,7 @@ class Message(Object, Update):
                 except (ChannelPrivate, ChannelForumMissing):
                     pass
 
-        if not parsed_message.poll:  # Do not cache poll messages
+        if parsed_message.chat and not parsed_message.poll:  # Do not cache poll messages
             await client.message_cache.set(
                 (parsed_message.chat.id, parsed_message.id), parsed_message
             )
@@ -2585,20 +2592,24 @@ class Message(Object, Update):
                     business_connection_id=business_connection_id,
                     replies=0,
                 )
-            elif replies:
+            elif replies and message.reply_to.reply_to_msg_id is not None:
                 if message.reply_to.reply_to_peer_id:
                     key = (
                         utils.get_peer_id(message.reply_to.reply_to_peer_id),
                         message.reply_to.reply_to_msg_id,
                     )
                     reply_to_params = {"chat_id": key[0], "message_ids": key[1]}
-                else:
+                elif parsed_message.chat is not None:
                     key = (parsed_message.chat.id, parsed_message.reply_to_message_id)
                     reply_to_params = {"chat_id": key[0], "message_ids": message.id, "reply": True}
+                else:
+                    # The chat peer was not in `users`/`chats`, so there is no chat id to look
+                    #  the reply up by; keep `reply_to_message_id` and leave the message unset.
+                    key = reply_to_params = None
 
                 parsed_message.reply_to_message = await client.message_cache.get(key)
 
-                if client.fetch_replies and not parsed_message.reply_to_message:
+                if client.fetch_replies and reply_to_params and not parsed_message.reply_to_message:
                     with contextlib.suppress(ChannelPrivate, ChannelInvalid, MessageIdsEmpty):
                         # `reply_to_params` holds a valid `(chat_id, message_ids)` or
                         #  `(chat_id, reply=True)` shape per branch above; a dict unpack
@@ -5595,16 +5606,13 @@ class Message(Object, Update):
                 Live photo video to send.
                 The video must be no longer than 10 seconds and must not exceed 10 MB in size.
                 Pass a file_id as string to send a video that exists on the Telegram servers,
-                pass an HTTP URL as a string for Telegram to get a video from the Internet,
                 pass a file path as string to upload a new video that exists on your local machine, or
                 pass a binary file-like object with its attribute ".name" set for in-memory uploads.
 
             photo (``str`` | ``os.PathLike`` | ``BinaryIO``):
                 The static photo to send.
-                The video must be no longer than 10 seconds and must not exceed 10 MB in size.
-                Pass a file_id as string to send a video that exists on the Telegram servers,
-                pass an HTTP URL as a string for Telegram to get a video from the Internet,
-                pass a file path as string to upload a new video that exists on your local machine, or
+                Pass a file_id as string to send a photo that exists on the Telegram servers,
+                pass a file path as string to upload a new photo that exists on your local machine, or
                 pass a binary file-like object with its attribute ".name" set for in-memory uploads.
 
             caption (``str``, *optional*):
@@ -5773,16 +5781,13 @@ class Message(Object, Update):
                 Live photo video to send.
                 The video must be no longer than 10 seconds and must not exceed 10 MB in size.
                 Pass a file_id as string to send a video that exists on the Telegram servers,
-                pass an HTTP URL as a string for Telegram to get a video from the Internet,
                 pass a file path as string to upload a new video that exists on your local machine, or
                 pass a binary file-like object with its attribute ".name" set for in-memory uploads.
 
             photo (``str`` | ``os.PathLike`` | ``BinaryIO``):
                 The static photo to send.
-                The video must be no longer than 10 seconds and must not exceed 10 MB in size.
-                Pass a file_id as string to send a video that exists on the Telegram servers,
-                pass an HTTP URL as a string for Telegram to get a video from the Internet,
-                pass a file path as string to upload a new video that exists on your local machine, or
+                Pass a file_id as string to send a photo that exists on the Telegram servers,
+                pass a file path as string to upload a new photo that exists on your local machine, or
                 pass a binary file-like object with its attribute ".name" set for in-memory uploads.
 
             caption (``str``, *optional*):
@@ -10046,12 +10051,13 @@ class Message(Object, Update):
             ``str`` | ``BytesIO`` | ``list[str]`` | ``list[BytesIO]`` | ``None``: On success, the absolute path of the
             downloaded file is returned. In case ``in_memory=True``, a binary file-like object with its attribute
             ".name" set is returned. If the message contains multiple media (purchased paid media), a list of paths or
-            binary file-like objects is returned. In case the download failed or was deliberately stopped with
+            binary file-like objects is returned. In case the download was deliberately stopped with
             :meth:`~pyrogram.Client.stop_transmission`, None is returned.
 
         Raises:
             RPCError: In case of a Telegram RPC error.
             ``ValueError``: If the message doesn't contain any downloadable media
+            IncompleteDownload: if fewer bytes arrive than the media is known to have. No partial file is kept.
         """
         return await self._client.download_media(
             message=self,

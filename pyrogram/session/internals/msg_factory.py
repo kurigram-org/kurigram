@@ -71,4 +71,4 @@ class MsgFactory:
         is_content_related = not isinstance(body, (Ping, HttpWait, MsgsAck, MsgContainer))
         seq_no = await self.allocate_message_sequence(is_content_related)
 
-        return Message(body, msg_id, seq_no, len(body))
+        return Message(body, msg_id, seq_no)
