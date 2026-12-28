@@ -8641,7 +8641,7 @@ class Message(Object, Update):
 
     async def reply_rich(
         self,
-        rich_message: types.InputRichMessage,
+        rich_message: types.InputRichMessage | types.RichMessage,
         disable_notification: bool | None = None,
         protect_content: bool | None = None,
         allow_paid_broadcast: bool | None = None,
@@ -8665,7 +8665,7 @@ class Message(Object, Update):
         * ephemeral_message_parameters
 
         Parameters:
-            rich_message (:obj:`~pyrogram.types.InputChecklist`):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`):
                 The message to be sent.
 
             disable_notification (``bool``, *optional*):
@@ -8726,7 +8726,7 @@ class Message(Object, Update):
 
     async def answer_rich(
         self,
-        rich_message: types.InputRichMessage,
+        rich_message: types.InputRichMessage | types.RichMessage,
         disable_notification: bool | None = None,
         protect_content: bool | None = None,
         allow_paid_broadcast: bool | None = None,
@@ -8750,7 +8750,7 @@ class Message(Object, Update):
         * ephemeral_message_parameters
 
         Parameters:
-            rich_message (:obj:`~pyrogram.types.InputChecklist`):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`):
                 The message to be sent.
 
             disable_notification (``bool``, *optional*):
@@ -8814,7 +8814,7 @@ class Message(Object, Update):
         entities: list[types.MessageEntity] | None = None,
         link_preview_options: types.LinkPreviewOptions | None = None,
         reply_markup: types.InlineKeyboardMarkup | None = None,
-        rich_message: types.InputRichMessage | None = None,
+        rich_message: types.InputRichMessage | types.RichMessage | None = None,
     ) -> Message:
         """Shortcut for method :obj:`~pyrogram.Client.edit_message_text` will automatically fill method attributes:
 
@@ -8845,7 +8845,7 @@ class Message(Object, Update):
             reply_markup (:obj:`~pyrogram.types.InlineKeyboardMarkup`, *optional*):
                 An InlineKeyboardMarkup object.
 
-            rich_message (:obj:`~pyrogram.types.InputRichMessage`, *optional*):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`, *optional*):
                 New rich content of the message.
                 Required if ``text`` isn't specified.
 

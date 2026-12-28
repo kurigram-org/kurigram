@@ -86,6 +86,9 @@ def _input_form(value: TLObject) -> TLObject:
 class RichMessage(Object):
     """Rich formatted message.
 
+    A received rich message can be passed wherever an :obj:`~pyrogram.types.InputRichMessage`
+    is taken, such as :meth:`~pyrogram.Client.send_rich_message`, to send it again as it is.
+
     Parameters:
         blocks (List of :obj:`pyrogram.types.RichBlock`):
             Content of the message.
@@ -98,9 +101,6 @@ class RichMessage(Object):
 
         raw (:obj:`pyrogram.raw.types.RichMessage`, *optional*):
             The raw object this message was parsed from. Required to send the message again.
-
-    A received rich message can be passed wherever an :obj:`~pyrogram.types.InputRichMessage`
-    is taken, such as :meth:`~pyrogram.Client.send_rich_message`, to send it again as it is.
     """
 
     def __init__(
