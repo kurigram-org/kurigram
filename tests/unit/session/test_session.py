@@ -21,12 +21,14 @@
 from __future__ import annotations as _annotations
 
 import asyncio
+import gc
 import logging
 import time
 from hashlib import sha1, sha256
 from io import BytesIO
 from os import urandom
 from typing import TYPE_CHECKING, Final
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -43,7 +45,7 @@ from pyrogram.raw.core import (
     MsgContainer,
     TLObject,
 )
-from pyrogram.session.session import AuthKeyNotFound, Result, Session, SessionState
+from pyrogram.session.session import AuthKeyNotFound, Session, SessionState
 
 if TYPE_CHECKING:
     from concurrent.futures import Executor
@@ -134,8 +136,7 @@ class AnsweringConnection(StubConnection):
         await super().send(payload)
 
         for result in self._session.results.values():
-            result.value = self._answers.pop(0)
-            result.event.set()
+            result.set_result(self._answers.pop(0))
 
 
 def _bad_msg_notification(*, error_code: int) -> raw.types.BadMsgNotification:
@@ -160,6 +161,19 @@ def _started_session() -> Session:
     session.is_started.set()
 
     return session
+
+
+async def test_outgoing_message_serializes_once_when_packed() -> None:
+    body = raw.functions.Ping(ping_id=1).write()
+    request = Mock(write=Mock(return_value=body))
+    message = await _session().msg_factory.create(request)
+    request.write.assert_not_called()
+
+    packet = message.write()
+
+    request.write.assert_called_once_with()
+    assert message.length == len(body)
+    assert packet == Long(message.msg_id) + Int(message.seq_no) + Int(len(body)) + body
 
 
 def _pack_as_server(message: Message, *, session_id: bytes, auth_key: bytes) -> bytes:
@@ -777,6 +791,82 @@ async def test_a_restart_gets_past_a_worker_that_died(worker: str) -> None:
     assert getattr(session, worker) is None
 
 
+async def test_stop_preserves_an_answer_received_before_send_returns() -> None:
+    session = _started_session()
+
+    async def answer_and_stop(payload: bytes) -> None:
+        (msg_id,) = session.results
+        pong = raw.types.Pong(msg_id=msg_id, ping_id=42)
+        await session.handle_packet(await _server_packet(session=session, body=pong))
+        await session.stop()
+
+    session.connection.send = answer_and_stop
+    result = await session.send(raw.functions.Ping(ping_id=42))
+
+    assert result.ping_id == 42
+    assert session.results == {}
+
+
+async def test_request_timeout_cancels_the_future() -> None:
+    session = _started_session()
+    pending = []
+
+    async def no_answer(payload: bytes) -> None:
+        pending.extend(session.results.values())
+
+    session.connection.send = no_answer
+    with pytest.raises(TimeoutError, match="Request timed out"):
+        await session.send(raw.functions.Ping(ping_id=0), timeout=0)
+
+    assert pending[0].cancelled()
+    assert session.results == {}
+
+
+async def test_a_second_answer_to_the_same_request_is_ignored() -> None:
+    session = _started_session()
+    msg_id = await session.msg_factory.allocate_message_identity()
+    future = session.results.add(msg_id)
+
+    first, second = (
+        raw.types.Pong(
+            msg_id=msg_id,
+            ping_id=ping_id,
+        )
+        for ping_id in (1, 2)
+    )
+
+    for pong in (first, second):
+        packet = await _server_packet(
+            session=session,
+            body=pong,
+        )
+
+        await session.handle_packet(packet)
+
+    assert future.result() == first
+
+
+async def test_a_send_failing_after_stop_leaves_no_unretrieved_exception() -> None:
+    session = _started_session()
+    unretrieved: list[str] = []
+    asyncio.get_running_loop().set_exception_handler(
+        lambda _, context: unretrieved.append(context["message"]),
+    )
+
+    async def stop_then_fail(payload: bytes) -> None:
+        await session.stop()
+        raise ConnectionResetError
+
+    session.connection.send = stop_then_fail
+    with pytest.raises(ConnectionResetError):
+        await session.send(raw.functions.Ping(ping_id=0))
+
+    gc.collect()
+    await asyncio.sleep(0)
+
+    assert unretrieved == []
+
+
 async def test_stop_fails_the_request_still_waiting_for_its_answer() -> None:
     session = _started_session()
 
@@ -793,6 +883,16 @@ async def test_stop_fails_the_request_still_waiting_for_its_answer() -> None:
     assert session.results == {}
 
 
+async def test_stop_empties_the_pending_requests_before_any_waiter_runs() -> None:
+    session = _started_session()
+    future = session.results.add(await session.msg_factory.allocate_message_identity())
+
+    await session.stop()
+
+    assert session.results == {}
+    assert isinstance(future.exception(), TimeoutError)
+
+
 async def test_a_cancelled_request_leaves_no_waiter_behind() -> None:
     session = _started_session()
 
@@ -801,9 +901,12 @@ async def test_a_cancelled_request_leaves_no_waiter_behind() -> None:
     while not session.results:
         await asyncio.sleep(0)
 
+    (future,) = session.results.values()
     sending.cancel()
-    await asyncio.gather(sending, return_exceptions=True)
+    with pytest.raises(asyncio.CancelledError):
+        await sending
 
+    assert future.cancelled()
     assert session.results == {}
 
 
@@ -982,7 +1085,7 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     session = _started_session()
 
     ping_msg_id = await session.msg_factory.allocate_message_identity()
-    session.results[ping_msg_id] = Result()
+    session.results.add(ping_msg_id)
 
     # Server identities are odd: 1 modulo 4 for an answer, 3 for anything else. The
     #  re-sent message keeps its older identity, which is below the one stored first.
@@ -1019,7 +1122,7 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     )
 
     # Was "Restarting session due to - TimeoutError - Request timed out" from `start()`.
-    assert session.results[ping_msg_id].event.is_set()
+    assert session.results[ping_msg_id].result() == pong
     assert session.stored_msg_ids == [new_session_msg_id, pong_msg_id]
 
 
@@ -1027,7 +1130,7 @@ async def test_a_bad_server_salt_nobody_awaits_still_updates_the_salt() -> None:
     session = _started_session()
     session.salt = _STALE_SALT
 
-    # `ping_worker` sends with `wait_response=False`, so nothing registers a `Result`.
+    # `ping_worker` sends with `wait_response=False`, so no future is registered.
     ping_msg_id = await session.msg_factory.allocate_message_identity()
 
     await session.handle_packet(
@@ -1046,7 +1149,7 @@ async def test_a_bad_server_salt_still_resolves_the_call_that_waits_for_it() -> 
     session.salt = _STALE_SALT
 
     awaited_msg_id = await session.msg_factory.allocate_message_identity()
-    session.results[awaited_msg_id] = Result()
+    session.results.add(awaited_msg_id)
 
     await session.handle_packet(
         await _bad_server_salt_packet(
@@ -1055,7 +1158,7 @@ async def test_a_bad_server_salt_still_resolves_the_call_that_waits_for_it() -> 
         ),
     )
 
-    assert session.results[awaited_msg_id].event.is_set()
+    assert isinstance(session.results[awaited_msg_id].result(), raw.types.BadServerSalt)
     assert session.salt == _NEW_SALT
 
 
@@ -1139,6 +1242,58 @@ async def test_invoke_on_a_session_that_is_not_running_raises(
 
     # `Session.__str__` carries the state, so this pins the message on both parameters.
     assert str(session) in message
+
+
+async def test_session_invoke_with_zero_retries_still_sends_once() -> None:
+    session = _started_session()
+    pong = raw.types.Pong(msg_id=0, ping_id=0)
+    session.connection = AnsweringConnection(session=session, answers=[pong])
+
+    assert await session.invoke(raw.functions.Ping(ping_id=0), retries=0) == pong
+    assert len(session.connection.sent) == 1
+
+
+@pytest.mark.parametrize(
+    ("client_retries", "retries", "attempts"),
+    [(3, 0, 1), (0, None, 1), (2, None, 3), (0, 1, 2), (1, 3, 4)],
+)
+async def test_client_invoke_counts_only_retries_after_the_first_send(
+    client_retries: int,
+    retries: int | None,
+    attempts: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = _started_session()
+    client = session.client
+    client.session = session
+    client.is_connected = True
+    client.retries = client_retries
+    send = AsyncMock(side_effect=OSError("connection lost"))
+    sleep = AsyncMock()
+    monkeypatch.setattr(session, "send", send)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+
+    with pytest.raises(TimeoutError):
+        await client.invoke(raw.functions.help.GetConfig(), retries=retries)
+
+    assert send.await_count == attempts
+    assert sleep.await_count == attempts - 1
+
+
+async def test_request_callback_answer_does_not_repeat_a_click_on_timeout() -> None:
+    session = _started_session()
+    client = session.client
+    client.session = session
+    client.is_connected = True
+    client.retry_delay = 0
+    client.resolve_peer = AsyncMock(return_value=raw.types.InputPeerSelf())
+    send = AsyncMock(side_effect=TimeoutError)
+    session.send = send
+
+    with pytest.raises(TimeoutError):
+        await client.request_callback_answer("me", 1, b"click")
+
+    send.assert_awaited_once()
 
 
 async def test_a_packet_with_an_unknown_constructor_is_dropped_and_the_session_kept(
@@ -1362,8 +1517,7 @@ async def test_an_unreadable_answer_to_a_request_no_longer_waiting_is_only_dropp
 async def test_an_unknown_constructor_under_a_forged_msg_key_fails_no_request() -> None:
     session = _started_session()
     request_id = await session.msg_factory.allocate_message_identity()
-    result = Result()
-    session.results[request_id] = result
+    future = session.results.add(request_id)
 
     written_answer = await _unreadable_answer(
         session=session,
@@ -1384,19 +1538,17 @@ async def test_an_unknown_constructor_under_a_forged_msg_key_fails_no_request() 
     with pytest.raises(SecurityCheckMismatch):
         await session.handle_packet(packet)
 
-    assert not result.event.is_set()
+    assert not future.done()
 
 
 async def test_a_readable_answer_beside_an_unreadable_one_leaves_its_request_waiting() -> None:
     session = _started_session()
 
     readable_request_id = await session.msg_factory.allocate_message_identity()
-    readable_result = Result()
-    session.results[readable_request_id] = readable_result
+    readable_future = session.results.add(readable_request_id)
 
     unreadable_request_id = await session.msg_factory.allocate_message_identity()
-    unreadable_result = Result()
-    session.results[unreadable_request_id] = unreadable_result
+    unreadable_future = session.results.add(unreadable_request_id)
 
     pong = raw.types.Pong(
         msg_id=0,
@@ -1429,16 +1581,44 @@ async def test_a_readable_answer_beside_an_unreadable_one_leaves_its_request_wai
         ),
     )
 
-    assert not readable_result.event.is_set()
-    assert unreadable_result.event.is_set()
-    assert isinstance(unreadable_result.exception, UnknownConstructorError)
+    assert not readable_future.done()
+    assert isinstance(unreadable_future.exception(), UnknownConstructorError)
+
+
+async def test_an_unreadable_answer_to_a_request_already_answered_keeps_its_answer() -> None:
+    session = _started_session()
+    request_id = await session.msg_factory.allocate_message_identity()
+    future = session.results.add(request_id)
+
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+
+    # Answered, but its waiter has not woken yet to take it out of `session.results`.
+    future.set_result(pong)
+
+    unreadable_answer = await _unreadable_answer(
+        session=session,
+        request_id=request_id,
+        in_container=False,
+    )
+
+    await session.handle_packet(
+        _seal_as_server(
+            unreadable_answer,
+            session_id=session.session_id,
+            auth_key=session.auth_key,
+        ),
+    )
+
+    assert future.result() == pong
 
 
 async def test_an_unknown_message_shaped_like_a_container_fails_no_request() -> None:
     session = _started_session()
     request_id = await session.msg_factory.allocate_message_identity()
-    result = Result()
-    session.results[request_id] = result
+    future = session.results.add(request_id)
 
     unreadable_answer = await _unreadable_answer(
         session=session,
@@ -1461,7 +1641,7 @@ async def test_an_unknown_message_shaped_like_a_container_fails_no_request() -> 
         ),
     )
 
-    assert not result.event.is_set()
+    assert not future.done()
 
 
 async def test_a_bad_msg_notification_answer_is_raised_not_returned() -> None:

@@ -24,7 +24,7 @@ from typing import Final
 
 import pytest
 
-from pyrogram.connection.connection import Connection, _protocol_dc_id, transport_class_for
+from pyrogram.connection.connection import Connection, protocol_dc_id, transport_class_for
 from pyrogram.connection.proxy import MTProxy, Proxy, SOCKS5Proxy, WebProxy
 from pyrogram.connection.transport import TCP, TCPAbridged, TCPFull, TCPIntermediatePadded
 
@@ -51,19 +51,47 @@ _EE_MTPROXY: Final[MTProxy] = MTProxy(
 
 
 def test_protocol_dc_id_plain() -> None:
-    assert _protocol_dc_id(2, test_mode=False, media=False) == 2
+    assert (
+        protocol_dc_id(
+            2,
+            test_mode=False,
+            media=False,
+        )
+        == 2
+    )
 
 
 def test_protocol_dc_id_media_is_negated() -> None:
-    assert _protocol_dc_id(2, test_mode=False, media=True) == -2
+    assert (
+        protocol_dc_id(
+            2,
+            test_mode=False,
+            media=True,
+        )
+        == -2
+    )
 
 
 def test_protocol_dc_id_test_mode_is_shifted() -> None:
-    assert _protocol_dc_id(2, test_mode=True, media=False) == 10002
+    assert (
+        protocol_dc_id(
+            2,
+            test_mode=True,
+            media=False,
+        )
+        == 10002
+    )
 
 
 def test_protocol_dc_id_test_mode_media_shifts_then_negates() -> None:
-    assert _protocol_dc_id(2, test_mode=True, media=True) == -10002
+    assert (
+        protocol_dc_id(
+            2,
+            test_mode=True,
+            media=True,
+        )
+        == -10002
+    )
 
 
 def test_connection_computes_protocol_dc_id_from_media_and_test_mode() -> None:

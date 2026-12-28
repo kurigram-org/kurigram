@@ -54,6 +54,15 @@ class TonWalletStakingInfo(Object):
 
         round_close_date (:py:obj:`~datetime.datetime`, *optional*):
             When the current staking round closes.
+
+        expected_daily_profit_amount (``int``, *optional*):
+            Expected profit from the current staking position in a day at the current rate, in the smallest units of TON Grams.
+
+        expected_monthly_profit_amount (``int``, *optional*):
+            Expected profit from the current staking position in 30 days at the current rate, in the smallest units of TON Grams.
+
+        total_profit_amount (``int``, *optional*):
+            Total profit received from staking for all time, including the current position and the pending amount, in the smallest units of TON Grams
     """
 
     def __init__(
@@ -66,6 +75,9 @@ class TonWalletStakingInfo(Object):
         available_amount: int,
         pending_amount: int,
         round_close_date: datetime | None = None,
+        expected_daily_profit_amount: int | None = None,
+        expected_monthly_profit_amount: int | None = None,
+        total_profit_amount: int | None = None,
     ) -> None:
         super().__init__()
         self.is_halted = is_halted
@@ -75,6 +87,9 @@ class TonWalletStakingInfo(Object):
         self.available_amount = available_amount
         self.pending_amount = pending_amount
         self.round_close_date = round_close_date
+        self.expected_daily_profit_amount = expected_daily_profit_amount
+        self.expected_monthly_profit_amount = expected_monthly_profit_amount
+        self.total_profit_amount = total_profit_amount
 
     @staticmethod
     def _parse(info: raw.types.wallet.StakingInfo) -> TonWalletStakingInfo:
@@ -86,6 +101,9 @@ class TonWalletStakingInfo(Object):
             available_amount=info.available,
             pending_amount=info.pending_ton,
             round_close_date=utils.timestamp_to_datetime(info.round_closes_at),
+            expected_daily_profit_amount=info.daily_profit,
+            expected_monthly_profit_amount=info.monthly_profit,
+            total_profit_amount=info.earned_total,
         )
 
 
