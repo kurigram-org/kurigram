@@ -185,23 +185,17 @@ async def test_a_rich_message_is_copied_with_its_content() -> None:
 
 
 @pytest.mark.asyncio
-async def test_copy_hands_over_an_input_rich_message(monkeypatch: pytest.MonkeyPatch) -> None:
-    client = FakeClient()
-    sent: list[object] = []
+async def test_a_received_rich_message_is_sent_again_as_copy_sends_it() -> None:
+    copied = FakeClient()
+    await received_message(copied, rich_message=raw_rich_message()).copy(_TARGET_CHAT_ID)
 
-    async def record_rich_message(
-        chat_id: int | str,  # noqa: ARG001 - part of the real signature
-        rich_message: types.InputRichMessage,
-        **kwargs: object,  # noqa: ARG001 - part of the real signature
-    ) -> None:
-        sent.append(rich_message)
+    sent = FakeClient()
+    await sent.send_rich_message(
+        _TARGET_CHAT_ID,
+        rich_message=received_message(sent, rich_message=raw_rich_message()).rich_message,
+    )
 
-    monkeypatch.setattr(client, "send_rich_message", record_rich_message)
-
-    await received_message(client, rich_message=raw_rich_message()).copy(_TARGET_CHAT_ID)
-
-    # `send_rich_message` takes input types only, so `copy` has to convert first.
-    assert [isinstance(rich_message, types.InputRichMessage) for rich_message in sent] == [True]
+    assert repr(sent.captured_query.rich_message) == repr(copied.captured_query.rich_message)
 
 
 @pytest.mark.asyncio

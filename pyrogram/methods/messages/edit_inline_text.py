@@ -36,7 +36,7 @@ class EditInlineText:
         parse_mode: enums.ParseMode | None = None,
         link_preview_options: types.LinkPreviewOptions | None = None,
         entities: list[types.MessageEntity] | None = None,
-        rich_message: types.InputRichMessage | None = None,
+        rich_message: types.InputRichMessage | types.RichMessage | None = None,
         reply_markup: types.InlineKeyboardMarkup | None = None,
         disable_web_page_preview: bool | None = None,
     ) -> bool:
@@ -62,7 +62,7 @@ class EditInlineText:
             link_preview_options (:obj:`~pyrogram.types.LinkPreviewOptions`, *optional*):
                 Options used for link preview generation for the message.
 
-            rich_message (:obj:`~pyrogram.types.InputRichMessage`, *optional*):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`, *optional*):
                 New rich content of the message.
                 Required if ``text`` isn't specified.
 

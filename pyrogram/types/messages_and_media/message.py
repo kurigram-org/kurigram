@@ -38,7 +38,6 @@ from pyrogram.errors import (
 )
 from pyrogram.parser import Parser
 
-from ..input_content.input_rich_message import _ReceivedRichMessage
 from ..object import Object
 from ..update import Update
 
@@ -9328,7 +9327,7 @@ class Message(Object, Update):
 
             return await self._client.send_rich_message(
                 chat_id,
-                rich_message=_ReceivedRichMessage(self.rich_message),
+                rich_message=self.rich_message,
                 disable_notification=disable_notification,
                 message_thread_id=message_thread_id,
                 reply_parameters=reply_parameters,

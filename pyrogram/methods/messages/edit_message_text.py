@@ -43,7 +43,7 @@ class EditMessageText:
         link_preview_options: types.LinkPreviewOptions | None = None,
         schedule_date: datetime | timedelta | None = None,
         business_connection_id: str | None = None,
-        rich_message: types.InputRichMessage | None = None,
+        rich_message: types.InputRichMessage | types.RichMessage | None = None,
         reply_markup: types.InlineKeyboardMarkup | None = None,
         show_caption_above_media: bool | None = None,
         disable_web_page_preview: bool | None = None,
@@ -82,7 +82,7 @@ class EditMessageText:
             business_connection_id (``str``, *optional*):
                 Unique identifier of the business connection on behalf of which the message will be sent.
 
-            rich_message (:obj:`~pyrogram.types.InputRichMessage`, *optional*):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`, *optional*):
                 New rich content of the message.
                 Required if text isn't specified.
 

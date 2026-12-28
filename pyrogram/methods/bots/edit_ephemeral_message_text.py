@@ -33,7 +33,7 @@ class EditEphemeralMessageText:
         text: str | None = None,
         parse_mode: enums.ParseMode | None = None,
         entities: list[types.MessageEntity] | None = None,
-        rich_message: types.InputRichMessage | None = None,
+        rich_message: types.InputRichMessage | types.RichMessage | None = None,
         link_preview_options: types.LinkPreviewOptions | None = None,
         reply_markup: types.InlineKeyboardMarkup | None = None,
     ) -> types.Message | None:
@@ -62,7 +62,7 @@ class EditEphemeralMessageText:
             entities (List of :obj:`~pyrogram.types.MessageEntity`, *optional*):
                 List of special entities that appear in message text, which can be specified instead of *parse_mode*.
 
-            rich_message (:obj:`~pyrogram.types.InputRichMessage`, *optional*):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`, *optional*):
                 New rich content of the message, required if *text* isn't specified.
 
             link_preview_options (:obj:`~pyrogram.types.LinkPreviewOptions`, *optional*):
