@@ -650,7 +650,7 @@ class Chat(Object):
         profile_background_custom_emoji_id: str | None = None,
         business_away_message: types.BusinessMessage | None = None,
         business_greeting_message: types.BusinessMessage | None = None,
-        business_work_hours: types.BusinessMessage | None = None,
+        business_work_hours: types.BusinessWorkingHours | None = None,
         business_location: types.Location | None = None,
         business_intro: types.BusinessIntro | None = None,
         birthday: types.Birthday | None = None,
