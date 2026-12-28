@@ -1538,3 +1538,27 @@ def test_markdown_keeps_a_carriage_return_inside_its_block(
 ) -> None:
     # CommonMark ends a line at a bare `\r` as at `\n`.
     assert _message([block]).markdown == expected
+
+
+def test_markdown_keeps_the_spaces_around_inline_code() -> None:
+    rich = _message([types.RichBlockParagraph(text=["x ", types.RichTextCode(text=" a "), " y"])])
+
+    assert rich.markdown == "x `  a  ` y"
+
+
+def test_markdown_nests_the_same_style_as_html() -> None:
+    rich = _message(
+        [
+            types.RichBlockParagraph(
+                text=types.RichTextStrikethrough(
+                    text=[
+                        "a ",
+                        types.RichTextStrikethrough(text="b"),
+                        " c",
+                    ],
+                ),
+            ),
+        ]
+    )
+
+    assert rich.markdown == "<s>a <s>b</s> c</s>"
