@@ -88,8 +88,8 @@ def _line_endings(
 
 
 def _entities(text: str) -> str:
-    # Numeric entities protect literals when Telegram parses Markdown
-    #  inside inline HTML. Backslashes would be visible in HTML mode.
+    # Numeric entities protect literals when a reader parses Markdown
+    #  inside HTML. Backslashes would be visible in HTML mode.
     return _MARKDOWN_PUNCTUATION.sub(lambda match: f"&#{ord(match[0])};", text)
 
 
@@ -938,7 +938,7 @@ class RichMessageSerializer:
     ) -> str:
         if (
             syntax is not _Syntax.MARKDOWN
-            or any(character in language for character in "`\r\n")
+            or any(character in language for character in "`\r\n&\\")
             or "\r" in content
         ):
             code = _verbatim(content, syntax=_as_html(syntax))

@@ -1529,6 +1529,22 @@ def test_markdown_protects_literals_inside_telegram_block_tags(
             '<pre><code class="language-py&#13;thon">code</code></pre>',
             id="language-with-carriage-return",
         ),
+        pytest.param(
+            types.RichBlockPreformatted(
+                text="code",
+                language="a&b",
+            ),
+            '<pre><code class="language-a&amp;b">code</code></pre>',
+            id="language-with-ampersand",
+        ),
+        pytest.param(
+            types.RichBlockPreformatted(
+                text="code",
+                language="c\\+\\+",
+            ),
+            '<pre><code class="language-c\\+\\+">code</code></pre>',
+            id="language-with-backslash",
+        ),
     ],
 )
 def test_markdown_keeps_a_carriage_return_inside_its_block(
@@ -1562,3 +1578,18 @@ def test_markdown_nests_the_same_style_as_html() -> None:
     )
 
     assert rich.markdown == "<s>a <s>b</s> c</s>"
+
+
+def test_html_writes_a_carriage_return_as_an_entity() -> None:
+    rich = _message(
+        [
+            types.RichBlockParagraph(
+                text=types.RichTextUrl(
+                    text="t\rx",
+                    url="https://e.com/a\rb",
+                ),
+            ),
+        ]
+    )
+
+    assert rich.html == '<p><a href="https://e.com/a&#13;b">t&#13;x</a></p>'
