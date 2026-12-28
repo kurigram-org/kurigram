@@ -761,7 +761,7 @@ def test_received_photo_missing_from_photos_warns_and_is_skipped() -> None:
                     [types.RichBlockTableCell(text=types.RichTextCode(text="a|b"))],
                 ]
             ),
-            "<table><tr><th>h</th></tr><tr><td><code>a|b</code></td></tr></table>",
+            "<table><tr><th>h</th></tr><tr><td><code>a&#124;b</code></td></tr></table>",
             id="table-with-pipe-in-code",
         ),
         pytest.param(
@@ -1447,3 +1447,94 @@ def test_markdown_html_block_preserves_verbatim_blank_lines(container: str) -> N
     # The first list of `list-after-a-list` is Markdown, so its own blank line is the block break.
     html_block = rich.markdown.removeprefix("- y\n\n")
     assert "\n\n" not in html_block
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        pytest.param(
+            types.RichBlockMathematicalExpression(expression="\\{a*b\\}"),
+            "<tg-math-block>&#92;&#123;a&#42;b&#92;&#125;</tg-math-block>",
+            id="formula-block",
+        ),
+        pytest.param(
+            types.RichBlockThinking(text="a *b* c"),
+            "<tg-thinking>a &#42;b&#42; c</tg-thinking>",
+            id="thinking",
+        ),
+        pytest.param(
+            types.RichBlockCollage(
+                blocks=[],
+                caption=types.RichBlockCaption(
+                    text="see *this*",
+                    credit="",
+                ),
+            ),
+            "<tg-collage><figcaption>see &#42;this&#42;</figcaption></tg-collage>",
+            id="collage-caption",
+        ),
+    ],
+)
+def test_markdown_protects_literals_inside_telegram_block_tags(
+    *,
+    block: types.RichBlock,
+    expected: str,
+) -> None:
+    # CommonMark knows no `tg-*` block tag, so it reads Markdown inside one.
+    assert _message([block]).markdown == expected
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        pytest.param(
+            types.RichBlockParagraph(text="one\r\rtwo"),
+            "one&#13;&#13;two",
+            id="paragraph",
+        ),
+        pytest.param(
+            types.RichBlockSectionHeading(
+                text="Title\rbody",
+                size=1,
+            ),
+            "# Title&#13;body",
+            id="heading",
+        ),
+        pytest.param(
+            types.RichBlockParagraph(text=types.RichTextCode(text="a\rb")),
+            "<code>a&#13;b</code>",
+            id="inline-code",
+        ),
+        pytest.param(
+            types.RichBlockPreformatted(
+                text="a\rb",
+                language="",
+            ),
+            "<pre>a&#13;b</pre>",
+            id="code-block",
+        ),
+        pytest.param(
+            types.RichBlockPreformatted(
+                text="code",
+                language="py\nthon",
+            ),
+            '<pre><code class="language-py&#10;thon">code</code></pre>',
+            id="language-with-newline",
+        ),
+        pytest.param(
+            types.RichBlockPreformatted(
+                text="code",
+                language="py\rthon",
+            ),
+            '<pre><code class="language-py&#13;thon">code</code></pre>',
+            id="language-with-carriage-return",
+        ),
+    ],
+)
+def test_markdown_keeps_a_carriage_return_inside_its_block(
+    *,
+    block: types.RichBlock,
+    expected: str,
+) -> None:
+    # CommonMark ends a line at a bare `\r` as at `\n`.
+    assert _message([block]).markdown == expected
