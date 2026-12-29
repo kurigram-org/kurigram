@@ -78,7 +78,7 @@ class RecoverGaps:
             if local_pts is None:
                 continue
 
-            state_deleted = False
+            skip_state = False
 
             while True:
                 request_pts = local_pts
@@ -99,10 +99,14 @@ class RecoverGaps:
                     )
                 except (ChannelPrivate, ChannelInvalid):
                     await self.storage.delete_update_state(id)
-                    state_deleted = True
+                    skip_state = True
                     break
-                except (PersistentTimestampOutdated, PersistentTimestampInvalid):
-                    continue
+                except (PersistentTimestampOutdated, PersistentTimestampInvalid) as exc:
+                    # Repeating the same rejected pts here can monopolize the watchdog
+                    # forever. Preserve this state for a later recovery and try the rest.
+                    log.warning("Skipping update recovery for %s at pts %s: %s", id, local_pts, exc)
+                    skip_state = True
+                    break
 
                 if isinstance(diff, raw.types.updates.DifferenceEmpty):
                     await self.storage.set_update_state(
@@ -173,7 +177,7 @@ class RecoverGaps:
                 if isinstance(diff, raw.types.updates.DifferenceSlice) and no_progress:
                     break
 
-            if state_deleted:
+            if skip_state:
                 continue
 
             await self.storage.set_update_state(

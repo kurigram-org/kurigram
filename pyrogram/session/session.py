@@ -305,6 +305,7 @@ class Session:
 
         await self._set_state(SessionState.STARTED)
         self.is_started.set()
+        self._request_update_sync()
 
         log.info("Session started")
 
@@ -313,6 +314,21 @@ class Session:
                 await self.client.connect_handler(self.client, self)
             except Exception as e:
                 log.exception(e)
+
+    def _request_update_sync(self) -> None:
+        # Client.start() handles the first login. Only the running main session
+        # should subscribe again, never a file transfer or an auxiliary DC.
+        if (
+            self.client.session is self
+            and self.is_started.is_set()
+            and not self._must_stay_stopped
+            and self.client.updates_watchdog_task is not None
+            and not self.client.no_updates
+            and not self.client.takeout_id
+            and not self.is_media
+            and not self.is_cdn
+        ):
+            self.client.updates_watchdog_event.set()
 
     async def stop(self):
         # `restart()` reads this, and the flag is set before the state check below so a
@@ -565,6 +581,7 @@ class Session:
                 continue
 
             if isinstance(msg.body, raw.types.NewSessionCreated):
+                self._request_update_sync()
                 continue
 
             msg_id = None
@@ -584,9 +601,10 @@ class Session:
                 msg_id = msg.body.req_msg_id
             elif isinstance(msg.body, raw.types.Pong):
                 msg_id = msg.body.msg_id
-            else:
-                if self.client is not None:
-                    self._create_tracked_task(self.client.handle_updates(msg.body))
+            elif isinstance(msg.body, raw.base.Updates):
+                if isinstance(msg.body, raw.types.UpdatesTooLong) and not self.client.skip_updates:
+                    self._request_update_sync()
+                self._create_tracked_task(self.client.handle_updates(msg.body))
 
             self.results.resolve(msg_id, answer=getattr(msg.body, "result", msg.body))
 
