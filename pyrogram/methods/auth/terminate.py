@@ -60,8 +60,6 @@ class Terminate:
 
             self.updates_watchdog_task = None
 
-        self.updates_watchdog_event.clear()
-
         if self._storage_saver_task is not None:
             self._storage_saver_task.cancel()
             await asyncio.wait([self._storage_saver_task])

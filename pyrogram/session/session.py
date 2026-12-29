@@ -857,8 +857,8 @@ class Session:
                     e,
                 )
             except PersistentTimestampOutdated:
-                # A 500 like the others, but one channel's: `recover_gaps` skips it and
-                #  retries later, as TDLib does, rather than ten more times right now.
+                # A 500 like the others, but one channel's: TDLib asks again later rather
+                #  than at once, and `recover_gaps` skips it until its next pass.
                 #  https://github.com/tdlib/td/blob/03220f6b3043c6fd7785fbf0901d63f19ad19974/td/telegram/MessagesManager.cpp#L35407-L35418
                 raise
             except (OSError, InternalServerError, ServiceUnavailable) as e:
