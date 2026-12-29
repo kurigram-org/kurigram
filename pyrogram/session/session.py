@@ -323,7 +323,6 @@ class Session:
             self.client.session is self
             and self.is_started.is_set()
             and not self._must_stay_stopped
-            and self.client.updates_watchdog_task is not None
             and not self.client.no_updates
             and not self.client.takeout_id
             and not self.is_media

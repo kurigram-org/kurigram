@@ -1541,7 +1541,7 @@ async def test_restart_wakes_the_update_watchdog_after_init_connection() -> None
         "cdn",
         "other-dc",
         "disabled",
-        "starting",
+        "before-watchdog",
         "session-starting",
         "session-stopping",
         "takeout",
@@ -1557,7 +1557,8 @@ async def test_only_the_running_main_session_requests_sync_on_session_loss(kind:
     client.no_updates = kind == "disabled"
     client.takeout_id = 1 if kind == "takeout" else None
 
-    if kind != "starting":
+    # A reconnect while `Client.start()` has not created the watchdog yet must not be lost.
+    if kind != "before-watchdog":
         client.updates_watchdog_task = Mock()
 
     if kind == "session-starting":
@@ -1566,7 +1567,7 @@ async def test_only_the_running_main_session_requests_sync_on_session_loss(kind:
     notification = raw.types.NewSessionCreated(first_msg_id=1, unique_id=2, server_salt=3)
     await session.handle_packet(await _server_packet(session=session, body=notification))
 
-    assert client.updates_watchdog_event.is_set() == (kind == "main")
+    assert client.updates_watchdog_event.is_set() == (kind in {"main", "before-watchdog"})
 
 
 async def test_only_an_update_resets_the_idle_timer() -> None:
