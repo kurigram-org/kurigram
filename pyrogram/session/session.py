@@ -39,6 +39,7 @@ from pyrogram.errors import (
     FloodPremiumWait,
     FloodWait,
     InternalServerError,
+    PersistentTimestampOutdated,
     RPCError,
     SecurityCheckMismatch,
     ServiceUnavailable,
@@ -602,7 +603,7 @@ class Session:
             elif isinstance(msg.body, raw.types.Pong):
                 msg_id = msg.body.msg_id
             elif isinstance(msg.body, raw.base.Updates):
-                if isinstance(msg.body, raw.types.UpdatesTooLong) and not self.client.skip_updates:
+                if isinstance(msg.body, raw.types.UpdatesTooLong):
                     self._request_update_sync()
                 self._create_tracked_task(self.client.handle_updates(msg.body))
 
@@ -855,6 +856,11 @@ class Session:
                     attempt,
                     e,
                 )
+            except PersistentTimestampOutdated:
+                # A 500 like the others, but one channel's: `recover_gaps` skips it and
+                #  retries later, as TDLib does, rather than ten more times right now.
+                #  https://github.com/tdlib/td/blob/03220f6b3043c6fd7785fbf0901d63f19ad19974/td/telegram/MessagesManager.cpp#L35407-L35418
+                raise
             except (OSError, InternalServerError, ServiceUnavailable) as e:
                 if attempt == max_attempts:
                     break
