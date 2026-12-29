@@ -103,6 +103,16 @@ class InputRichMessage(Object):
         client: pyrogram.Client,
         chat_id: int | str | None = None,
     ) -> raw.base.InputRichMessage:
+        contents = (self.blocks, self.html, self.markdown)
+
+        if sum(content is not None for content in contents) != 1:
+            msg: str = "Provide exactly one of blocks, markdown or html in the rich message"
+            raise ValueError(msg)
+
+        if not any(contents):
+            msg = "The blocks, markdown or html of the rich message must not be empty"
+            raise ValueError(msg)
+
         if self.blocks:
             return await self._write_blocks(
                 blocks=self.blocks,
@@ -128,15 +138,12 @@ class InputRichMessage(Object):
                 files=files,
             )
 
-        if self.markdown:
-            return raw.types.InputRichMessageMarkdown(
-                markdown=self.markdown,
-                rtl=self.is_rtl,
-                noautolink=self.skip_entity_detection,
-                files=files,
-            )
-
-        raise ValueError("You must provide either blocks, markdown or html in the rich message")
+        return raw.types.InputRichMessageMarkdown(
+            markdown=self.markdown,
+            rtl=self.is_rtl,
+            noautolink=self.skip_entity_detection,
+            files=files,
+        )
 
     async def _write_blocks(
         self,

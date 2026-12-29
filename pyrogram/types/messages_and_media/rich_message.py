@@ -22,6 +22,7 @@ from __future__ import annotations as _annotations
 
 import pyrogram
 from pyrogram import raw, types
+from pyrogram.parser.rich_message import RichMessageSerializer
 
 from ..object import Object
 
@@ -52,6 +53,54 @@ class RichMessage(Object):
         self.blocks = blocks
         self.is_rtl = is_rtl
         self.is_partial = is_partial
+
+    @property
+    def html(self) -> str:
+        """Telegram rich HTML; each media link names its file by an alias such as ``media_1``.
+
+        Sending the string needs the files behind the aliases, which
+        :meth:`~pyrogram.types.RichMessage.to_input` passes as *media*.
+        Unsupported content emits ``pyrogram.parser.UnsupportedRichContentWarning`` and is skipped.
+        """
+        return RichMessageSerializer().render(self, html=True)
+
+    @property
+    def markdown(self) -> str:
+        """Telegram rich Markdown, with HTML for structures Markdown cannot preserve.
+
+        This differs from Message.text.markdown. Media links use aliases, as in
+        :attr:`~pyrogram.types.RichMessage.html`.
+        """
+        return RichMessageSerializer().render(self, html=False)
+
+    def to_input(self, format: str = "html") -> types.InputRichMessage:
+        """Convert to a sendable rich message, retaining media and RTL direction.
+
+        Parameters:
+            format (``str``): Either "html" (default) or "markdown".
+
+        The text format cannot carry everything a received message holds. These are dropped,
+        each with a ``pyrogram.parser.UnsupportedRichContentWarning``:
+
+        - callback data that is not valid UTF-8 (the button keeps only its text);
+        - the explicit ``bot_username`` of a login button (the button keeps only its text);
+        - unsupported blocks and formatting (skipped).
+
+        An entirely unsupported tree produces empty content, which cannot be sent as a rich message.
+        To send such content exactly, build the message from :obj:`~pyrogram.types.InputRichBlock`
+        objects with ``InputRichMessage(blocks=...)``.
+        """
+        if format not in ("html", "markdown"):
+            raise ValueError('Rich message format must be "html" or "markdown"')
+
+        serializer = RichMessageSerializer()
+        content = serializer.render(self, html=format == "html")
+
+        return types.InputRichMessage(
+            **{format: content},
+            media=serializer.media or None,
+            is_rtl=self.is_rtl,
+        )
 
     @staticmethod
     async def _parse(
