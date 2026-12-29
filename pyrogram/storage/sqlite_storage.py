@@ -397,7 +397,8 @@ class SQLiteStorage(Storage):
         self.conn.executemany(
             "INSERT INTO update_state (id, pts, qts, date, seq) VALUES (?, ?, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET "
-            "pts = COALESCE(excluded.pts, update_state.pts), "
+            # A recovery finishing after a newer update was pushed must not move pts back.
+            "pts = MAX(COALESCE(excluded.pts, update_state.pts), COALESCE(update_state.pts, excluded.pts)), "
             "qts = COALESCE(excluded.qts, update_state.qts), "
             "date = COALESCE(excluded.date, update_state.date), "
             "seq = COALESCE(excluded.seq, update_state.seq)",

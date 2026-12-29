@@ -52,6 +52,14 @@ class Terminate:
             await self.invoke(raw.functions.account.FinishTakeoutSession())
             log.info("Takeout session %s finished", self.takeout_id)
 
+        if self.updates_watchdog_task is not None:
+            self.updates_watchdog_task.cancel()
+
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.updates_watchdog_task
+
+            self.updates_watchdog_task = None
+
         if self._storage_saver_task is not None:
             self._storage_saver_task.cancel()
             await asyncio.wait([self._storage_saver_task])
@@ -69,17 +77,5 @@ class Terminate:
             await session.stop()
 
         self.sessions.clear()
-
-        self.updates_watchdog_event.set()
-
-        if self.updates_watchdog_task is not None:
-            self.updates_watchdog_task.cancel()
-
-            with contextlib.suppress(asyncio.CancelledError):
-                await self.updates_watchdog_task
-
-            self.updates_watchdog_task = None
-
-        self.updates_watchdog_event.clear()
 
         self.is_initialized = False

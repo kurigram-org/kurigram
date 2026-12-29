@@ -33,7 +33,7 @@ from __future__ import annotations as _annotations
 import asyncio
 import errno
 import logging
-from contextlib import aclosing
+from contextlib import aclosing, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
 from unittest.mock import AsyncMock, Mock
@@ -45,9 +45,18 @@ from pyrogram import Client, StopTransmission, filters, raw
 from pyrogram.client import _check_cdn_chunk, _plugin_handlers
 from pyrogram.crypto import rsa
 from pyrogram.connection.proxy import HTTPProxy, SOCKS5Proxy
-from pyrogram.errors import CDNFileHashMismatch, IncompleteDownload
+from pyrogram.errors import (
+    AuthKeyUnregistered,
+    CDNFileHashMismatch,
+    FloodWait,
+    IncompleteDownload,
+    PeerIdInvalid,
+    PersistentTimestampInvalid,
+    PersistentTimestampOutdated,
+)
 from pyrogram.file_id import FileId, FileType
 from pyrogram.handlers import MessageHandler
+from pyrogram.storage import UpdateState
 from tests.unit.cdn import (
     CDN_203_FINGERPRINT,
     CDN_203_PEM,
@@ -58,6 +67,8 @@ from tests.unit.cdn import (
 from tests.unit.downloads import Downloader, MediaSession, file_part
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Coroutine
+
     from pyrogram.connection.proxy import Proxy, ProxyDict
 
 _PLUGIN_SOURCE: Final[str] = """
@@ -96,6 +107,10 @@ async def greet(client, message):
 
 greet.handlers = [("not a handler", 0)]
 """
+
+
+_CHANNEL_ID: Final[int] = -1000000000002
+_OTHER_CHANNEL_ID: Final[int] = -1000000000001
 
 
 class PluginWriter(Protocol):
@@ -744,3 +759,316 @@ async def test_a_cdn_hash_of_zero_length_is_refused() -> None:
             offset=0,
             chunk=b"x",
         )
+
+
+@pytest.mark.parametrize("failure", ["get_state", "recover_gaps"])
+async def test_watchdog_retries_a_failed_reconnect_on_the_next_tick(
+    failure: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = Client("test", in_memory=True, skip_updates=False)
+    client.invoke = AsyncMock(
+        side_effect=[TimeoutError(), None] if failure == "get_state" else None
+    )
+    client.recover_gaps = AsyncMock(
+        side_effect=[OSError(), None] if failure == "recover_gaps" else None
+    )
+    # Reconnect, next timer tick, then shutdown. There has been no long idle period.
+    client.updates_watchdog_event.wait = AsyncMock(
+        side_effect=[True, asyncio.TimeoutError(), asyncio.CancelledError()]
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await client.updates_watchdog()
+
+    assert client.invoke.await_count == 2
+    assert client.recover_gaps.await_count == (2 if failure == "recover_gaps" else 1)
+    assert "Update watchdog failed" in caplog.text
+
+
+async def test_watchdog_checks_every_minute_without_polling_telegram_every_minute(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = Mock()
+    clock.monotonic.return_value = 0
+    monkeypatch.setattr(pyrogram.client, "time", clock)
+    client = Client("test", in_memory=True)
+    client.last_update_time = 1
+    probes = []
+
+    async def tick() -> None:
+        clock.monotonic.return_value += client.UPDATES_WATCHDOG_CHECK_INTERVAL
+        if clock.monotonic.return_value > 32 * 60:
+            raise asyncio.CancelledError
+        raise asyncio.TimeoutError
+
+    async def probe(query: object) -> None:
+        assert isinstance(query, raw.functions.updates.GetState)
+        probes.append(clock.monotonic())
+
+    client.updates_watchdog_event.wait = tick
+    client.invoke = probe
+    with pytest.raises(asyncio.CancelledError):
+        await client.updates_watchdog()
+
+    assert probes == [16 * 60, 31 * 60]
+    assert client.last_update_time == 1
+
+
+async def _stored_pts(client: Client) -> dict[int, int | None]:
+    return {state.id: state.pts for state in await client.storage.get_update_states()}
+
+
+@pytest.fixture
+async def recovering_client(scripted_client: Client) -> AsyncGenerator[Client]:
+    await scripted_client.storage.open()
+    scripted_client.storage.save = AsyncMock()
+
+    yield scripted_client
+
+    await scripted_client.storage.close()
+
+
+def _channel_difference(
+    pts: int,
+    *,
+    final: bool,
+) -> raw.types.updates.ChannelDifference:
+    return raw.types.updates.ChannelDifference(
+        pts=pts,
+        new_messages=[],
+        other_updates=[],
+        chats=[],
+        users=[],
+        final=final,
+    )
+
+
+@pytest.mark.parametrize(
+    "rejection",
+    [
+        pytest.param(PersistentTimestampInvalid, id="pts-invalid"),
+        pytest.param(PersistentTimestampOutdated, id="pts-outdated"),
+        pytest.param(PeerIdInvalid, id="refused"),
+    ],
+)
+async def test_a_rejected_channel_does_not_block_recovery_of_other_updates(
+    recovering_client: Client,
+    rejection: type[Exception],
+) -> None:
+    client = recovering_client
+    await client.storage.set_update_state(
+        [
+            UpdateState(_CHANNEL_ID, 123, None, None, None),
+            UpdateState(_OTHER_CHANNEL_ID, 7, None, None, None),
+            UpdateState(0, 20, None, 100, 1),
+        ]
+    )
+
+    client.invoke = AsyncMock(
+        side_effect=[
+            raw.types.updates.DifferenceEmpty(date=101, seq=2),
+            rejection(),
+            _channel_difference(8, final=True),
+        ]
+    )
+
+    await client.recover_gaps()
+
+    requests = [type(call.args[0]) for call in client.invoke.await_args_list]
+
+    assert requests == [
+        raw.functions.updates.GetDifference,
+        raw.functions.updates.GetChannelDifference,
+        raw.functions.updates.GetChannelDifference,
+    ]
+
+    assert await _stored_pts(client) == {_CHANNEL_ID: 123, _OTHER_CHANNEL_ID: 8, 0: 20}
+
+
+async def test_an_account_error_still_ends_the_recovery(recovering_client: Client) -> None:
+    client = recovering_client
+    await client.storage.set_update_state([UpdateState(0, 20, None, 100, 1)])
+
+    client.invoke = AsyncMock(side_effect=AuthKeyUnregistered())
+
+    with pytest.raises(AuthKeyUnregistered):
+        await client.recover_gaps()
+
+
+@pytest.mark.parametrize(
+    ("interruption", "raised"),
+    [
+        pytest.param(PersistentTimestampInvalid(), None, id="rejected-pts"),
+        pytest.param(FloodWait(value=30), FloodWait, id="flood-wait"),
+        pytest.param(TimeoutError(), TimeoutError, id="network"),
+    ],
+)
+async def test_an_interrupted_channel_keeps_the_progress_already_dispatched(
+    recovering_client: Client,
+    interruption: Exception,
+    raised: type[Exception] | None,
+) -> None:
+    client = recovering_client
+    await client.storage.set_update_state([UpdateState(_CHANNEL_ID, 123, None, None, None)])
+
+    client.invoke = AsyncMock(side_effect=[_channel_difference(200, final=False), interruption])
+
+    with pytest.raises(raised) if raised else nullcontext():
+        await client.recover_gaps()
+
+    assert await _stored_pts(client) == {_CHANNEL_ID: 200}
+
+
+async def test_recovery_keeps_a_newer_pts_pushed_while_it_ran(
+    recovering_client: Client,
+) -> None:
+    client = recovering_client
+    await client.storage.set_update_state([UpdateState(0, 10, None, 100, 1)])
+
+    async def difference(
+        _query: raw.functions.updates.GetDifference,
+    ) -> raw.types.updates.Difference:
+        await client.storage.set_update_state(UpdateState(0, 13, None, None, None))
+
+        return raw.types.updates.Difference(
+            new_messages=[],
+            new_encrypted_messages=[],
+            other_updates=[],
+            chats=[],
+            users=[],
+            state=raw.types.updates.State(
+                pts=12,
+                qts=0,
+                date=101,
+                seq=2,
+                unread_count=0,
+            ),
+        )
+
+    client.invoke = AsyncMock(side_effect=difference)
+
+    await client.recover_gaps()
+
+    assert await _stored_pts(client) == {0: 13}
+
+
+async def test_terminate_stops_the_update_watchdog() -> None:
+    client = Client("test", in_memory=True)
+    client.is_initialized = True
+    client.dispatcher.stop = AsyncMock()
+    client.storage.save = AsyncMock()
+    watchdog = asyncio.create_task(client.updates_watchdog())
+    client.updates_watchdog_task = watchdog
+    await asyncio.sleep(0)
+
+    terminate = asyncio.create_task(client.terminate())
+
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+    watchdog.cancel()
+
+    assert terminate.done()
+    await terminate
+    assert client.updates_watchdog_task is None
+
+
+async def test_terminate_stops_the_update_watchdog_before_saving() -> None:
+    client = Client("test", in_memory=True)
+    client.is_initialized = True
+    client.dispatcher.stop = AsyncMock()
+    watchdog = asyncio.create_task(client.updates_watchdog())
+    client.updates_watchdog_task = watchdog
+    stopped_at_save: list[bool] = []
+    client.storage.save = AsyncMock(side_effect=lambda: stopped_at_save.append(watchdog.done()))
+    await asyncio.sleep(0)
+
+    await client.terminate()
+
+    assert stopped_at_save == [True]
+
+
+async def test_watchdog_waits_out_a_flood_wait_before_probing_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Client("test", in_memory=True)
+    client.invoke = AsyncMock(side_effect=[FloodWait(value=7), None])
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(pyrogram.client.asyncio, "sleep", sleep)
+    client.updates_watchdog_event.wait = AsyncMock(
+        side_effect=[True, asyncio.TimeoutError(), asyncio.CancelledError()]
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await client.updates_watchdog()
+
+    assert slept == [7]
+    assert client.invoke.await_count == 2
+
+
+async def test_watchdog_stops_retrying_once_a_probe_succeeds() -> None:
+    client = Client("test", in_memory=True)
+    client.invoke = AsyncMock(side_effect=[TimeoutError(), None, None, None])
+    # A reconnect, then idle ticks well inside the idle interval.
+    client.updates_watchdog_event.wait = AsyncMock(
+        side_effect=[
+            True,
+            asyncio.TimeoutError(),
+            asyncio.TimeoutError(),
+            asyncio.TimeoutError(),
+            asyncio.CancelledError(),
+        ]
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await client.updates_watchdog()
+
+    assert client.invoke.await_count == 2
+
+
+async def test_a_sync_requested_during_a_probe_runs_one_more_probe() -> None:
+    client = Client("test", in_memory=True)
+
+    async def probe(_query: raw.functions.updates.GetState) -> None:
+        if client.invoke.await_count == 1:
+            client.updates_watchdog_event.set()
+        elif client.invoke.await_count > 2:
+            raise asyncio.CancelledError
+
+    client.invoke = AsyncMock(side_effect=probe)
+    client.updates_watchdog_event.set()
+    watchdog = asyncio.create_task(client.updates_watchdog())
+
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+    watchdog.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await watchdog
+
+    assert client.invoke.await_count == 2
+
+
+async def test_watchdog_wakes_every_check_interval(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = Client("test", in_memory=True)
+    timeouts: list[float] = []
+
+    async def wait_for(
+        waiter: Coroutine[None, None, bool],
+        timeout: float,
+    ) -> None:
+        waiter.close()
+        timeouts.append(timeout)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(pyrogram.client.asyncio, "wait_for", wait_for)
+
+    with pytest.raises(asyncio.CancelledError):
+        await client.updates_watchdog()
+
+    assert timeouts == [client.UPDATES_WATCHDOG_CHECK_INTERVAL]
