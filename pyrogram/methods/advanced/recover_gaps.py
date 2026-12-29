@@ -28,8 +28,11 @@ from pyrogram import raw
 from pyrogram.errors import (
     ChannelInvalid,
     ChannelPrivate,
+    FloodPremiumWait,
+    FloodWait,
     PersistentTimestampInvalid,
     PersistentTimestampOutdated,
+    RPCError,
 )
 from pyrogram.storage import UpdateState
 from pyrogram.utils import ZERO_CHANNEL_ID
@@ -38,6 +41,18 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 log = logging.getLogger(__name__)
+
+
+def _is_refused_channel(
+    state_id: int,
+    *,
+    error: BaseException,
+) -> bool:
+    return (
+        state_id < ZERO_CHANNEL_ID
+        and isinstance(error, RPCError)
+        and not isinstance(error, (FloodWait, FloodPremiumWait))
+    )
 
 
 class RecoverGaps:
@@ -67,7 +82,8 @@ class RecoverGaps:
 
         log.info("Started gaps recovering...")
 
-        for local_state in states:
+        # The account's getDifference is what ends a stall, so no channel may stand before it.
+        for local_state in sorted(states, key=lambda state: state.id != 0):
             id = local_state.id
             local_pts = local_state.pts
             local_qts = local_state.qts
@@ -78,7 +94,7 @@ class RecoverGaps:
             if local_pts is None:
                 continue
 
-            state_deleted = False
+            skip_state = False
 
             while True:
                 request_pts = local_pts
@@ -99,10 +115,25 @@ class RecoverGaps:
                     )
                 except (ChannelPrivate, ChannelInvalid):
                     await self.storage.delete_update_state(id)
-                    state_deleted = True
+                    skip_state = True
                     break
-                except (PersistentTimestampOutdated, PersistentTimestampInvalid):
-                    continue
+                except (PersistentTimestampOutdated, PersistentTimestampInvalid) as exc:
+                    # Repeating the same rejected pts here can monopolize the watchdog
+                    #  forever. Keep the progress made so far and try the rest.
+                    log.warning("Skipping update recovery for %s at pts %s: %s", id, local_pts, exc)
+                    break
+                except BaseException as exc:
+                    if _is_refused_channel(id, error=exc):
+                        # One channel Telegram refuses must not stop the recovery of the rest.
+                        log.warning("Skipping update recovery for %s: %s", id, exc)
+                        break
+
+                    # What was already dispatched stays recovered when the pass ends here.
+                    await self.storage.set_update_state(
+                        UpdateState(id, local_pts, local_qts, local_date, local_seq)
+                    )
+
+                    raise
 
                 if isinstance(diff, raw.types.updates.DifferenceEmpty):
                     await self.storage.set_update_state(
@@ -173,7 +204,7 @@ class RecoverGaps:
                 if isinstance(diff, raw.types.updates.DifferenceSlice) and no_progress:
                     break
 
-            if state_deleted:
+            if skip_state:
                 continue
 
             await self.storage.set_update_state(

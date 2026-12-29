@@ -33,7 +33,7 @@ import pytest
 
 import pyrogram
 from pyrogram import raw
-from pyrogram.errors import BadMsgNotification
+from pyrogram.errors import BadMsgNotification, PersistentTimestampOutdated
 from pyrogram.crypto import aes, mtproto
 from pyrogram.raw.core import (
     FutureSalt,
@@ -1502,3 +1502,147 @@ async def test_the_ping_task_outlives_a_bad_msg_notification_for_its_future_salt
 
     session.ping_task_event.set()
     await ping_task
+
+
+async def test_restart_wakes_the_update_watchdog_after_init_connection() -> None:
+    session = _started_session()
+    client = session.client
+    client.session = session
+    client.storage.api_id = AsyncMock(return_value=1)
+    client.connection_factory = Mock(return_value=StubConnection())
+    session.recv_worker = AsyncMock()
+    session.send = AsyncMock()
+    probed = asyncio.Event()
+
+    async def probe(query: TLObject) -> None:
+        assert isinstance(query, raw.functions.updates.GetState)
+        assert session.is_started.is_set()
+        probed.set()
+
+    client.invoke = probe
+    client.recover_gaps = AsyncMock()
+    client.updates_watchdog_task = asyncio.create_task(client.updates_watchdog())
+
+    try:
+        await session.restart()
+        await asyncio.wait_for(probed.wait(), timeout=1)
+        client.recover_gaps.assert_not_awaited()
+    finally:
+        client.updates_watchdog_task.cancel()
+        await asyncio.gather(client.updates_watchdog_task, return_exceptions=True)
+        await session.stop()
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "main",
+        "media",
+        "cdn",
+        "other-dc",
+        "disabled",
+        "before-watchdog",
+        "session-starting",
+        "session-stopping",
+        "takeout",
+    ],
+)
+async def test_only_the_running_main_session_requests_sync_on_session_loss(kind: str) -> None:
+    session = _started_session()
+    client = session.client
+    client.session = session if kind != "other-dc" else _session()
+    session.is_media = kind == "media"
+    session.is_cdn = kind == "cdn"
+    session._must_stay_stopped = kind == "session-stopping"
+    client.no_updates = kind == "disabled"
+    client.takeout_id = 1 if kind == "takeout" else None
+
+    # A reconnect while `Client.start()` has not created the watchdog yet must not be lost.
+    if kind != "before-watchdog":
+        client.updates_watchdog_task = Mock()
+
+    if kind == "session-starting":
+        session.is_started.clear()
+
+    notification = raw.types.NewSessionCreated(first_msg_id=1, unique_id=2, server_salt=3)
+    await session.handle_packet(await _server_packet(session=session, body=notification))
+
+    assert client.updates_watchdog_event.is_set() == (kind in {"main", "before-watchdog"})
+
+
+async def test_only_an_update_resets_the_idle_timer() -> None:
+    session = _started_session()
+    client = session.client
+    client.last_update_time = -1
+
+    for body in (raw.types.MsgsAck(msg_ids=[1]), raw.types.Pong(msg_id=1, ping_id=1)):
+        await session.handle_packet(await _server_packet(session=session, body=body))
+    await session._wait_pending_tasks()
+    assert client.last_update_time == -1
+
+    update = raw.types.UpdateShort(update=raw.types.UpdateConfig(), date=1)
+    before = time.monotonic()
+    await session.handle_packet(await _server_packet(session=session, body=update))
+    await session._wait_pending_tasks()
+    assert before <= client.last_update_time <= time.monotonic()
+
+
+async def test_recovery_requests_during_a_probe_coalesce_into_one_more_pass() -> None:
+    session = _started_session()
+    client = session.client
+    client.session = session
+    client.skip_updates = False
+    client.invoke = AsyncMock()
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    finished = asyncio.Event()
+    calls = 0
+
+    async def recover() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            entered.set()
+            await release.wait()
+        else:
+            finished.set()
+
+    client.recover_gaps = recover
+    client.updates_watchdog_task = asyncio.create_task(client.updates_watchdog())
+    try:
+        session._request_update_sync()
+        await asyncio.wait_for(entered.wait(), timeout=1)
+        for _ in range(2):
+            await session.handle_packet(await _updates_too_long_packet(session))
+        assert calls == 1
+        release.set()
+        await asyncio.wait_for(finished.wait(), timeout=1)
+        assert calls == 2
+        assert client.invoke.await_count == 2
+        assert not client.updates_watchdog_event.is_set()
+    finally:
+        client.updates_watchdog_task.cancel()
+        await asyncio.gather(client.updates_watchdog_task, return_exceptions=True)
+        await session.stop()
+
+
+async def test_updates_too_long_requests_a_sync_even_when_updates_are_skipped() -> None:
+    session = _started_session()
+    client = session.client
+    client.session = session
+    client.skip_updates = True
+    client.updates_watchdog_task = Mock()
+
+    await session.handle_packet(await _updates_too_long_packet(session))
+
+    assert client.updates_watchdog_event.is_set()
+
+
+async def test_a_persistent_timestamp_outdated_reaches_the_caller_without_retries() -> None:
+    session = _started_session()
+    session.send = AsyncMock(side_effect=PersistentTimestampOutdated())
+
+    with pytest.raises(PersistentTimestampOutdated):
+        await session.invoke(raw.functions.updates.GetState(), retry_delay=0)
+
+    session.send.assert_awaited_once()

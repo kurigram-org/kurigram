@@ -33,7 +33,6 @@ import time
 from collections import deque
 from concurrent.futures.thread import ThreadPoolExecutor
 from contextlib import aclosing
-from datetime import datetime, timedelta
 from hashlib import sha256
 from importlib import import_module
 from io import BytesIO
@@ -52,6 +51,8 @@ from pyrogram.errors import (
     CDNFileHashMismatch,
     ChannelPrivate,
     FileTokenInvalid,
+    FloodPremiumWait,
+    FloodWait,
     IncompleteDownload,
     PersistentTimestampInvalid,
     PersistentTimestampOutdated,
@@ -365,8 +366,10 @@ class Client(Methods):
     WORKERS = min(32, (os.cpu_count() or 0) + 4)  # os.cpu_count() can be None
     WORKDIR = PARENT_DIR
 
-    # Interval of seconds in which the updates watchdog will kick in
+    # Telegram recommends fetching the difference after 15 minutes without updates.
+    # https://core.telegram.org/api/updates#recovering-gaps
     UPDATES_WATCHDOG_INTERVAL = 15 * 60
+    UPDATES_WATCHDOG_CHECK_INTERVAL = 60
 
     # The storage writes peers and update states without a commit, so they reach the
     #  session file at the next `save()`, which `_storage_saver` runs this often.
@@ -525,12 +528,11 @@ class Client(Methods):
         self.topic_cache = utils.Cache(self.max_topic_cache_size)
         self.sticker_set_name_cache = utils.Cache(self.max_sticker_set_name_cache_size)
 
-        # Sometimes, for some reason, the server will stop sending updates and will only respond to pings.
-        # This watchdog will invoke updates.GetState in order to wake up the server and enable it sending updates again
-        # after some idle time has been detected.
-        self.updates_watchdog_task = None
+        # Reconnects and the idle timer share one worker, so two automatic recoveries
+        # cannot race each other while writing the same update state.
+        self.updates_watchdog_task: asyncio.Task[None] | None = None
         self.updates_watchdog_event = asyncio.Event()
-        self.last_update_time = datetime.now()
+        self.last_update_time = time.monotonic()
 
         self._storage_saver_task: asyncio.Task[None] | None = None
 
@@ -580,24 +582,41 @@ class Client(Methods):
         self.topic_cache.reset_lock()
         self.sticker_set_name_cache.reset_lock()
 
-    async def updates_watchdog(self):
+    async def updates_watchdog(self) -> None:
+        last_probe = time.monotonic()
+        retry = False
+
         while True:
             try:
                 await asyncio.wait_for(
-                    self.updates_watchdog_event.wait(), self.UPDATES_WATCHDOG_INTERVAL
+                    self.updates_watchdog_event.wait(),
+                    min(self.UPDATES_WATCHDOG_CHECK_INTERVAL, self.UPDATES_WATCHDOG_INTERVAL),
                 )
             except asyncio.TimeoutError:
-                pass
-            else:
-                break
+                idle = time.monotonic() - max(self.last_update_time, last_probe)
+                if not retry and idle < self.UPDATES_WATCHDOG_INTERVAL:
+                    continue
 
-            if datetime.now() - self.last_update_time > timedelta(
-                seconds=self.UPDATES_WATCHDOG_INTERVAL
-            ):
+            # A request arriving during an RPC belongs to the next pass.
+            self.updates_watchdog_event.clear()
+
+            try:
+                # A pong alone does not mean Telegram is still pushing updates.
+                # Keep the stored pts for getDifference, even if getState is newer.
                 await self.invoke(raw.functions.updates.GetState())
 
                 if not self.skip_updates:
                     await self.recover_gaps()
+            except (FloodWait, FloodPremiumWait) as exc:
+                retry = True
+                log.warning("Update watchdog rate limited: %s", exc)
+                await asyncio.sleep(exc.seconds or 0)
+            except Exception:
+                retry = True
+                log.exception("Update watchdog failed, retrying on the next check")
+            else:
+                retry = False
+                last_probe = time.monotonic()
 
     async def _storage_saver(self) -> None:
         while True:
@@ -979,7 +998,7 @@ class Client(Methods):
         return is_min
 
     async def handle_updates(self, updates):
-        self.last_update_time = datetime.now()
+        self.last_update_time = time.monotonic()
 
         if isinstance(updates, (raw.types.Updates, raw.types.UpdatesCombined)):
             is_min = any(
@@ -1039,10 +1058,9 @@ class Client(Methods):
                                 )
                             )
                         # The difference only fills in the min peers, so the update is
-                        #  dispatched with what is known when it fails. `Session.invoke()`
-                        #  retries a 500 such as `PERSISTENT_TIMESTAMP_OUTDATED` and then
-                        #  raises `TimeoutError` instead, which would otherwise escape and
-                        #  drop this update together with the rest of the batch.
+                        #  dispatched with what is known when it fails. A `TimeoutError`
+                        #  from `Session.invoke()` running out of network retries would
+                        #  otherwise escape and drop this update with the rest of the batch.
                         except (
                             ChannelPrivate,
                             PersistentTimestampOutdated,
