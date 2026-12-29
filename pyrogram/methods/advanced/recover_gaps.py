@@ -103,9 +103,8 @@ class RecoverGaps:
                     break
                 except (PersistentTimestampOutdated, PersistentTimestampInvalid) as exc:
                     # Repeating the same rejected pts here can monopolize the watchdog
-                    # forever. Preserve this state for a later recovery and try the rest.
+                    #  forever. Keep the progress made so far and try the rest.
                     log.warning("Skipping update recovery for %s at pts %s: %s", id, local_pts, exc)
-                    skip_state = True
                     break
 
                 if isinstance(diff, raw.types.updates.DifferenceEmpty):
