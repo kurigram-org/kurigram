@@ -79,3 +79,79 @@ async def test_timedelta_schedule_date_is_sent_as_a_timestamp_from_now() -> None
     schedule_date = client.captured.schedule_date
     assert schedule_date is not None
     assert earliest <= schedule_date <= latest
+
+
+@pytest.mark.asyncio
+async def test_message_thread_id_sets_top_msg_id_and_preserves_short_sent_message_fields() -> None:
+    class ShortSentClient(FakeClient):
+        async def invoke(
+            self,
+            query: raw.functions.messages.SendMessage,
+            *,
+            business_connection_id: str | None = None,
+        ) -> raw.types.UpdateShortSentMessage:
+            self.captured = query
+            return raw.types.UpdateShortSentMessage(
+                id=30,
+                pts=1,
+                pts_count=1,
+                date=1700000000,
+                out=True,
+            )
+
+    client = ShortSentClient()
+    sent = await client.send_message(
+        chat_id=5518687442,
+        text="Hello inside topic!",
+        message_thread_id=29,
+    )
+
+    assert client.captured is not None
+    assert isinstance(client.captured.reply_to, raw.types.InputReplyToMessage)
+    assert client.captured.reply_to.reply_to_msg_id == 29
+    assert client.captured.reply_to.top_msg_id == 29
+
+    assert sent is not None
+    assert sent.id == 30
+    assert sent.topic_message is True
+    assert sent.message_thread_id == 29
+    assert sent.reply_to_message_id == 29
+    assert sent.reply_to_top_message_id == 29
+
+
+@pytest.mark.asyncio
+async def test_update_short_sent_message_preserves_explicit_reply_parameters() -> None:
+    class ShortSentClient(FakeClient):
+        async def invoke(
+            self,
+            query: raw.functions.messages.SendMessage,
+            *,
+            business_connection_id: str | None = None,
+        ) -> raw.types.UpdateShortSentMessage:
+            self.captured = query
+            return raw.types.UpdateShortSentMessage(
+                id=31,
+                pts=2,
+                pts_count=1,
+                date=1700000001,
+                out=True,
+            )
+
+    client = ShortSentClient()
+    sent = await client.send_message(
+        chat_id=5518687442,
+        text="Reply in topic",
+        message_thread_id=29,
+        reply_parameters=types.ReplyParameters(message_id=28),
+    )
+
+    assert client.captured is not None
+    assert isinstance(client.captured.reply_to, raw.types.InputReplyToMessage)
+    assert client.captured.reply_to.reply_to_msg_id == 28
+    assert client.captured.reply_to.top_msg_id == 29
+
+    assert sent is not None
+    assert sent.topic_message is True
+    assert sent.message_thread_id == 29
+    assert sent.reply_to_message_id == 28
+    assert sent.reply_to_top_message_id == 29

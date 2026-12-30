@@ -409,6 +409,12 @@ class SendMessage:
                 text=message,
                 date=utils.timestamp_to_datetime(r.date),
                 outgoing=r.out,
+                topic_message=True if message_thread_id else None,
+                message_thread_id=message_thread_id,
+                reply_to_message_id=reply_parameters.message_id
+                if reply_parameters and reply_parameters.message_id
+                else message_thread_id,
+                reply_to_top_message_id=message_thread_id,
                 reply_markup=reply_markup,
                 entities=[await types.MessageEntity._parse(None, entity, {}) for entity in entities]
                 if entities
