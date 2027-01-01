@@ -1129,16 +1129,42 @@ async def _receive_pong(
     await session.handle_packet(packet)
 
 
-async def test_a_message_older_than_every_stored_one_is_kept_while_few_are_stored() -> None:
+async def test_a_message_older_than_a_window_one_short_of_full_is_kept() -> None:
     session = _started_session()
     base_msg_id = await session.msg_factory.allocate_message_identity()
+    window = [
+        base_msg_id + 5 + 4 * index for index in range(Session.STORED_MSG_IDS_MAX_SIZE // 2 - 1)
+    ]
+
+    session.stored_msg_ids.extend(window)
 
     # After a reconnect the server re-sends what it holds unacked, possibly after a
     #  newer message. Was `Discarding packet: The msg_id is lower than all the stored values`.
-    await _receive_pong(session, msg_id=base_msg_id + 9)
-    await _receive_pong(session, msg_id=base_msg_id + 5)
+    await _receive_pong(session, msg_id=base_msg_id + 1)
 
-    assert session.stored_msg_ids == [base_msg_id + 5, base_msg_id + 9]
+    assert session.stored_msg_ids == [base_msg_id + 1, *window]
+
+
+async def test_a_message_handled_before_a_restart_is_dropped_after_it() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    handled_msg_ids = [base_msg_id + 5 + 4 * index for index in range(40)]
+    session.stored_msg_ids.extend(handled_msg_ids)
+
+    async def start() -> None:
+        session.connection = StubConnection()
+
+    session.start = start
+
+    await session.restart()
+
+    # The acks of the closed connection were lost, so the server re-sends the last
+    #  message after a newer one.
+    newer_msg_id: int = handled_msg_ids[-1] + 4
+    await _receive_pong(session, msg_id=newer_msg_id)
+    await _receive_pong(session, msg_id=handled_msg_ids[-1])
+
+    assert session.stored_msg_ids == [newer_msg_id]
 
 
 async def test_a_message_older_than_a_full_window_is_dropped() -> None:

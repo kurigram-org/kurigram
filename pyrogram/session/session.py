@@ -456,7 +456,7 @@ class Session:
     async def restart(self):
         async with self.restart_lock:
             if self.stored_msg_ids:
-                self.recent_msg_ids = self.stored_msg_ids[:30]
+                self.recent_msg_ids = self.stored_msg_ids.copy()
 
             await self._stop()
 
@@ -534,8 +534,9 @@ class Session:
                     )
 
                 if self.stored_msg_ids:
-                    # A short window holds every id seen, so an older one is new: after a
-                    #  reconnect the server re-sends what it holds unacked, after newer ones.
+                    # A short window holds every id seen since the reconnect, and
+                    #  `recent_msg_ids` the ones before it, so an older id is new: the server
+                    #  re-sends what it holds unacked, after newer messages.
                     #  https://github.com/tdlib/td/blob/42e6a5259551178d1dab54a22ad96d14bd906e20/td/mtproto/AuthData.cpp#L19-L46
                     if (
                         len(self.stored_msg_ids) >= Session.STORED_MSG_IDS_MAX_SIZE // 2
