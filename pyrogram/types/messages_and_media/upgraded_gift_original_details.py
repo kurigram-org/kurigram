@@ -35,10 +35,10 @@ class UpgradedGiftOriginalDetails(Object):
 
     Parameters:
         sender (:obj:`~pyrogram.types.Chat`, *optional*):
-            Identifier of the user or the chat that sent the gift.
+            The user or chat that sent the gift.
 
         receiver (:obj:`~pyrogram.types.Chat`, *optional*):
-            Identifier of the user or the chat that received the gift.
+            The user or chat that received the gift.
 
         text (:obj:`~pyrogram.types.FormattedText`, *optional*):
             Message added to the gift.
@@ -69,14 +69,13 @@ class UpgradedGiftOriginalDetails(Object):
         users: dict[int, raw.base.User],
         chats: dict[int, raw.base.Chat],
     ) -> UpgradedGiftOriginalDetails:
-        sender_id = utils.get_raw_peer_id(attr.sender_id)
-        recipient_id = utils.get_raw_peer_id(attr.recipient_id)
-
         return UpgradedGiftOriginalDetails(
-            sender=await types.User._parse(client, users.get(sender_id) or chats.get(sender_id)),
-            receiver=await types.User._parse(
-                client, users.get(recipient_id) or chats.get(recipient_id)
+            sender=(
+                await types.Chat._parse_dialog(client, attr.sender_id, users, chats)
+                if attr.sender_id is not None
+                else None
             ),
+            receiver=await types.Chat._parse_dialog(client, attr.recipient_id, users, chats),
             text=await types.FormattedText._parse(client, attr.message),
             date=utils.timestamp_to_datetime(attr.date),
         )
