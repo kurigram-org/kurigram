@@ -1071,9 +1071,9 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     session.results.add(ping_msg_id)
 
     # Server identities are odd: 1 modulo 4 for an answer, 3 for anything else. The
-    #  re-sent message keeps its older identity, which is below the one stored first.
+    #  rejected message claims a time over 30 seconds ahead of the client's clock.
     base_msg_id = await session.msg_factory.allocate_message_identity()
-    resent_msg_id: int = base_msg_id + 3
+    future_msg_id: int = base_msg_id + 60 * 2**32 + 3
     new_session_msg_id: int = base_msg_id + 7
     pong_msg_id: int = base_msg_id + 9
     container_msg_id: int = base_msg_id + 13
@@ -1083,7 +1083,8 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
         unique_id=0,
         server_salt=0,
     )
-    resent_update = raw.types.UpdatesTooLong()
+
+    future_update = raw.types.UpdatesTooLong()
     pong = raw.types.Pong(
         msg_id=ping_msg_id,
         ping_id=0,
@@ -1091,7 +1092,7 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     container = MsgContainer(
         [
             Message(new_session_created, new_session_msg_id, 2, len(new_session_created)),
-            Message(resent_update, resent_msg_id, 3, len(resent_update)),
+            Message(future_update, future_msg_id, 3, len(future_update)),
             Message(pong, pong_msg_id, 4, len(pong)),
         ],
     )
@@ -1107,6 +1108,170 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     # Was "Restarting session due to - TimeoutError - Request timed out" from `start()`.
     assert session.results[ping_msg_id].result() == pong
     assert session.stored_msg_ids == [new_session_msg_id, pong_msg_id]
+
+
+async def _receive_pong(
+    session: Session,
+    *,
+    msg_id: int,
+) -> None:
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+
+    packet = _pack_as_server(
+        Message(pong, msg_id, 2, len(pong)),
+        session_id=session.session_id,
+        auth_key=session.auth_key,
+    )
+
+    await session.handle_packet(packet)
+
+
+async def test_a_message_older_than_a_window_one_short_of_full_is_kept() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    window = [
+        base_msg_id + 5 + 4 * index for index in range(Session.STORED_MSG_IDS_MAX_SIZE // 2 - 1)
+    ]
+
+    session.stored_msg_ids.extend(window)
+
+    # After a reconnect the server re-sends what it holds unacked, possibly after a
+    #  newer message. Was `Discarding packet: The msg_id is lower than all the stored values`.
+    await _receive_pong(session, msg_id=base_msg_id + 1)
+
+    assert session.stored_msg_ids == [base_msg_id + 1, *window]
+
+
+async def test_a_message_handled_before_a_restart_is_dropped_after_it() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    handled_msg_ids = [base_msg_id + 5 + 4 * index for index in range(40)]
+    session.stored_msg_ids.extend(handled_msg_ids)
+
+    async def start() -> None:
+        session.connection = StubConnection()
+
+    session.start = start
+
+    await session.restart()
+
+    # The acks of the closed connection were lost, so the server re-sends its
+    #  messages after a newer one, the last of them twice.
+    newer_msg_id: int = handled_msg_ids[-1] + 4
+    await _receive_pong(session, msg_id=newer_msg_id)
+
+    await _receive_pong(session, msg_id=handled_msg_ids[-1])
+    await _receive_pong(session, msg_id=handled_msg_ids[-1])
+    await _receive_pong(session, msg_id=handled_msg_ids[0])
+
+    assert session.stored_msg_ids == [newer_msg_id]
+
+
+async def test_a_message_handled_two_restarts_ago_is_dropped() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    handled_msg_id: int = base_msg_id + 5
+    session.stored_msg_ids.append(handled_msg_id)
+
+    async def start() -> None:
+        session.connection = StubConnection()
+        session._state = SessionState.STARTED
+
+    session.start = start
+
+    await session.restart()
+
+    # The second connection stores only a `Pong` before its start fails.
+    await _receive_pong(session, msg_id=base_msg_id + 9)
+    await session.restart()
+
+    newer_msg_id: int = base_msg_id + 13
+    await _receive_pong(session, msg_id=newer_msg_id)
+    await _receive_pong(session, msg_id=handled_msg_id)
+
+    assert session.stored_msg_ids == [newer_msg_id]
+
+
+async def test_messages_handled_before_a_restart_do_not_count_towards_another() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    handled_msg_ids = [
+        base_msg_id + 5 + 4 * index for index in range(Session.MAX_CONSECUTIVE_IGNORED)
+    ]
+
+    session.stored_msg_ids.extend(handled_msg_ids)
+
+    async def start() -> None:
+        session.connection = StubConnection()
+
+    session.start = start
+
+    await session.restart()
+
+    new_msg_id: int = handled_msg_ids[-1] + 4
+    container_msg_id: int = new_msg_id + 4
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
+
+    container = MsgContainer(
+        [Message(pong, msg_id, 2, len(pong)) for msg_id in [*handled_msg_ids, new_msg_id]],
+    )
+
+    packet = _pack_as_server(
+        Message(container, container_msg_id, 4, len(container)),
+        session_id=session.session_id,
+        auth_key=session.auth_key,
+    )
+
+    await session.handle_packet(packet)
+
+    assert session.stored_msg_ids == [new_msg_id]
+    assert session.ignore_count == 0
+
+
+async def test_the_id_history_keeps_the_newest_ids_up_to_the_maximum() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    msg_ids = [base_msg_id + 5 + 4 * index for index in range(Session.STORED_MSG_IDS_MAX_SIZE + 1)]
+
+    session.recent_msg_ids.extend(msg_ids[:-1])
+    session.stored_msg_ids.append(msg_ids[-1])
+
+    async def start() -> None:
+        session.connection = StubConnection()
+
+    session.start = start
+
+    await session.restart()
+
+    assert session.recent_msg_ids == msg_ids[1:]
+
+
+async def test_a_message_older_than_a_full_window_is_dropped() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    window = [base_msg_id + 5 + 4 * index for index in range(Session.STORED_MSG_IDS_MAX_SIZE // 2)]
+    session.stored_msg_ids.extend(window)
+
+    await _receive_pong(session, msg_id=base_msg_id + 1)
+
+    assert session.stored_msg_ids == window
+
+
+async def test_a_message_seen_before_is_dropped() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+
+    await _receive_pong(session, msg_id=base_msg_id + 5)
+    await _receive_pong(session, msg_id=base_msg_id + 9)
+    await _receive_pong(session, msg_id=base_msg_id + 5)
+
+    assert session.stored_msg_ids == [base_msg_id + 5, base_msg_id + 9]
 
 
 async def test_a_bad_server_salt_nobody_awaits_still_updates_the_salt() -> None:

@@ -353,8 +353,7 @@ class Session:
 
         # `pending_acks` is kept: a msg id belongs to the session, which outlives a
         #  restart, so the server re-sends what was not acked to the next connection
-        #  and `handle_packet` skips it by this set. Cleared, the re-sent message fails
-        #  the msg id check and the restart loops.
+        #  and `handle_packet` skips it by this set.
         #  https://core.telegram.org/mtproto/description#message-identifier-msg-id
 
         # Nothing re-sends a pending waiter's request, so no answer can arrive:
@@ -455,8 +454,11 @@ class Session:
 
     async def restart(self):
         async with self.restart_lock:
-            if self.stored_msg_ids:
-                self.recent_msg_ids = self.stored_msg_ids[:30]
+            # Every restart adds to the history, or a second one forgets the ids
+            #  the server may still re-send from the connection before.
+            self.recent_msg_ids = (self.recent_msg_ids + self.stored_msg_ids)[
+                -Session.STORED_MSG_IDS_MAX_SIZE :
+            ]
 
             await self._stop()
 
@@ -527,14 +529,21 @@ class Session:
                 if len(self.stored_msg_ids) > Session.STORED_MSG_IDS_MAX_SIZE:
                     del self.stored_msg_ids[: Session.STORED_MSG_IDS_MAX_SIZE // 2]
 
+                # Handled on a closed connection, so it says nothing wrong about this one
+                #  and does not count towards a restart.
                 if msg.msg_id in self.recent_msg_ids:
-                    self.recent_msg_ids.remove(msg.msg_id)
-                    raise SecurityCheckMismatch(
-                        "The msg_id is belong to most recent closed connection."
-                    )
+                    log.info("Discarding packet: handled on a closed connection")
+                    continue
 
                 if self.stored_msg_ids:
-                    if msg.msg_id < self.stored_msg_ids[0]:
+                    # A short window holds every id seen since the reconnect, and
+                    #  `recent_msg_ids` the ones before it, so an older id is new: the server
+                    #  re-sends what it holds unacked, after newer messages.
+                    #  https://github.com/tdlib/td/blob/42e6a5259551178d1dab54a22ad96d14bd906e20/td/mtproto/AuthData.cpp#L19-L46
+                    if (
+                        len(self.stored_msg_ids) >= Session.STORED_MSG_IDS_MAX_SIZE // 2
+                        and msg.msg_id < self.stored_msg_ids[0]
+                    ):
                         raise SecurityCheckMismatch(
                             "The msg_id is lower than all the stored values"
                         )
