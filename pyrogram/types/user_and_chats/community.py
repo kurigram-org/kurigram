@@ -88,7 +88,8 @@ class Community(Object):
 
     @staticmethod
     async def _parse(
-        client: pyrogram.Client, community: raw.types.Community | raw.types.CommunityForbidden
+        client: pyrogram.Client,
+        community: raw.base.Chat | None,
     ) -> Community | None:
         if isinstance(community, raw.types.CommunityForbidden):
             return Community(
