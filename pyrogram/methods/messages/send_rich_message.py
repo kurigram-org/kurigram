@@ -179,6 +179,12 @@ class SendRichMessage:
                 chat=types.Chat(id=peer_id, type=enums.ChatType.PRIVATE, client=self),
                 date=utils.timestamp_to_datetime(r.date),
                 outgoing=r.out,
+                topic_message=True if message_thread_id else None,
+                message_thread_id=message_thread_id,
+                reply_to_message_id=reply_parameters.message_id
+                if reply_parameters and reply_parameters.message_id
+                else message_thread_id,
+                reply_to_top_message_id=message_thread_id,
                 reply_markup=reply_markup,
                 client=self,
             )

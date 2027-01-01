@@ -71,12 +71,21 @@ class CreateForumTopic:
             )
         )
 
-        users = {i.id: i for i in r.users}
-        chats = {i.id: i for i in r.chats}
+        users = {i.id: i for i in getattr(r, "users", None) or []}
+        chats = {i.id: i for i in getattr(r, "chats", None) or []}
 
-        topic = await types.ForumTopic._parse_message(
-            client=self, message=r.updates[1].message, users=users, chats=chats
-        )
+        topic = None
+
+        for update in getattr(r, "updates", None) or []:
+            message = getattr(update, "message", None)
+            if isinstance(message, raw.types.MessageService) and isinstance(
+                message.action, raw.types.MessageActionTopicCreate
+            ):
+                topic = await types.ForumTopic._parse_message(
+                    client=self, message=message, users=users, chats=chats
+                )
+                break
+
         # The reply always carries the `MessageActionTopicCreate` service message.
         if topic is None:
             raise ValueError("The server answered without a topic creation message")

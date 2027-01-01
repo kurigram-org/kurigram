@@ -155,8 +155,12 @@ class ForumTopic(Object):
             name=forum_topic.title,
             date=utils.timestamp_to_datetime(forum_topic.date),
             icon_color=forum_topic.icon_color,
-            icon_custom_emoji_id=str(forum_topic.icon_emoji_id),
-            creator=await types.Chat._parse_chat(client, users.get(peer_id) or chats.get(peer_id)),
+            icon_custom_emoji_id=str(forum_topic.icon_emoji_id)
+            if forum_topic.icon_emoji_id is not None
+            else None,
+            creator=await types.Chat._parse_chat(client, users.get(peer_id) or chats.get(peer_id))
+            if peer_id
+            else None,
             top_message=messages.get(forum_topic.top_message),
             unread_count=forum_topic.unread_count,
             unread_mentions_count=forum_topic.unread_mentions_count,
@@ -187,7 +191,11 @@ class ForumTopic(Object):
             topic_id = message.id
 
             if message.reply_to:
-                topic_id = message.reply_to.reply_to_top_id
+                topic_id = (
+                    message.reply_to.reply_to_top_id
+                    or message.reply_to.reply_to_msg_id
+                    or message.id
+                )
 
             peer_id = utils.get_raw_peer_id(message.from_id)
 
@@ -196,10 +204,14 @@ class ForumTopic(Object):
                 name=message.action.title,
                 date=utils.timestamp_to_datetime(message.date),
                 icon_color=getattr(message.action, "icon_color", None),
-                icon_custom_emoji_id=str(message.action.icon_emoji_id),
+                icon_custom_emoji_id=str(message.action.icon_emoji_id)
+                if message.action.icon_emoji_id is not None
+                else None,
                 creator=await types.Chat._parse_chat(
                     client, users.get(peer_id) or chats.get(peer_id)
-                ),
+                )
+                if peer_id
+                else None,
                 is_closed=getattr(message.action, "closed", None),
                 is_hidden=getattr(message.action, "hidden", None),
             )
