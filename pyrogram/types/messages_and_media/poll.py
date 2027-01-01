@@ -203,13 +203,7 @@ class Poll(Object, Update):
                     vote_percentage=vote_percentages[i],
                     recent_voters=types.List(
                         [
-                            await types.Chat._parse_chat(
-                                client,
-                                users.get(
-                                    utils.get_raw_peer_id(voter_peer)
-                                    or chats.get(utils.get_raw_peer_id(voter_peer))
-                                ),
-                            )
+                            await types.Chat._parse_dialog(client, voter_peer, users, chats)
                             for voter_peer in result.recent_voters
                         ]
                     )
