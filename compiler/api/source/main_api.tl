@@ -2513,11 +2513,11 @@ videoMessageDisplayMetadata#d42e08eb events:Vector<VideoMessageTrackEvent> = Vid
 
 transcriptionTimestamp#c1032f2 offset:int time_ms:int = TranscriptionTimestamp;
 
-agentModel#d5d43c2a flags:# effort_supported:flags.2?true id:string name:string description:flags.0?string icon_emoji_id:flags.1?long = agent.Model;
+agent.Model#d5d43c2a flags:# effort_supported:flags.2?true id:string name:string description:flags.0?string icon_emoji_id:flags.1?long = agent.Model;
 
 agent.models#32d50b38 flags:# models:Vector<agent.Model> next_offset:flags.0?string = agent.Models;
 
-agentProvider#47327c87 flags:# models_searchable:flags.0?true id:string title:string vendor:string key_url:string icon_emoji_id:flags.1?long = agent.Provider;
+agent.Provider#47327c87 flags:# models_searchable:flags.0?true id:string title:string vendor:string key_url:string icon_emoji_id:flags.1?long = agent.Provider;
 
 agent.providersNotModified#43f756ad = agent.Providers;
 agent.providers#872297f2 hash:long providers:Vector<agent.Provider> = agent.Providers;
