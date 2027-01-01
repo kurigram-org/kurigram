@@ -15,9 +15,9 @@ def test_code_settings_rejects_an_incomplete_flag_group(fields):
 @pytest.mark.parametrize(
     "token, app_sandbox, wire",
     [
-        (None, None, "783d25ad00000000"),
-        ("abc", False, "783d25ad0001000003616263379779bc"),
-        ("", True, "783d25ad0001000000000000b5757299"),
+        (None, None, "093731f100000000"),
+        ("abc", False, "093731f10001000003616263379779bc"),
+        ("", True, "093731f10001000000000000b5757299"),
     ],
 )
 def test_code_settings_preserves_valid_flag_groups(token, app_sandbox, wire):
