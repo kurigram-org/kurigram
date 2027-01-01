@@ -37,7 +37,7 @@ class ExternalReplyInfo(Object):
             Chat the original message belongs to.
             Available only if the chat is a supergroup or a channel.
 
-        message_id  (``int``, *optional*):
+        message_id (``int``, *optional*):
             Unique message identifier inside the original chat.
             Available only if the original chat is a supergroup or a channel.
 

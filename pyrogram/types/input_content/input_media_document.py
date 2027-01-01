@@ -52,7 +52,7 @@ class InputMediaDocument(InputMedia):
             pass a binary file-like object with its attribute “.name” set for in-memory uploads or
             pass an HTTP URL as a string for Telegram to get a file from the Internet.
 
-        thumb (``str`` | ``os.PathLike``):
+        thumb (``str`` | ``os.PathLike``, *optional*):
             Thumbnail of the file sent.
             The thumbnail should be in JPEG format and less than 200 KB in size.
             A thumbnail's width and height should not exceed 320 pixels.
@@ -66,7 +66,7 @@ class InputMediaDocument(InputMedia):
             By default, texts are parsed using both Markdown and HTML styles.
             You can combine both syntaxes together.
 
-        caption_entities (List of :obj:`~pyrogram.types.MessageEntity`):
+        caption_entities (List of :obj:`~pyrogram.types.MessageEntity`, *optional*):
             List of special entities that appear in the caption, which can be specified instead of *parse_mode*.
 
         file_name (``str``, *optional*):

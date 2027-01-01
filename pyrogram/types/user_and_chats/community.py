@@ -60,6 +60,9 @@ class Community(Object):
 
         permissions (:obj:`~pyrogram.types.CommunityPermissions`, *optional*):
             Actions that non-administrator community members are allowed to take in the community.
+
+        raw (:obj:`~pyrogram.raw.types.Community` | :obj:`~pyrogram.raw.types.CommunityForbidden`):
+            The raw object, as received from the Telegram API.
     """
 
     def __init__(

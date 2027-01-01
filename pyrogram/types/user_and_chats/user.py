@@ -84,16 +84,16 @@ class User(Object, Update):
         id (``int``):
             Unique identifier for this user or bot.
 
-        is_self(``bool``, *optional*):
+        is_self (``bool``, *optional*):
             True, if this user is you yourself.
 
-        is_contact(``bool``, *optional*):
+        is_contact (``bool``, *optional*):
             True, if this user is in your contacts.
 
-        is_mutual_contact(``bool``, *optional*):
+        is_mutual_contact (``bool``, *optional*):
             True, if you both have each other's contact.
 
-        is_deleted(``bool``, *optional*):
+        is_deleted (``bool``, *optional*):
             True, if this user is deleted.
 
         is_bot (``bool``, *optional*):

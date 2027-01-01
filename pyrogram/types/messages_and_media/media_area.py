@@ -85,6 +85,10 @@ class MediaArea(Object):
             URL to open when clicked.
             For url type only.
 
+        venue (:obj:`~pyrogram.types.Venue`, *optional*):
+            The venue the area points at.
+            For venue type only.
+
         emoji (``str``, *optional*):
             Weather emoji, should be rendered as an animated emoji.
             For weather type only.

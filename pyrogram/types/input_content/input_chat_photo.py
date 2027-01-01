@@ -102,7 +102,7 @@ class InputChatPhotoAnimation(InputChatPhoto):
         animation (``str`` | ``os.PathLike`` | ``BinaryIO``):
             Animation to be set as profile photo.
 
-        main_frame_timestamp (``float``):
+        main_frame_timestamp (``float``, *optional*):
             Timestamp of the frame, which will be used as static chat photo.
     """
 

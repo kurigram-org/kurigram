@@ -54,7 +54,7 @@ class InputMediaVideo(InputMedia):
             pass a binary file-like object with its attribute “.name” set for in-memory uploads or
             pass an HTTP URL as a string for Telegram to get a video from the Internet.
 
-        thumb (``str``):
+        thumb (``str`` | ``os.PathLike``, *optional*):
             Thumbnail of the video sent.
             The thumbnail should be in JPEG format and less than 200 KB in size.
             A thumbnail's width and height should not exceed 320 pixels.
@@ -68,7 +68,7 @@ class InputMediaVideo(InputMedia):
             By default, texts are parsed using both Markdown and HTML styles.
             You can combine both syntaxes together.
 
-        caption_entities (List of :obj:`~pyrogram.types.MessageEntity`):
+        caption_entities (List of :obj:`~pyrogram.types.MessageEntity`, *optional*):
             List of special entities that appear in the caption, which can be specified instead of *parse_mode*.
 
         width (``int``, *optional*):
