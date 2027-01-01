@@ -57,12 +57,12 @@ class GetSendAsChats:
         users = {u.id: u for u in r.users}
         chats = {c.id: c for c in r.chats}
 
-        send_as_chats = types.List()
-
-        for p in r.peers:
-            if isinstance(p.peer, raw.types.PeerUser):
-                send_as_chats.append(await types.Chat._parse_chat(self, users[p.peer.user_id]))
-            else:
-                send_as_chats.append(await types.Chat._parse_chat(self, chats[p.peer.channel_id]))
-
-        return send_as_chats
+        return await types.Chat._parse_chats(
+            self,
+            [
+                users[send_as_peer.peer.user_id]
+                if isinstance(send_as_peer.peer, raw.types.PeerUser)
+                else chats[send_as_peer.peer.channel_id]
+                for send_as_peer in r.peers
+            ],
+        )

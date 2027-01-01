@@ -54,23 +54,24 @@ class FoundContacts(Object):
         users = {u.id: u for u in found.users}
         chats = {c.id: c for c in found.chats}
 
-        my_results = []
-        global_results = []
+        my_results = await types.Chat._parse_chats(
+            client,
+            [
+                users.get(peer_id) or chats.get(peer_id)
+                for peer_id in map(utils.get_raw_peer_id, found.my_results)
+            ],
+        )
 
-        for result in found.my_results:
-            peer_id = utils.get_raw_peer_id(result)
-            peer = users.get(peer_id) or chats.get(peer_id)
-
-            my_results.append(await types.Chat._parse_chat(client, peer))
-
-        for result in found.results:
-            peer_id = utils.get_raw_peer_id(result)
-            peer = users.get(peer_id) or chats.get(peer_id)
-
-            global_results.append(await types.Chat._parse_chat(client, peer))
+        global_results = await types.Chat._parse_chats(
+            client,
+            [
+                users.get(peer_id) or chats.get(peer_id)
+                for peer_id in map(utils.get_raw_peer_id, found.results)
+            ],
+        )
 
         return FoundContacts(
-            my_results=types.List(my_results) or None,
-            global_results=types.List(global_results) or None,
+            my_results=my_results or None,
+            global_results=global_results or None,
             client=client,
         )

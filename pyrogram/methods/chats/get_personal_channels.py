@@ -42,4 +42,4 @@ class GetPersonalChannels:
         """
         r = await self.invoke(raw.functions.channels.GetAdminedPublicChannels(for_personal=True))
 
-        return types.List([await types.Chat._parse_chat(self, i) for i in r.chats]) or None
+        return await types.Chat._parse_chats(self, r.chats) or None

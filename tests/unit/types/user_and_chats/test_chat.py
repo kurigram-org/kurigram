@@ -105,3 +105,28 @@ async def test_a_sender_of_another_peer_kind_than_the_chat_is_looked_up_as_its_o
 
     assert chat is not None
     assert (chat.id, chat.type) == (-1000000000000 - _CHANNEL_ID, enums.ChatType.CHANNEL)
+
+
+@pytest.mark.asyncio
+async def test_a_full_chat_the_library_cannot_read_raises() -> None:
+    # The three branches of `_parse_full()` cover every answer the schema allows to the three
+    #  calls that reach it, so a fourth shape means the layer moved under us. There was no
+    #  `else`: such an answer fell off the end as `None`, and `get_chat()` handed that to the
+    #  caller, who met it as an `AttributeError` frames away from the call that produced it.
+    unreadable = raw.types.messages.ChatFull(
+        full_chat=raw.types.ChatEmpty(id=1),
+        chats=[],
+        users=[],
+    )
+
+    with pytest.raises(ValueError, match="Unknown full chat type: ChatEmpty"):
+        await types.Chat._parse_full(None, unreadable)
+
+
+@pytest.mark.asyncio
+async def test_an_empty_chat_is_no_chat_rather_than_a_channel() -> None:
+    # `chatEmpty` and `userEmpty` are TL constructors of their own, not subclasses of `chat`
+    #  and `user`, so `_parse_chat()` dropped both into its channel branch, which read a flag
+    #  off them: `AttributeError: 'ChatEmpty' object has no attribute 'monoforum'`.
+    assert await types.Chat._parse_chat(None, raw.types.ChatEmpty(id=1)) is None
+    assert await types.Chat._parse_chat(None, raw.types.UserEmpty(id=1)) is None
