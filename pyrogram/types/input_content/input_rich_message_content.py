@@ -34,13 +34,13 @@ class InputRichMessageContent(InputMessageContent):
     """Content of a rich message to be sent as the result of an inline query.
 
     Parameters:
-        rich_message (:obj:`pyrogram.types.InputRichMessage`):
+        rich_message (:obj:`pyrogram.types.InputRichMessage` | :obj:`pyrogram.types.RichMessage`):
             The message to be sent.
     """
 
     def __init__(
         self,
-        rich_message: types.InputRichMessage,
+        rich_message: types.InputRichMessage | types.RichMessage,
     ):
         super().__init__()
 

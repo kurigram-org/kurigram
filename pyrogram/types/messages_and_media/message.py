@@ -8635,7 +8635,7 @@ class Message(Object, Update):
 
     async def reply_rich(
         self,
-        rich_message: types.InputRichMessage,
+        rich_message: types.InputRichMessage | types.RichMessage,
         disable_notification: bool | None = None,
         protect_content: bool | None = None,
         allow_paid_broadcast: bool | None = None,
@@ -8659,7 +8659,7 @@ class Message(Object, Update):
         * ephemeral_message_parameters
 
         Parameters:
-            rich_message (:obj:`~pyrogram.types.InputChecklist`):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`):
                 The message to be sent.
 
             disable_notification (``bool``, *optional*):
@@ -8720,7 +8720,7 @@ class Message(Object, Update):
 
     async def answer_rich(
         self,
-        rich_message: types.InputRichMessage,
+        rich_message: types.InputRichMessage | types.RichMessage,
         disable_notification: bool | None = None,
         protect_content: bool | None = None,
         allow_paid_broadcast: bool | None = None,
@@ -8744,7 +8744,7 @@ class Message(Object, Update):
         * ephemeral_message_parameters
 
         Parameters:
-            rich_message (:obj:`~pyrogram.types.InputChecklist`):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`):
                 The message to be sent.
 
             disable_notification (``bool``, *optional*):
@@ -8808,7 +8808,7 @@ class Message(Object, Update):
         entities: list[types.MessageEntity] | None = None,
         link_preview_options: types.LinkPreviewOptions | None = None,
         reply_markup: types.InlineKeyboardMarkup | None = None,
-        rich_message: types.InputRichMessage | None = None,
+        rich_message: types.InputRichMessage | types.RichMessage | None = None,
     ) -> Message:
         """Shortcut for method :obj:`~pyrogram.Client.edit_message_text` will automatically fill method attributes:
 
@@ -8839,7 +8839,7 @@ class Message(Object, Update):
             reply_markup (:obj:`~pyrogram.types.InlineKeyboardMarkup`, *optional*):
                 An InlineKeyboardMarkup object.
 
-            rich_message (:obj:`~pyrogram.types.InputRichMessage`, *optional*):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`, *optional*):
                 New rich content of the message.
                 Required if ``text`` isn't specified.
 
@@ -9301,6 +9301,35 @@ class Message(Object, Update):
             )
         elif self.empty:
             log.warning("Empty messages cannot be copied.")
+        elif self.rich_message:
+            if schedule_date is not None:
+                msg = "Rich messages cannot be copied with `schedule_date`"
+                raise ValueError(msg)
+
+            if paid_message_star_count is not None:
+                msg = "Rich messages cannot be copied with `paid_message_star_count`"
+                raise ValueError(msg)
+
+            if reply_parameters is None and reply_to_message_id is not None:
+                reply_parameters = types.ReplyParameters(
+                    message_id=reply_to_message_id,
+                    chat_id=reply_to_chat_id,
+                    quote=quote_text,
+                    quote_parse_mode=enums.ParseMode.DISABLED,
+                    quote_entities=quote_entities,
+                )
+
+            return await self._client.send_rich_message(
+                chat_id,
+                rich_message=self.rich_message,
+                disable_notification=disable_notification,
+                message_thread_id=message_thread_id,
+                reply_parameters=reply_parameters,
+                protect_content=protect_content,
+                business_connection_id=business_connection_id,
+                allow_paid_broadcast=allow_paid_broadcast,
+                reply_markup=self.reply_markup if reply_markup is object else reply_markup,
+            )
         elif self.text:
             return await self._client.send_message(
                 chat_id,

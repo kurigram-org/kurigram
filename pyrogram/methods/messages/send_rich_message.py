@@ -32,7 +32,7 @@ class SendRichMessage:
     async def send_rich_message(
         self: pyrogram.Client,
         chat_id: int | str,
-        rich_message: types.InputRichMessage,
+        rich_message: types.InputRichMessage | types.RichMessage,
         disable_notification: bool | None = None,
         message_thread_id: int | None = None,
         direct_messages_topic_id: int | None = None,
@@ -61,7 +61,7 @@ class SendRichMessage:
                 For your personal cloud (Saved Messages) you can simply use "me" or "self".
                 For a contact that exists in your Telegram address book you can use his phone number (str).
 
-            rich_message (:obj:`~pyrogram.types.InputRichMessage`):
+            rich_message (:obj:`~pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`):
                 The message to be sent.
 
             disable_notification (``bool``, *optional*):

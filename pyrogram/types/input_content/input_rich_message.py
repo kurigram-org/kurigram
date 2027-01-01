@@ -20,30 +20,39 @@
 
 from __future__ import annotations as _annotations
 
+from typing import TYPE_CHECKING
+
 import pyrogram
 from pyrogram import raw, types
 from pyrogram.raw.core import TLObject
 
 from ..object import Object
 
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
-def _collect_mentioned_user_ids(blocks: list[raw.base.PageBlock]) -> list[int]:
-    user_ids: list[int] = []
+
+def _walk(blocks: list[raw.base.PageBlock]) -> Generator[TLObject]:
     stack: list[TLObject] = list(blocks)
 
     while stack:
         current = stack.pop()
-
-        if isinstance(current, raw.types.TextMentionName):
-            user_ids.append(current.user_id)
+        yield current
 
         for slot in current.__slots__:
             value = getattr(current, slot)
 
-            if isinstance(value, TLObject):
-                stack.append(value)
-            elif isinstance(value, list):
+            # A received `raw.core.List` is a `TLObject` too, with no slots of its own.
+            if isinstance(value, list):
                 stack.extend(item for item in value if isinstance(item, TLObject))
+            elif isinstance(value, TLObject):
+                stack.append(value)
+
+
+def _collect_mentioned_user_ids(blocks: list[raw.base.PageBlock]) -> list[int]:
+    user_ids = (
+        node.user_id for node in _walk(blocks) if isinstance(node, raw.types.TextMentionName)
+    )
 
     return list(dict.fromkeys(user_ids))
 
@@ -158,8 +167,26 @@ class InputRichMessage(Object):
             for block in blocks
         ]
 
+        return raw.types.InputRichMessage(
+            rtl=self.is_rtl,
+            noautolink=self.skip_entity_detection,
+            blocks=raw_blocks,
+            photos=photos or None,
+            documents=documents or None,
+            users=await self._resolve_mentioned_users(
+                blocks=raw_blocks,
+                client=client,
+            ),
+        )
+
+    @staticmethod
+    async def _resolve_mentioned_users(
+        *,
+        blocks: list[raw.base.PageBlock],
+        client: pyrogram.Client,
+    ) -> list[raw.base.InputUser] | None:
         users: list[raw.base.InputUser] = []
-        for user_id in _collect_mentioned_user_ids(raw_blocks):
+        for user_id in _collect_mentioned_user_ids(blocks):
             peer = await client.resolve_peer(user_id)
             users.append(
                 raw.types.InputUser(
@@ -168,11 +195,4 @@ class InputRichMessage(Object):
                 ),
             )
 
-        return raw.types.InputRichMessage(
-            rtl=self.is_rtl,
-            noautolink=self.skip_entity_detection,
-            blocks=raw_blocks,
-            photos=photos or None,
-            documents=documents or None,
-            users=users or None,
-        )
+        return users or None

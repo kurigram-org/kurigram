@@ -29,7 +29,7 @@ class SendRichMessageDraft:
         self: pyrogram.Client,
         chat_id: int | str,
         draft_id: int,
-        rich_message: types.InputRichMessage,
+        rich_message: types.InputRichMessage | types.RichMessage,
         message_thread_id: int | None = None,
         can_stop: bool | None = None,
         keep_on_stop: bool | None = None,
@@ -51,7 +51,7 @@ class SendRichMessageDraft:
                 Unique identifier of the message draft, must be non-zero.
                 Changes of drafts with the same identifier are animated.
 
-            rich_message (:obj:`pyrogram.types.InputRichMessage`):
+            rich_message (:obj:`pyrogram.types.InputRichMessage` | :obj:`~pyrogram.types.RichMessage`):
                 The partial message to be streamed.
 
             message_thread_id (``int``, *optional*):
