@@ -1195,6 +1195,47 @@ async def test_a_message_handled_two_restarts_ago_is_dropped() -> None:
     assert session.stored_msg_ids == [newer_msg_id]
 
 
+async def test_messages_handled_before_a_restart_do_not_count_towards_another() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    handled_msg_ids = [
+        base_msg_id + 5 + 4 * index for index in range(Session.MAX_CONSECUTIVE_IGNORED)
+    ]
+
+    session.stored_msg_ids.extend(handled_msg_ids)
+
+    async def start() -> None:
+        session.connection = StubConnection()
+
+    session.start = start
+
+    await session.restart()
+
+    for msg_id in handled_msg_ids:
+        await _receive_pong(session, msg_id=msg_id)
+
+    assert session.stored_msg_ids == []
+    assert session.ignore_count == 0
+
+
+async def test_the_id_history_keeps_the_newest_ids_up_to_the_maximum() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    msg_ids = [base_msg_id + 5 + 4 * index for index in range(Session.STORED_MSG_IDS_MAX_SIZE + 1)]
+
+    session.recent_msg_ids.extend(msg_ids[:-1])
+    session.stored_msg_ids.append(msg_ids[-1])
+
+    async def start() -> None:
+        session.connection = StubConnection()
+
+    session.start = start
+
+    await session.restart()
+
+    assert session.recent_msg_ids == msg_ids[1:]
+
+
 async def test_a_message_older_than_a_full_window_is_dropped() -> None:
     session = _started_session()
     base_msg_id = await session.msg_factory.allocate_message_identity()

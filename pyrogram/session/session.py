@@ -353,8 +353,7 @@ class Session:
 
         # `pending_acks` is kept: a msg id belongs to the session, which outlives a
         #  restart, so the server re-sends what was not acked to the next connection
-        #  and `handle_packet` skips it by this set. Cleared, the re-sent message fails
-        #  the msg id check and the restart loops.
+        #  and `handle_packet` skips it by this set.
         #  https://core.telegram.org/mtproto/description#message-identifier-msg-id
 
         # Nothing re-sends a pending waiter's request, so no answer can arrive:
@@ -530,10 +529,11 @@ class Session:
                 if len(self.stored_msg_ids) > Session.STORED_MSG_IDS_MAX_SIZE:
                     del self.stored_msg_ids[: Session.STORED_MSG_IDS_MAX_SIZE // 2]
 
+                # Handled on a closed connection, so it says nothing wrong about this one
+                #  and does not count towards a restart.
                 if msg.msg_id in self.recent_msg_ids:
-                    raise SecurityCheckMismatch(
-                        "The msg_id is belong to most recent closed connection."
-                    )
+                    log.info("Discarding packet: handled on a closed connection")
+                    continue
 
                 if self.stored_msg_ids:
                     # A short window holds every id seen since the reconnect, and
