@@ -148,15 +148,19 @@ class ForumTopic(Object):
         users = users or {}
         chats = chats or {}
 
-        peer_id = utils.get_raw_peer_id(forum_topic.from_id)
+        peer_id = (
+            utils.get_raw_peer_id(forum_topic.from_id) if forum_topic.from_id is not None else None
+        )
+        creator_raw = users.get(peer_id) or chats.get(peer_id) if peer_id is not None else None
+        icon_emoji_id = forum_topic.icon_emoji_id
 
         return ForumTopic(
             id=forum_topic.id,
             name=forum_topic.title,
             date=utils.timestamp_to_datetime(forum_topic.date),
             icon_color=forum_topic.icon_color,
-            icon_custom_emoji_id=str(forum_topic.icon_emoji_id),
-            creator=await types.Chat._parse_chat(client, users.get(peer_id) or chats.get(peer_id)),
+            icon_custom_emoji_id=str(icon_emoji_id) if icon_emoji_id is not None else None,
+            creator=await types.Chat._parse_chat(client, creator_raw),
             top_message=messages.get(forum_topic.top_message),
             unread_count=forum_topic.unread_count,
             unread_mentions_count=forum_topic.unread_mentions_count,
@@ -186,20 +190,25 @@ class ForumTopic(Object):
         ):
             topic_id = message.id
 
-            if message.reply_to:
+            if (
+                isinstance(message.reply_to, raw.types.MessageReplyHeader)
+                and message.reply_to.reply_to_top_id is not None
+            ):
                 topic_id = message.reply_to.reply_to_top_id
 
-            peer_id = utils.get_raw_peer_id(message.from_id)
+            peer_id = (
+                utils.get_raw_peer_id(message.from_id) if message.from_id is not None else None
+            )
+            creator_raw = users.get(peer_id) or chats.get(peer_id) if peer_id is not None else None
+            icon_emoji_id = message.action.icon_emoji_id
 
             return ForumTopic(
                 id=topic_id,
                 name=message.action.title,
                 date=utils.timestamp_to_datetime(message.date),
                 icon_color=getattr(message.action, "icon_color", None),
-                icon_custom_emoji_id=str(message.action.icon_emoji_id),
-                creator=await types.Chat._parse_chat(
-                    client, users.get(peer_id) or chats.get(peer_id)
-                ),
+                icon_custom_emoji_id=str(icon_emoji_id) if icon_emoji_id is not None else None,
+                creator=await types.Chat._parse_chat(client, creator_raw),
                 is_closed=getattr(message.action, "closed", None),
                 is_hidden=getattr(message.action, "hidden", None),
             )
