@@ -18,6 +18,11 @@
 #  You should have received a copy of the GNU Lesser General Public License
 #  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
+from .input_chat_action import (
+    InputChatAction,
+    InputChatActionEmojiInteraction,
+    InputChatActionEmojiInteractionSeen,
+)
 from .input_chat_photo import (
     InputChatPhoto,
     InputChatPhotoAnimation,
@@ -104,6 +109,9 @@ from .input_shared_widget_message_content import InputSharedWidgetMessageContent
 from .input_widget_message_content import InputWidgetMessageContent
 
 __all__ = [
+    "InputChatAction",
+    "InputChatActionEmojiInteraction",
+    "InputChatActionEmojiInteractionSeen",
     "InputChatPhoto",
     "InputChatPhotoAnimation",
     "InputChatPhotoPrevious",

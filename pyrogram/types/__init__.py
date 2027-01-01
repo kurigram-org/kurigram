@@ -120,6 +120,9 @@ from .inline_mode import (
     InlineQueryResultVoice,
 )
 from .input_content import (
+    InputChatAction,
+    InputChatActionEmojiInteraction,
+    InputChatActionEmojiInteractionSeen,
     InputChatPhoto,
     InputChatPhotoAnimation,
     InputChatPhotoPrevious,
@@ -777,6 +780,9 @@ __all__ = [
     "InlineQueryResultVenue",
     "InlineQueryResultVideo",
     "InlineQueryResultVoice",
+    "InputChatAction",
+    "InputChatActionEmojiInteraction",
+    "InputChatActionEmojiInteractionSeen",
     "InputChatPhoto",
     "InputChatPhotoAnimation",
     "InputChatPhotoPrevious",
