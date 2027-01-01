@@ -29,7 +29,7 @@ from pyrogram import enums, raw
 if TYPE_CHECKING:
     from pyrogram import Client
 
-    from .conftest import Capture
+    from ..conftest import Capture
 
 
 async def test_unspecified_settings_are_left_alone(

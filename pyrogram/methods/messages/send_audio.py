@@ -361,13 +361,16 @@ class SendAudio:
 
             while True:
                 try:
-                    peer = await self.resolve_peer(chat_id)
-
                     if ephemeral_message_parameters:
                         rpc = raw.functions.ephemeral.SendMessage(
-                            peer=peer,
-                            receiver_id=await self.resolve_peer(
-                                ephemeral_message_parameters.receiver_user_id
+                            peer=await utils.get_ephemeral_peer(
+                                self,
+                                chat_id=chat_id,
+                                receiver_user_id=ephemeral_message_parameters.receiver_user_id,
+                            ),
+                            receiver_id=await utils.get_ephemeral_receiver(
+                                self,
+                                receiver_user_id=ephemeral_message_parameters.receiver_user_id,
                             ),
                             query_id=int(ephemeral_message_parameters.callback_query_id)
                             if ephemeral_message_parameters.callback_query_id is not None
@@ -386,7 +389,7 @@ class SendAudio:
                         )
                     else:
                         rpc = raw.functions.messages.SendMedia(
-                            peer=peer,
+                            peer=await self.resolve_peer(chat_id),
                             media=media,
                             silent=disable_notification,
                             reply_to=await utils.get_reply_to(
