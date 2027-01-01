@@ -496,35 +496,35 @@ class FileId:
 
         if self.url:
             file_type |= WEB_LOCATION_FLAG
-
-        if self.file_reference:
+        elif self.file_reference:
             file_type |= FILE_REFERENCE_FLAG
 
         buffer.write(struct.pack("<ii", file_type, self.dc_id))
 
         if self.url:
             buffer.write(String(self.url))
+            buffer.write(struct.pack("<q", self.access_hash))
+        else:
+            if self.file_reference:
+                buffer.write(Bytes(self.file_reference))
 
-        if self.file_reference:
-            buffer.write(Bytes(self.file_reference))
+            buffer.write(struct.pack("<qq", self.media_id, self.access_hash))
 
-        buffer.write(struct.pack("<qq", self.media_id, self.access_hash))
+            if self.file_type in PHOTO_TYPES:
+                has_volume_and_local_id = minor < NO_VOLUME_AND_LOCAL_ID_MINOR
 
-        if self.file_type in PHOTO_TYPES:
-            has_volume_and_local_id = minor < NO_VOLUME_AND_LOCAL_ID_MINOR
+                if has_volume_and_local_id:
+                    buffer.write(struct.pack("<q", self.volume_id))
 
-            if has_volume_and_local_id:
-                buffer.write(struct.pack("<q", self.volume_id))
+                if major >= 4:
+                    buffer.write(struct.pack("<i", self.thumbnail_source))
 
-            if major >= 4:
-                buffer.write(struct.pack("<i", self.thumbnail_source))
+                buffer.write(write_photo_tail(self))
 
-            buffer.write(write_photo_tail(self))
-
-            if has_volume_and_local_id:
-                buffer.write(struct.pack("<i", self.local_id))
-        elif file_type in DOCUMENT_TYPES:
-            buffer.write(struct.pack("<ii", minor, major))
+                if has_volume_and_local_id:
+                    buffer.write(struct.pack("<i", self.local_id))
+            elif self.file_type in DOCUMENT_TYPES and major < 4:
+                buffer.write(struct.pack("<ii", minor, major))
 
         buffer.write(struct.pack("<bb", minor, major))
 
