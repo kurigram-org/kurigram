@@ -1073,7 +1073,7 @@ async def test_a_rejected_message_does_not_drop_the_rest_of_its_container() -> N
     # Server identities are odd: 1 modulo 4 for an answer, 3 for anything else. The
     #  rejected message claims a time over 30 seconds ahead of the client's clock.
     base_msg_id = await session.msg_factory.allocate_message_identity()
-    future_msg_id: int = base_msg_id + 31 * 2**32 + 3
+    future_msg_id: int = base_msg_id + 60 * 2**32 + 3
     new_session_msg_id: int = base_msg_id + 7
     pong_msg_id: int = base_msg_id + 9
     container_msg_id: int = base_msg_id + 13
@@ -1158,11 +1158,14 @@ async def test_a_message_handled_before_a_restart_is_dropped_after_it() -> None:
 
     await session.restart()
 
-    # The acks of the closed connection were lost, so the server re-sends the last
-    #  message after a newer one.
+    # The acks of the closed connection were lost, so the server re-sends its
+    #  messages after a newer one, the last of them twice.
     newer_msg_id: int = handled_msg_ids[-1] + 4
     await _receive_pong(session, msg_id=newer_msg_id)
+
     await _receive_pong(session, msg_id=handled_msg_ids[-1])
+    await _receive_pong(session, msg_id=handled_msg_ids[-1])
+    await _receive_pong(session, msg_id=handled_msg_ids[0])
 
     assert session.stored_msg_ids == [newer_msg_id]
 
