@@ -541,3 +541,40 @@ def test_stringify_file_unique_id():
     string = "{'file_unique_type': <FileUniqueType.DOCUMENT: 2>, 'media_id': 5312458109417947140}"
 
     assert str(FileUniqueId.decode(file_unique_id)) == string
+
+
+def test_document_without_file_reference_matches_tdlib_layout():
+    """Encoding a document with an empty `file_reference` must not append `<ii` minor/major."""
+    payload = (
+        struct.pack("<ii", FileType.DOCUMENT, DC_ID)
+        + struct.pack("<qq", MEDIA_ID, ACCESS_HASH)
+        + struct.pack("<bb", 30, 4)
+    )
+    expected = b64_encode(rle_encode(payload))
+
+    decoded = FileId.decode(expected)
+
+    assert decoded.file_type == FileType.DOCUMENT
+    assert decoded.file_reference == b""
+    assert decoded.media_id == MEDIA_ID
+    assert decoded.access_hash == ACCESS_HASH
+    assert decoded.encode() == expected
+
+
+def test_web_location_round_trip():
+    """A web-location `FileId` encodes `url` and `access_hash` without requiring `media_id`."""
+    file_id = FileId(
+        file_type=FileType.PHOTO,
+        dc_id=DC_ID,
+        url="https://example.com/photo.jpg",
+        access_hash=ACCESS_HASH,
+    ).encode()
+
+    decoded = FileId.decode(file_id)
+
+    assert decoded.file_type == FileType.PHOTO
+    assert decoded.dc_id == DC_ID
+    assert decoded.url == "https://example.com/photo.jpg"
+    assert decoded.access_hash == ACCESS_HASH
+    assert decoded.media_id is None
+    assert decoded.encode() == file_id
