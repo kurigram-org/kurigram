@@ -122,10 +122,14 @@ async def test_for_my_bot_is_resolved_into_the_bot_peer(
 ) -> None:
     request = await capture(client.set_my_settings(for_my_bot="helper_bot"))
 
-    assert request == raw.functions.bots.SetBotSettings(
-        bot=raw.types.InputPeerUser(
-            user_id=1,
-            access_hash=1,
+    # `repr`, since `TLObject.__eq__` reads only the left side's fields, so an
+    #  `InputPeerUser` would pass for the `InputUser` the schema asks for.
+    assert repr(request) == repr(
+        raw.functions.bots.SetBotSettings(
+            bot=raw.types.InputUser(
+                user_id=1,
+                access_hash=1,
+            ),
         ),
     )
 

@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetBotProfileWidgetPublicData:
@@ -44,7 +44,8 @@ class GetBotProfileWidgetPublicData:
         """
         r = await self.invoke(
             raw.functions.bots.GetProfileWidgetPublicData(
-                bot=await self.resolve_peer(bot_user_id), hash=0
+                bot=utils.get_input_user_or_channel(await self.resolve_peer(bot_user_id)),
+                hash=0,
             )
         )
         return types.WidgetPublicData._parse(r)
