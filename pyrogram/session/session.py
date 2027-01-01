@@ -455,8 +455,11 @@ class Session:
 
     async def restart(self):
         async with self.restart_lock:
-            if self.stored_msg_ids:
-                self.recent_msg_ids = self.stored_msg_ids.copy()
+            # Every restart adds to the history, or a second one forgets the ids
+            #  the server may still re-send from the connection before.
+            self.recent_msg_ids = (self.recent_msg_ids + self.stored_msg_ids)[
+                -Session.STORED_MSG_IDS_MAX_SIZE :
+            ]
 
             await self._stop()
 
@@ -528,7 +531,6 @@ class Session:
                     del self.stored_msg_ids[: Session.STORED_MSG_IDS_MAX_SIZE // 2]
 
                 if msg.msg_id in self.recent_msg_ids:
-                    self.recent_msg_ids.remove(msg.msg_id)
                     raise SecurityCheckMismatch(
                         "The msg_id is belong to most recent closed connection."
                     )

@@ -1167,6 +1167,31 @@ async def test_a_message_handled_before_a_restart_is_dropped_after_it() -> None:
     assert session.stored_msg_ids == [newer_msg_id]
 
 
+async def test_a_message_handled_two_restarts_ago_is_dropped() -> None:
+    session = _started_session()
+    base_msg_id = await session.msg_factory.allocate_message_identity()
+    handled_msg_id: int = base_msg_id + 5
+    session.stored_msg_ids.append(handled_msg_id)
+
+    async def start() -> None:
+        session.connection = StubConnection()
+        session._state = SessionState.STARTED
+
+    session.start = start
+
+    await session.restart()
+
+    # The second connection stores only a `Pong` before its start fails.
+    await _receive_pong(session, msg_id=base_msg_id + 9)
+    await session.restart()
+
+    newer_msg_id: int = base_msg_id + 13
+    await _receive_pong(session, msg_id=newer_msg_id)
+    await _receive_pong(session, msg_id=handled_msg_id)
+
+    assert session.stored_msg_ids == [newer_msg_id]
+
+
 async def test_a_message_older_than_a_full_window_is_dropped() -> None:
     session = _started_session()
     base_msg_id = await session.msg_factory.allocate_message_identity()
