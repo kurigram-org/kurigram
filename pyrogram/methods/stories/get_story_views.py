@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -102,7 +102,7 @@ class GetStoryViews:
                 )
             )
 
-            users = {i.id: i for i in r.users}
+            users = utils.users_by_id(r.users)
 
             views = [await types.StoryView._parse(self, i, users) for i in r.views]
 

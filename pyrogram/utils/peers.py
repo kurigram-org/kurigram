@@ -20,9 +20,12 @@
 
 from __future__ import annotations as _annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from pyrogram import raw
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 ZERO_SECRET_CHAT_ID = -2000000000000
 ZERO_CHANNEL_ID = -1000000000000
@@ -54,6 +57,16 @@ PEERS_WITH_A_CHANNEL_ID: Final = (
     raw.types.InputPeerChannelFromMessage,
     raw.types.RequestedPeerChannel,
 )
+
+
+def users_by_id(users: Iterable[raw.base.User]) -> dict[int, raw.base.User]:
+    """Map users by id, leaving out ``userEmpty``, which Telegram sends for an id with no user behind it."""
+    return {user.id: user for user in users if not isinstance(user, raw.types.UserEmpty)}
+
+
+def chats_by_id(chats: Iterable[raw.base.Chat]) -> dict[int, raw.base.Chat]:
+    """Map chats by id, leaving out ``chatEmpty``, which Telegram sends for an id with no chat behind it."""
+    return {chat.id: chat for chat in chats if not isinstance(chat, raw.types.ChatEmpty)}
 
 
 def get_raw_peer_id(

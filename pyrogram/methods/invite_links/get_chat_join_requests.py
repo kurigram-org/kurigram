@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -77,7 +77,7 @@ class GetChatJoinRequests:
             if not r.importers:
                 break
 
-            users = {i.id: i for i in r.users}
+            users = utils.users_by_id(r.users)
 
             offset_date = r.importers[-1].date
             offset_user = await self.resolve_peer(r.importers[-1].user_id)

@@ -1,0 +1,62 @@
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
+#  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
+#
+#  This file is part of Kurigram.
+#
+#  Kurigram is free software: you can redistribute it and/or modify
+#  it under the terms of the GNU Lesser General Public License as published
+#  by the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  Kurigram is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+#  GNU Lesser General Public License for more details.
+#
+#  You should have received a copy of the GNU Lesser General Public License
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
+
+from __future__ import annotations as _annotations
+
+import pytest
+
+from pyrogram import raw, types
+
+
+@pytest.mark.parametrize(
+    ("listed_user", "expected_ids"),
+    [
+        pytest.param(raw.types.UserEmpty(id=6), [5], id="user-empty"),
+        pytest.param(
+            raw.types.User(
+                id=6,
+                first_name="User 6",
+                access_hash=0,
+            ),
+            [5, 6],
+            id="user",
+        ),
+    ],
+)
+async def test_an_added_user_answered_as_user_empty_is_left_out(
+    listed_user: raw.base.User,
+    *,
+    expected_ids: list[int],
+) -> None:
+    settings = raw.types.bots.AccessSettings(
+        restricted=True,
+        add_users=[
+            raw.types.User(
+                id=5,
+                first_name="User 5",
+                access_hash=0,
+            ),
+            listed_user,
+        ],
+    )
+
+    parsed = await types.BotAccessSettings._parse(None, settings)
+
+    assert [user.id for user in parsed.added_users or []] == expected_ids

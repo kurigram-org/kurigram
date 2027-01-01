@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw
+from pyrogram import raw, utils
 from pyrogram import types
 
 
@@ -60,7 +60,7 @@ class GetDiscussionMessage:
             )
         )
 
-        users = {u.id: u for u in r.users}
-        chats = {c.id: c for c in r.chats}
+        users = utils.users_by_id(r.users)
+        chats = utils.chats_by_id(r.chats)
 
         return await types.Message._parse(self, r.messages[0], users, chats)

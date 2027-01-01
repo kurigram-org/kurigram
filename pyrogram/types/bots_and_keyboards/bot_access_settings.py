@@ -20,7 +20,7 @@
 
 from __future__ import annotations as _annotations
 
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 from ..object import Object
 
@@ -47,7 +47,10 @@ class BotAccessSettings(Object):
         return BotAccessSettings(
             is_access_restricted=bot_access_settings.restricted,
             added_users=types.List(
-                [await types.User._parse(client, i) for i in bot_access_settings.add_users]
+                [
+                    await types.User._parse(client, user)
+                    for user in utils.users_by_id(bot_access_settings.add_users).values()
+                ]
             )
             if bot_access_settings.add_users
             else None,

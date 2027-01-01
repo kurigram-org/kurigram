@@ -254,7 +254,8 @@ class Story(Object, Update):
                 r = await client.invoke(
                     raw.functions.users.GetUsers(id=[raw.types.InputPeerSelf(), peer])
                 )
-                users.update({i.id: i for i in r})
+
+                users.update(utils.users_by_id(r))
         elif isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID):
             peer_id = peer.channel_id
 
@@ -264,15 +265,24 @@ class Story(Object, Update):
         else:
             raise ValueError(f"Invalid peer type: {type(peer)}")
 
-        from_user = await types.User._parse(client, users.get(peer_id, None))
-        sender_chat = (
-            await types.Chat._parse_channel_chat(client, chats[peer_id]) if not from_user else None
-        )
-        chat = (
-            sender_chat
-            if not from_user
-            else await types.Chat._parse_user_chat(client, users.get(peer_id, None))
-        )
+        # User and channel ids overlap, so a channel story never looks among the users.
+        if isinstance(peer, utils.PEERS_WITH_A_CHANNEL_ID):
+            from_user: types.User | None = None
+            sender_chat = await types.Chat._parse_channel_chat(client, chats[peer_id])
+            chat = sender_chat
+        else:
+            raw_user = users.get(peer_id)
+            from_user = await types.User._parse_by_id(client, users, peer_id)
+            sender_chat = None
+            chat = (
+                await types.Chat._parse_user_chat(client, raw_user)
+                if isinstance(raw_user, raw.types.User)
+                else types.Chat(
+                    id=peer_id,
+                    type=enums.ChatType.PRIVATE,
+                    client=client,
+                )
+            )
 
         if isinstance(story, raw.types.StoryItemDeleted):
             return Story(
@@ -291,8 +301,8 @@ class Story(Object, Update):
                     )
                 )
 
-                users.update({i.id: i for i in r.users})
-                chats.update({i.id: i for i in r.chats})
+                users.update(utils.users_by_id(r.users))
+                chats.update(utils.chats_by_id(r.chats))
 
                 if r.stories:
                     story = r.stories[0]
@@ -324,8 +334,8 @@ class Story(Object, Update):
                             )
                         )
 
-                        users.update({i.id: i for i in r.users})
-                        chats.update({i.id: i for i in r.chats})
+                        users.update(utils.users_by_id(r.users))
+                        chats.update(utils.chats_by_id(r.chats))
 
                         if r.stories:
                             story = r.stories[0]
@@ -342,8 +352,8 @@ class Story(Object, Update):
                     )
                 )
 
-                users.update({i.id: i for i in r.users})
-                chats.update({i.id: i for i in r.chats})
+                users.update(utils.users_by_id(r.users))
+                chats.update(utils.chats_by_id(r.chats))
 
                 if r.stories:
                     story = r.stories[0]
@@ -383,7 +393,12 @@ class Story(Object, Update):
             fwd_peer_id = utils.get_peer_id(forward_header.from_peer)
 
             if fwd_peer_id > 0:
-                forward_from = await types.User._parse(client, users[fwd_raw_peer_id])
+                raw_forward_from = users.get(fwd_raw_peer_id)
+                forward_from = (
+                    await types.User._parse(client, raw_forward_from)
+                    if raw_forward_from is not None
+                    else None
+                )
             else:
                 forward_from_chat = await types.Chat._parse_channel_chat(
                     client, chats[fwd_raw_peer_id]
@@ -437,29 +452,33 @@ class Story(Object, Update):
             if isinstance(priv, raw.types.PrivacyValueAllowUsers):
                 allowed_users = types.List(
                     [
-                        await types.User._parse(client, users.get(user_id, None))
-                        for user_id in priv.users
+                        await types.User._parse(client, raw_user) if raw_user is not None else None
+                        for raw_user in map(users.get, priv.users)
                     ]
                 )
             elif isinstance(priv, raw.types.PrivacyValueAllowChatParticipants):
                 allowed_users = types.List(
                     [
-                        await types.Chat._parse_chat_chat(client, chats.get(chat_id, None))
-                        for chat_id in priv.chats
+                        await types.Chat._parse_chat_chat(client, raw_chat)
+                        if raw_chat is not None
+                        else None
+                        for raw_chat in map(chats.get, priv.chats)
                     ]
                 )
             elif isinstance(priv, raw.types.PrivacyValueDisallowUsers):
                 disallowed_users = types.List(
                     [
-                        await types.User._parse(client, users.get(user_id, None))
-                        for user_id in priv.users
+                        await types.User._parse(client, raw_user) if raw_user is not None else None
+                        for raw_user in map(users.get, priv.users)
                     ]
                 )
             elif isinstance(priv, raw.types.PrivacyValueDisallowChatParticipants):
                 disallowed_users = types.List(
                     [
-                        await types.Chat._parse_chat_chat(client, chats.get(chat_id, None))
-                        for chat_id in priv.chats
+                        await types.Chat._parse_chat_chat(client, raw_chat)
+                        if raw_chat is not None
+                        else None
+                        for raw_chat in map(chats.get, priv.chats)
                     ]
                 )
 

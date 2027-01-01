@@ -20,19 +20,31 @@
 
 from __future__ import annotations as _annotations
 
-from typing import TypeVar
+from typing import TYPE_CHECKING
 
-ParsedType = TypeVar("ParsedType")
+from pyrogram import raw
+
+if TYPE_CHECKING:
+    from ..conftest import AnsweringClient
+    from .conftest import InviteCase
 
 
-def require_parsed(value: ParsedType | None) -> ParsedType:
-    """Unwrap a ``_parse`` result that the calling context guarantees to be present.
+async def test_only_an_exported_invite_gives_a_link(
+    answering_client: AnsweringClient,
+    invite_case: InviteCase,
+) -> None:
+    # `messages.getExportedChatInvite` answers `chatInvitePublicJoinRequests` too, which has
+    #  no link for `ChatInviteLink._parse` to read.
+    client = answering_client(
+        raw.types.messages.ExportedChatInvite(
+            invite=invite_case.invite,
+            users=[],
+        )
+    )
 
-    The ``_parse`` helpers return ``None`` for empty raw objects (``UserEmpty``,
-    ``ChatEmpty``, ...). Where Telegram must return the full object, a ``None``
-    means a broken response and is raised instead of leaked to the caller.
-    """
-    if value is None:
-        raise ValueError("Telegram returned an empty object where a full one was expected")
+    link = await client.get_chat_invite_link(
+        chat_id=-1001,
+        invite_link="https://t.me/+link",
+    )
 
-    return value
+    assert (link.invite_link if link else None) == invite_case.expected_link

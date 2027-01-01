@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from collections.abc import AsyncGenerator
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -119,8 +119,8 @@ class GetChatEventLog:
             last = r.events[-1]
             offset_id = last.id
 
-            users = {i.id: i for i in r.users}
-            chats = {i.id: i for i in r.chats}
+            users = utils.users_by_id(r.users)
+            chats = utils.chats_by_id(r.chats)
 
             for event in r.events:
                 yield await types.ChatEvent._parse(self, event, users, chats)

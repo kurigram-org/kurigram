@@ -55,11 +55,13 @@ class GameHighScore(Object):
         self.position = position
 
     @staticmethod
-    async def _parse(client, game_high_score: raw.types.HighScore, users: dict) -> GameHighScore:
-        users = {i.id: i for i in users}
-
+    async def _parse(
+        client: pyrogram.Client,
+        game_high_score: raw.types.HighScore,
+        users: dict[int, raw.base.User],
+    ) -> GameHighScore:
         return GameHighScore(
-            user=await types.User._parse(client, users[game_high_score.user_id]),
+            user=await types.User._parse_by_id(client, users, game_high_score.user_id),
             score=game_high_score.score,
             position=game_high_score.pos,
             client=client,
@@ -67,10 +69,10 @@ class GameHighScore(Object):
 
     @staticmethod
     async def _parse_action(client, service: raw.types.MessageService, users: dict):
+        user_id = utils.get_raw_peer_id(service.from_id or service.peer_id)
+
         return GameHighScore(
-            user=await types.User._parse(
-                client, users[utils.get_raw_peer_id(service.from_id or service.peer_id)]
-            ),
+            user=await types.User._parse_by_id(client, users, user_id),
             score=service.action.score,
             client=client,
         )

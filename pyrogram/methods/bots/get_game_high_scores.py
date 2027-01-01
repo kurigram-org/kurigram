@@ -22,7 +22,7 @@ from __future__ import annotations as _annotations
 
 import pyrogram
 from pyrogram import raw
-from pyrogram import types
+from pyrogram import types, utils
 
 
 class GetGameHighScores:
@@ -66,6 +66,8 @@ class GetGameHighScores:
             )
         )
 
+        users = utils.users_by_id(r.users)
+
         return types.List(
-            [await types.GameHighScore._parse(self, score, r.users) for score in r.scores]
+            [await types.GameHighScore._parse(self, score, users) for score in r.scores]
         )

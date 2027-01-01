@@ -86,21 +86,20 @@ class GetTopChats:
             if not isinstance(r, raw.types.contacts.TopPeers):
                 return
 
-            users = {i.id: i for i in r.users}
-            chats = {i.id: i for i in r.chats}
+            users = utils.users_by_id(r.users)
+            chats = utils.chats_by_id(r.chats)
 
             result_chats = []
 
             for cat in r.categories:
                 for top_peer in cat.peers:
                     peer_id = utils.get_raw_peer_id(top_peer.peer)
+                    raw_chat: raw.base.User | raw.base.Chat | None = users.get(
+                        peer_id
+                    ) or chats.get(peer_id)
 
-                    chat = await types.Chat._parse_chat(
-                        self, users.get(peer_id) or chats.get(peer_id)
-                    )
-
-                    if chat is not None:
-                        result_chats.append(chat)
+                    if raw_chat is not None:
+                        result_chats.append(await types.Chat._parse_chat(self, raw_chat))
 
             if not result_chats:
                 return

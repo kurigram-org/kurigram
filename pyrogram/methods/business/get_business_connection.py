@@ -49,8 +49,6 @@ class GetBusinessConnection:
             raw.functions.account.GetBotBusinessConnection(connection_id=business_connection_id)
         )
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
-        return utils.require_parsed(
-            await types.BusinessConnection._parse(self, r.updates[0].connection, users)
-        )
+        return await types.BusinessConnection._parse(self, r.updates[0].connection, users)

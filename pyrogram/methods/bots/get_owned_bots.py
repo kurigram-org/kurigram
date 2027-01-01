@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetOwnedBots:
@@ -43,4 +43,6 @@ class GetOwnedBots:
 
         bots = await self.invoke(raw.functions.bots.GetAdminedBots())
 
-        return types.List([await types.User._parse(self, bot) for bot in bots])
+        return types.List(
+            [await types.User._parse(self, bot) for bot in utils.users_by_id(bots).values()]
+        )

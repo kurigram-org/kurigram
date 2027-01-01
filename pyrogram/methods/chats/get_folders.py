@@ -68,8 +68,9 @@ class GetFolders:
                     peers=[raw.types.InputDialogPeer(peer=peer) for peer in chunk]
                 )
             )
-            users.update({i.id: i for i in r.users})
-            chats.update({i.id: i for i in r.chats})
+
+            users.update(utils.users_by_id(r.users))
+            chats.update(utils.chats_by_id(r.chats))
 
         return types.List(
             [await types.Folder._parse(self, folder, users, chats) for folder in raw_folders]

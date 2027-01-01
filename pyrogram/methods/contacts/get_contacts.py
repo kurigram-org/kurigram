@@ -24,7 +24,7 @@ import logging
 
 import pyrogram
 from pyrogram import raw
-from pyrogram import types
+from pyrogram import types, utils
 
 log = logging.getLogger(__name__)
 
@@ -45,4 +45,9 @@ class GetContacts:
                 print(contacts)
         """
         contacts = await self.invoke(raw.functions.contacts.GetContacts(hash=0))
-        return types.List([await types.User._parse(self, user) for user in contacts.users])
+        return types.List(
+            [
+                await types.User._parse(self, user)
+                for user in utils.users_by_id(contacts.users).values()
+            ]
+        )

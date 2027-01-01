@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import types, raw
+from pyrogram import types, raw, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -77,8 +77,8 @@ class GetDiscussionReplies:
                 )
             )
 
-            users = {u.id: u for u in r.users}
-            chats = {c.id: c for c in r.chats}
+            users = utils.users_by_id(r.users)
+            chats = utils.chats_by_id(r.chats)
             messages = r.messages
 
             if not messages:

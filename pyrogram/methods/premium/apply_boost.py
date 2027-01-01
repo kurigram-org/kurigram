@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class ApplyBoost:
@@ -53,5 +53,8 @@ class ApplyBoost:
         )
 
         return await types.MyBoost._parse(
-            self, r.my_boosts[0], {i.id: i for i in r.users}, {i.id: i for i in r.chats}
+            self,
+            r.my_boosts[0],
+            utils.users_by_id(r.users),
+            utils.chats_by_id(r.chats),
         )

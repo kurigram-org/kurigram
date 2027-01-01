@@ -24,7 +24,7 @@ import logging
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import enums, raw, types
+from pyrogram import enums, raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -60,8 +60,8 @@ async def get_chunk(
     )
 
     members = r.participants
-    users = {u.id: u for u in r.users}
-    chats = {c.id: c for c in r.chats}
+    users = utils.users_by_id(r.users)
+    chats = utils.chats_by_id(r.chats)
 
     return [await types.ChatMember._parse(client, member, users, chats) for member in members]
 
@@ -127,7 +127,7 @@ class GetChatMembers:
             r = await self.invoke(raw.functions.messages.GetFullChat(chat_id=peer.chat_id))
 
             members = getattr(r.full_chat.participants, "participants", None) or []
-            users = {i.id: i for i in r.users}
+            users = utils.users_by_id(r.users)
 
             for member in members:
                 yield await types.ChatMember._parse(self, member, users, {})

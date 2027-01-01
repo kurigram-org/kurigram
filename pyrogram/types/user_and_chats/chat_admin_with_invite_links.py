@@ -60,7 +60,7 @@ class ChatAdminWithInviteLinks(Object):
         users: dict[int, raw.types.User],
     ) -> ChatAdminWithInviteLinks:
         return ChatAdminWithInviteLinks(
-            admin=await types.User._parse(client, users[admin.admin_id]),
+            admin=await types.User._parse_by_id(client, users, admin.admin_id),
             chat_invite_links_count=admin.invites_count,
             revoked_chat_invite_links_count=admin.revoked_invites_count,
         )

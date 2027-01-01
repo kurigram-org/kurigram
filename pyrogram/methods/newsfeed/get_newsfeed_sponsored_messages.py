@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetNewsfeedSponsoredMessages:
@@ -47,7 +47,7 @@ class GetNewsfeedSponsoredMessages:
         r = await self.invoke(raw.functions.feed.GetSponsoredMessages(for_you=for_recommendations))
 
         users = (
-            {i.id: i for i in r.users}
+            utils.users_by_id(r.users)
             if isinstance(r, raw.types.messages.SponsoredMessages)
             else {}
         )

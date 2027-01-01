@@ -203,8 +203,8 @@ class EditStoryMedia:
                                 self,
                                 i.story,
                                 i.peer,
-                                {i.id: i for i in r.users},
-                                {i.id: i for i in r.chats},
+                                utils.users_by_id(r.users),
+                                utils.chats_by_id(r.chats),
                             )
         except StopTransmission:
             return None

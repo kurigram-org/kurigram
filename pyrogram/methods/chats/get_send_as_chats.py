@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class GetSendAsChats:
@@ -54,8 +54,8 @@ class GetSendAsChats:
             )
         )
 
-        users = {u.id: u for u in r.users}
-        chats = {c.id: c for c in r.chats}
+        users = utils.users_by_id(r.users)
+        chats = utils.chats_by_id(r.chats)
 
         send_as_chats = types.List()
 

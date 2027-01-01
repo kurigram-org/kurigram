@@ -23,7 +23,7 @@ from __future__ import annotations as _annotations
 from typing import TYPE_CHECKING
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -60,8 +60,8 @@ class GetChatStories:
 
         r = await self.invoke(raw.functions.stories.GetPeerStories(peer=peer))
 
-        users = {i.id: i for i in r.users}
-        chats = {i.id: i for i in r.chats}
+        users = utils.users_by_id(r.users)
+        chats = utils.chats_by_id(r.chats)
 
         for story in r.stories.stories:
             yield await types.Story._parse(self, story, r.stories.peer, users, chats)

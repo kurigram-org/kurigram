@@ -21,7 +21,7 @@
 from __future__ import annotations as _annotations
 
 import pyrogram
-from pyrogram import raw, types
+from pyrogram import raw, types, utils
 
 
 class RevokeChatInviteLink:
@@ -58,12 +58,15 @@ class RevokeChatInviteLink:
             )
         )
 
-        users = {i.id: i for i in r.users}
+        users = utils.users_by_id(r.users)
 
         chat_invite = (
             r.new_invite
             if isinstance(r, raw.types.messages.ExportedChatInviteReplaced)
             else r.invite
         )
+
+        if not isinstance(chat_invite, raw.types.ChatInviteExported):
+            return None
 
         return await types.ChatInviteLink._parse(self, chat_invite, users)
