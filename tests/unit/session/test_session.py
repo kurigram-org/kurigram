@@ -1211,10 +1211,26 @@ async def test_messages_handled_before_a_restart_do_not_count_towards_another() 
 
     await session.restart()
 
-    for msg_id in handled_msg_ids:
-        await _receive_pong(session, msg_id=msg_id)
+    new_msg_id: int = handled_msg_ids[-1] + 4
+    container_msg_id: int = new_msg_id + 4
+    pong = raw.types.Pong(
+        msg_id=0,
+        ping_id=0,
+    )
 
-    assert session.stored_msg_ids == []
+    container = MsgContainer(
+        [Message(pong, msg_id, 2, len(pong)) for msg_id in [*handled_msg_ids, new_msg_id]],
+    )
+
+    packet = _pack_as_server(
+        Message(container, container_msg_id, 4, len(container)),
+        session_id=session.session_id,
+        auth_key=session.auth_key,
+    )
+
+    await session.handle_packet(packet)
+
+    assert session.stored_msg_ids == [new_msg_id]
     assert session.ignore_count == 0
 
 
